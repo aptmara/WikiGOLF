@@ -442,10 +442,10 @@ void CameraController::Update(core::GameContext &ctx) {
   const bool isExecuting =
       (shotState && shotState->phase == ShotState::Phase::Executing);
   // インパクト確定(スイング開始)からショット中までをショット用カメラとする
-  const bool isShotCamera =
-      isExecuting || (shotState &&
-                      shotState->phase == ShotState::Phase::ImpactTiming &&
-                      shotState->swingCommitted);
+  const bool isImpactSwingCommitted =
+      shotState && shotState->phase == ShotState::Phase::ImpactTiming &&
+      shotState->swingCommitted;
+  const bool isShotCamera = isExecuting || isImpactSwingCommitted;
 
   if (isShotCamera && m_isFreeCamera) {
     // フリーカメラ: 自動の見上げ・追尾は行わず、入力されたYaw/Pitchでボールを周回する

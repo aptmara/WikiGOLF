@@ -50,11 +50,17 @@ std::string Attr(const GumboElement& el, const char* name) {
 }
 bool HasClass(const std::string& classes, const std::string& token) {
     std::string padded = " " + classes + " ";
-    for (auto& c : padded) if (std::isspace(static_cast<unsigned char>(c))) c = ' ';
+    for (auto& c : padded) {
+        if (std::isspace(static_cast<unsigned char>(c))) {
+            c = ' ';
+        }
+    }
     return padded.find(" " + token + " ") != std::string::npos;
 }
 std::string ImageUrl(std::string src) {
-    if (src.rfind("//", 0) == 0) src = "https:" + src;
+    if (src.rfind("//", 0) == 0) {
+        src = "https:" + src;
+    }
     // サムネイルは thumb、原寸のまま埋め込まれた画像は upload から配信される
     if (src.rfind("https://thumb.wikimedia.org/", 0) != 0 &&
         src.rfind("https://upload.wikimedia.org/", 0) != 0) return {};
@@ -109,8 +115,9 @@ struct Serializer {
         // カテゴリは表示しない link 要素で届くので、読み飛ばす前に拾う
         if (tag == "link" && HasClass(Attr(e, "rel"), "mw:PageProp/Category")) {
             auto category = CategoryTitle(Attr(e, "href"));
-            if (!category.empty() && seenCategories.insert(category).second)
+            if (!category.empty() && seenCategories.insert(category).second) {
                 result.categories.push_back(std::move(category));
+            }
         }
         if (tag == "script" || tag == "style" || tag == "head" || tag == "link" ||
             tag == "iframe" || tag == "object" || tag == "svg" || tag == "form" ||
@@ -120,7 +127,10 @@ struct Serializer {
                                   "navbox", "metadata", "noprint", "toc"}) {
             if (HasClass(cls, hidden)) return;
         }
-        const std::string allowed = " div span p h1 h2 h3 h4 h5 h6 a img figure figcaption table caption thead tbody tfoot tr th td ul ol li dl dt dd b strong i em small sub sup blockquote pre code br hr section " ;
+        const std::string allowed =
+            " div span p h1 h2 h3 h4 h5 h6 a img figure figcaption table caption"
+            " thead tbody tfoot tr th td ul ol li dl dt dd b strong i em small sub sup"
+            " blockquote pre code br hr section ";
         const bool keep = !tag.empty() && allowed.find(" " + tag + " ") != std::string::npos;
         if (keep) {
             result.html += "<" + tag;
@@ -128,16 +138,22 @@ struct Serializer {
                 auto target = ArticleTarget(Attr(e, "href"));
                 if (!target.empty() && !HasClass(cls, "new")) {
                     result.html += " data-course-target=\"" + Escape(target) + "\" href=\"#\"";
-                    if (seenLinkTargets.insert(target).second) result.linkTargets.push_back(target);
+                    if (seenLinkTargets.insert(target).second) {
+                        result.linkTargets.push_back(target);
+                    }
                 }
             }
             if (tag == "img") {
                 auto url = ImageUrl(Attr(e, "src"));
-                if (allowedImageUrls && allowedImageUrls->count(url) == 0) url.clear();
+                if (allowedImageUrls && allowedImageUrls->count(url) == 0) {
+                    url.clear();
+                }
                 if (!url.empty()) {
                     auto it = std::find(result.imageUrls.begin(), result.imageUrls.end(), url);
                     if (it != result.imageUrls.end() || result.imageUrls.size() < maxImages) {
-                        if (it == result.imageUrls.end()) result.imageUrls.push_back(url);
+                        if (it == result.imageUrls.end()) {
+                            result.imageUrls.push_back(url);
+                        }
                         result.html += " src=\"" + Escape(url) + "\"";
                     }
                 }
@@ -147,47 +163,77 @@ struct Serializer {
                 for (const char* name : {"colspan", "rowspan"}) {
                     const auto v = Attr(e, name);
                     if (!v.empty() && v.size() <= 2 &&
-                        v.find_first_not_of("0123456789") == std::string::npos && std::stoi(v) > 0)
+                        v.find_first_not_of("0123456789") == std::string::npos && std::stoi(v) > 0) {
                         result.html += " " + std::string(name) + "=\"" + v + "\"";
+                    }
                 }
             }
-            if (HasClass(cls, "infobox") || HasClass(cls, "thumb") || HasClass(cls, "tright"))
+            if (HasClass(cls, "infobox") || HasClass(cls, "thumb") || HasClass(cls, "tright")) {
                 result.html += " class=\"course-float\"";
+            }
             result.html += ">";
         }
-        for (unsigned i = 0; i < e.children.length; ++i)
+        for (unsigned i = 0; i < e.children.length; ++i) {
             Visit(static_cast<const GumboNode*>(e.children.data[i]), depth + 1);
-        if (keep && tag != "img" && tag != "br" && tag != "hr") result.html += "</" + tag + ">";
+        }
+        if (keep && tag != "img" && tag != "br" && tag != "hr") {
+            result.html += "</" + tag + ">";
+        }
         // 段落や見出しの境目で語がつながらないよう、本文テキストは改行で区切る
-        const std::string blocks = " div p h1 h2 h3 h4 h5 h6 figure figcaption table caption tr th td ul ol li dl dt dd blockquote pre br hr section ";
+        const std::string blocks =
+            " div p h1 h2 h3 h4 h5 h6 figure figcaption table caption tr th td"
+            " ul ol li dl dt dd blockquote pre br hr section ";
         if (keep && blocks.find(" " + tag + " ") != std::string::npos &&
-            !result.text.empty() && result.text.back() != '\n') result.text += '\n';
+            !result.text.empty() && result.text.back() != '\n') {
+            result.text += '\n';
+        }
     }
 };
 }
+namespace {
+/** @brief ASCII の英大文字だけを小文字にします（日本語など ASCII 以外のバイトは触りません）。*/
+void AsciiToLower(std::string& text) {
+    for (auto& c : text) {
+        if (static_cast<unsigned char>(c) < 128) {
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        }
+    }
+}
+}
 std::string CategoryTitle(const std::string& href) {
     std::string value = href;
-    if (value.rfind("./", 0) == 0) value.erase(0, 2);
-    else if (value.rfind("/wiki/", 0) == 0) value.erase(0, 6);
-    else return {};
+    if (value.rfind("./", 0) == 0) {
+        value.erase(0, 2);
+    } else if (value.rfind("/wiki/", 0) == 0) {
+        value.erase(0, 6);
+    } else {
+        return {};
+    }
     value = value.substr(0, value.find('#'));
     std::string decoded;
     if (!DecodeTitle(value, decoded)) return {};
     const auto colon = decoded.find(':');
     if (colon == std::string::npos || colon + 1 >= decoded.size()) return {};
     auto prefix = decoded.substr(0, colon);
-    for (auto& c : prefix) if (static_cast<unsigned char>(c) < 128) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    AsciiToLower(prefix);
     if (prefix != "category" && prefix != "カテゴリ" && prefix != "カテゴリー") return {};
     return "Category:" + decoded.substr(colon + 1);
 }
 std::string ArticleTarget(const std::string& href) {
     std::string value = href;
     for (const char* prefix : {"https://ja.wikipedia.org", "//ja.wikipedia.org"}) {
-        if (value.rfind(prefix, 0) == 0) { value.erase(0, std::char_traits<char>::length(prefix)); break; }
+        if (value.rfind(prefix, 0) == 0) {
+            value.erase(0, std::char_traits<char>::length(prefix));
+            break;
+        }
     }
-    if (value.rfind("/wiki/", 0) == 0) value.erase(0, 6);
-    else if (value.rfind("./", 0) == 0) value.erase(0, 2);
-    else return {};
+    if (value.rfind("/wiki/", 0) == 0) {
+        value.erase(0, 6);
+    } else if (value.rfind("./", 0) == 0) {
+        value.erase(0, 2);
+    } else {
+        return {};
+    }
     value = value.substr(0, value.find('#'));
     if (value.find('?') != std::string::npos) return {};
     std::string out;
@@ -211,9 +257,14 @@ std::string ArticleTarget(const std::string& href) {
     const auto colon = out.find(':');
     if (colon != std::string::npos) {
         auto prefix = out.substr(0, colon);
-        for (auto& c : prefix) if (static_cast<unsigned char>(c) < 128) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        for (const char* ns : {"file", "image", "category", "template", "help", "special", "wikipedia", "wp", "media", "mediawiki", "portal", "project", "user", "talk", "module", "draft", "ファイル", "画像", "カテゴリ", "カテゴリー", "テンプレート", "特別", "利用者", "ノート", "プロジェクト", "モジュール"})
+        AsciiToLower(prefix);
+        for (const char* ns : {"file", "image", "category", "template", "help", "special",
+                               "wikipedia", "wp", "media", "mediawiki", "portal", "project",
+                               "user", "talk", "module", "draft",
+                               "ファイル", "画像", "カテゴリ", "カテゴリー", "テンプレート",
+                               "特別", "利用者", "ノート", "プロジェクト", "モジュール"}) {
             if (prefix == ns) return {};
+        }
         if (prefix.find(" talk") != std::string::npos || prefix.find("‐ノート") != std::string::npos) return {};
     }
     return out;
@@ -234,7 +285,9 @@ std::string ImageFileName(const std::string& url) {
                                     "https://upload.wikimedia.org/wikipedia/"};
     std::string path;
     for (const auto& prefix : prefixes) {
-        if (url.rfind(prefix, 0) == 0) path = url.substr(prefix.size());
+        if (url.rfind(prefix, 0) == 0) {
+            path = url.substr(prefix.size());
+        }
     }
     path = path.substr(0, path.find_first_of("?#"));
     std::vector<std::string> parts;

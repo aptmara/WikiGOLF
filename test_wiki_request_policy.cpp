@@ -31,6 +31,12 @@ int main() {
   assert(RetryDelaySeconds(L"", 0) == 5);
   assert(RetryDelaySeconds(L"", 1) == 10);
   assert(RetryDelaySeconds(L"", 2) == 20);
+  assert(RetryDelaySeconds(L"", 3) == 40);
+  assert(RetryDelaySeconds(L"", 4) == 80);
+  // 試行回数の範囲外は 0〜4 に丸められる
+  assert(RetryDelaySeconds(L"", -3) == 5);
+  assert(RetryDelaySeconds(L"", 5) == 80);
+  assert(RetryDelaySeconds(L"", 100) == 80);
   assert(RetryDelaySeconds(L"Wed, 21 Oct 2026 07:28:00 GMT", 0) == 5);
 
   // Action APIだけ、1秒を超えた応答の後に5秒空ける

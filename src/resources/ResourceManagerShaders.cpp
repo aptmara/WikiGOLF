@@ -20,7 +20,18 @@ ShaderHandle ResourceManager::LoadShader(const std::string &name,
   if (auto it = m_shaderCache.find(name); it != m_shaderCache.end()) {
     // LOG_DEBUG("Resource", "LoadShader cache hit: {} ({} ms)", name,
     //           ElapsedMs(startedAt));
-    return it->second;
+    // 同じ名前で別のシェーダーを要求していると、先に登録されたものが黙って使われる
+    auto &entry = it->second;
+    if (!entry.warnedPathMismatch &&
+        (entry.vsPath != vsPath || entry.psPath != psPath)) {
+      entry.warnedPathMismatch = true;
+      LOG_WARN("Resource",
+               "LoadShader: '{}' は別のパスで登録済みのため、登録済みのシェーダーを返します "
+               "(登録: VS={}, PS={} / 要求: VS={}, PS={})",
+               name, core::ToString(entry.vsPath), core::ToString(entry.psPath),
+               core::ToString(vsPath), core::ToString(psPath));
+    }
+    return entry.handle;
   }
 
   // 将来の拡張性を考慮しつつ現在は標準的な入力レイアウトを使用してコンパイル
@@ -54,14 +65,14 @@ ShaderHandle ResourceManager::LoadShader(const std::string &name,
   }
 
   auto handle = m_shaderPool.Add(std::move(shader));
-  m_shaderCache[name] = handle;
+  m_shaderCache[name] = {handle, vsPath, psPath, false};
   LOG_INFO("Resource", "Loaded Shader: {} ({} ms)", name, ElapsedMs(startedAt));
   return handle;
 }
 
 ShaderHandle ResourceManager::FindShader(const std::string &name) const {
   if (auto it = m_shaderCache.find(name); it != m_shaderCache.end()) {
-    return it->second;
+    return it->second.handle;
   }
   return {};
 }
@@ -84,8 +95,8 @@ void ResourceManager::DumpStatistics() const {
   }
 
   LOG_INFO("ResourceStats", "Shaders: {} loaded", m_shaderCache.size());
-  for (const auto &[name, handle] : m_shaderCache) {
-    LOG_INFO("ResourceStats", "  - {} (ID:{})", name.c_str(), handle.index);
+  for (const auto &[name, entry] : m_shaderCache) {
+    LOG_INFO("ResourceStats", "  - {} (ID:{})", name.c_str(), entry.handle.index);
   }
 
   LOG_INFO("ResourceStats", "Audio: {} loaded", m_audioCache.size());

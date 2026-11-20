@@ -5,6 +5,7 @@
 
 #define NOMINMAX
 #include "ResultScene.h"
+#include "ResultSceneRandom.h"
 #include "../../audio/AudioSystem.h"
 #include "../../core/GameContext.h"
 #include "../../core/Input.h"
@@ -34,6 +35,13 @@ namespace game::scenes {
 
 using namespace game::components;
 using namespace DirectX;
+
+namespace {
+
+// 花火の弾道と火花に使う、演出用の重力加速度(m/s^2)。物理演算の重力とは独立した値
+constexpr float kEffectGravity = 9.8f;
+
+} // namespace
 
 void ResultScene::UpdateVisuals(core::GameContext &ctx) {
   // 地球儀を自転させながら上下に揺らします。
@@ -75,7 +83,7 @@ void ResultScene::UpdateVisuals(core::GameContext &ctx) {
   // --- Firework ECS Integration ---
   m_volleyTimer -= ctx.dt;
   if (m_volleyTimer <= 0.0f) {
-      m_volleyTimer = m_volleyInterval + (static_cast<float>(rand() % 200) / 100.0f - 1.0f);
+      m_volleyTimer = m_volleyInterval + result_scene_detail::RandomRange(-1.0f, 1.0f);
       LaunchVolley();
   }
 
@@ -87,7 +95,7 @@ void ResultScene::UpdateVisuals(core::GameContext &ctx) {
       sh.age += ctx.dt;
 
       if (sh.phase == HanabiShell::Phase::Ascending) {
-          sh.vel.y -= 9.8f * ctx.dt;
+          sh.vel.y -= kEffectGravity * ctx.dt;
           sh.vel.x *= 1.0f - (0.5f * ctx.dt);
           sh.vel.z *= 1.0f - (0.5f * ctx.dt);
           sh.pos.x += sh.vel.x * ctx.dt;
@@ -99,14 +107,14 @@ void ResultScene::UpdateVisuals(core::GameContext &ctx) {
               HanabiSpark trail;
               trail.pos = sh.pos;
               trail.vel = {
-                  (static_cast<float>(rand() % 20) / 10.0f - 1.0f) * 0.5f,
+                  result_scene_detail::RandomRange(-1.0f, 1.0f) * 0.5f,
                   -2.0f,
-                  (static_cast<float>(rand() % 20) / 10.0f - 1.0f) * 0.5f
+                  result_scene_detail::RandomRange(-1.0f, 1.0f) * 0.5f
               };
               trail.color = { 2.5f, 1.8f, 0.5f, 1.0f }; // Glowing gold
               trail.age = 0.0f;
-              trail.lifeTime = 0.4f + (static_cast<float>(rand() % 20) / 100.0f);
-              trail.size = 0.15f + (static_cast<float>(rand() % 10) / 100.0f);
+              trail.lifeTime = 0.4f + result_scene_detail::RandomRange(0.0f, 0.2f);
+              trail.size = 0.15f + result_scene_detail::RandomRange(0.0f, 0.1f);
               trail.drag = 0.95f;
 
               trail.entity = CreateEntity(ctx.world);
@@ -116,7 +124,7 @@ void ResultScene::UpdateVisuals(core::GameContext &ctx) {
 
               auto& mr = ctx.world.Add<MeshRenderer>(trail.entity);
               mr.mesh = ctx.resource.LoadMesh("builtin/sphere");
-              mr.shader = ctx.resource.LoadShader("Basic", L"Assets/shaders/BasicVS.hlsl", L"Assets/shaders/UnlitPS.hlsl");
+              mr.shader = ctx.resource.LoadShader("Unlit", L"Assets/shaders/BasicVS.hlsl", L"Assets/shaders/UnlitPS.hlsl");
               mr.color = trail.color;
               mr.isTransparent = true;
               mr.blendMode = components::BlendMode::Add;
@@ -135,9 +143,9 @@ void ResultScene::UpdateVisuals(core::GameContext &ctx) {
               // Spawn ECS sparks (Organic Flash Core)
               int coreSparks = 40 + (rand() % 20);
               for (int i = 0; i < coreSparks; ++i) {
-                  float theta = (static_cast<float>(rand() % 628) / 100.0f);
-                  float phi = acosf((static_cast<float>(rand() % 200) / 100.0f) - 1.0f);
-                  float spd = 2.0f + (static_cast<float>(rand() % 130) / 10.0f); // 2~15
+                  float theta = result_scene_detail::RandomRange(0.0f, 6.28f);
+                  float phi = acosf(result_scene_detail::RandomRange(-1.0f, 1.0f));
+                  float spd = 2.0f + result_scene_detail::RandomRange(0.0f, 13.0f); // 2~15
 
                   HanabiSpark sp;
                   sp.pos = sh.pos;
@@ -148,8 +156,8 @@ void ResultScene::UpdateVisuals(core::GameContext &ctx) {
                   };
                   sp.color = { 3.0f, 3.0f, 2.5f, 1.0f }; // HDR Bloom overdrive
                   sp.age = 0.0f;
-                  sp.lifeTime = 0.15f + (static_cast<float>(rand() % 10) / 100.0f);
-                  sp.size = 0.4f + (static_cast<float>(rand() % 30) / 100.0f);
+                  sp.lifeTime = 0.15f + result_scene_detail::RandomRange(0.0f, 0.1f);
+                  sp.size = 0.4f + result_scene_detail::RandomRange(0.0f, 0.3f);
                   sp.drag = 0.85f;
 
                   // ECS Entity
@@ -160,7 +168,7 @@ void ResultScene::UpdateVisuals(core::GameContext &ctx) {
 
                   auto& mr = ctx.world.Add<MeshRenderer>(sp.entity);
                   mr.mesh = ctx.resource.LoadMesh("builtin/sphere");
-                  mr.shader = ctx.resource.LoadShader("Basic", L"Assets/shaders/BasicVS.hlsl", L"Assets/shaders/UnlitPS.hlsl");
+                  mr.shader = ctx.resource.LoadShader("Unlit", L"Assets/shaders/BasicVS.hlsl", L"Assets/shaders/UnlitPS.hlsl");
                   mr.color = sp.color;
                   mr.isTransparent = true;
                   mr.blendMode = components::BlendMode::Add;
@@ -180,9 +188,9 @@ void ResultScene::UpdateVisuals(core::GameContext &ctx) {
               else shellColor = {0.5f, 3.0f, 3.0f, 1.0f};
 
               for (int i = 0; i < outerSparks; ++i) {
-                  float theta = (static_cast<float>(rand() % 628) / 100.0f);
-                  float phi = acosf((static_cast<float>(rand() % 200) / 100.0f) - 1.0f);
-                  float spd = 4.0f + (static_cast<float>(rand() % 200) / 10.0f); // 4~24
+                  float theta = result_scene_detail::RandomRange(0.0f, 6.28f);
+                  float phi = acosf(result_scene_detail::RandomRange(-1.0f, 1.0f));
+                  float spd = 4.0f + result_scene_detail::RandomRange(0.0f, 20.0f); // 4~24
 
                   HanabiSpark sp;
                   sp.pos = sh.pos;
@@ -193,8 +201,8 @@ void ResultScene::UpdateVisuals(core::GameContext &ctx) {
                   };
                   sp.color = shellColor;
                   sp.age = 0.0f;
-                  sp.lifeTime = 1.5f + (static_cast<float>(rand() % 100) / 100.0f);
-                  sp.size = 0.12f + (static_cast<float>(rand() % 12) / 100.0f);
+                  sp.lifeTime = 1.5f + result_scene_detail::RandomRange(0.0f, 1.0f);
+                  sp.size = 0.12f + result_scene_detail::RandomRange(0.0f, 0.12f);
                   sp.drag = 0.96f;
 
                   // ECS Entity
@@ -205,7 +213,7 @@ void ResultScene::UpdateVisuals(core::GameContext &ctx) {
 
                   auto& mr = ctx.world.Add<MeshRenderer>(sp.entity);
                   mr.mesh = ctx.resource.LoadMesh("builtin/sphere");
-                  mr.shader = ctx.resource.LoadShader("Basic", L"Assets/shaders/BasicVS.hlsl", L"Assets/shaders/UnlitPS.hlsl");
+                  mr.shader = ctx.resource.LoadShader("Unlit", L"Assets/shaders/BasicVS.hlsl", L"Assets/shaders/UnlitPS.hlsl");
                   mr.color = sp.color;
                   mr.isTransparent = true;
                   mr.blendMode = components::BlendMode::Add;
@@ -255,7 +263,7 @@ void ResultScene::UpdateVisuals(core::GameContext &ctx) {
           trail.color = sp.color;
           trail.color.w = sp.color.w * 0.6f;
           trail.age = 0.0f;
-          trail.lifeTime = 0.15f + (static_cast<float>(rand() % 10) / 100.0f);
+          trail.lifeTime = 0.15f + result_scene_detail::RandomRange(0.0f, 0.1f);
           trail.size = sp.size * 0.6f;
           trail.drag = 0.99f; // static trail, slowly fading
 
@@ -266,7 +274,7 @@ void ResultScene::UpdateVisuals(core::GameContext &ctx) {
 
           auto& mr = ctx.world.Add<MeshRenderer>(trail.entity);
           mr.mesh = ctx.resource.LoadMesh("builtin/sphere");
-          mr.shader = ctx.resource.LoadShader("Basic", L"Assets/shaders/BasicVS.hlsl", L"Assets/shaders/UnlitPS.hlsl");
+          mr.shader = ctx.resource.LoadShader("Unlit", L"Assets/shaders/BasicVS.hlsl", L"Assets/shaders/UnlitPS.hlsl");
           mr.color = trail.color;
           mr.isTransparent = true;
           mr.blendMode = components::BlendMode::Add;
@@ -275,7 +283,7 @@ void ResultScene::UpdateVisuals(core::GameContext &ctx) {
           newTrails.push_back(trail);
       }
 
-      sp.vel.y -= 9.8f * ctx.dt * 0.5f; // reduced gravity for sparks
+      sp.vel.y -= kEffectGravity * ctx.dt * 0.5f; // reduced gravity for sparks
       sp.vel.x *= (1.0f - (1.0f - sp.drag) * ctx.dt * 60.0f);
       sp.vel.y *= (1.0f - (1.0f - sp.drag) * ctx.dt * 60.0f);
       sp.vel.z *= (1.0f - (1.0f - sp.drag) * ctx.dt * 60.0f);
