@@ -100,7 +100,7 @@ inline void StepBallSimulation(BallSimState &state,
   XMVECTOR pos = XMLoadFloat3(&state.position);
   XMVECTOR vel = XMLoadFloat3(&state.velocity);
 
-  const XMVECTOR gravity = XMVectorSet(0.0f, -9.8f, 0.0f, 0.0f);
+  const XMVECTOR gravity = XMVectorSet(0.0f, -kGravity, 0.0f, 0.0f);
   XMVECTOR acc = gravity;
 
   XMVECTOR groundNormal = XMVectorSet(0, 1, 0, 0);
@@ -136,13 +136,13 @@ inline void StepBallSimulation(BallSimState &state,
     float penetration = contactHeight - ballBottom;
 
     if (penetration > 0.0f) {
-      const float normalY = std::max(XMVectorGetY(groundNormal), 0.1f);
+      const float normalY = std::max(XMVectorGetY(groundNormal), kMinGroundNormalY);
       pos = XMVectorAdd(pos, XMVectorScale(groundNormal, penetration / normalY));
 
       float vn = XMVectorGetX(XMVector3Dot(vel, groundNormal));
       if (vn < 0.0f) {
         const float incomingSpeed = SafeVecLength(vel);
-        float bounce = ballParams.restitution * 0.5f;
+        float bounce = ballParams.restitution * kBounceRestitutionScale;
         if (contactMaterial == TerrainMaterial::Bunker) {
           bounce = 0.0f;
         }
@@ -164,7 +164,8 @@ inline void StepBallSimulation(BallSimState &state,
         }
       }
       isGrounded = true;
-    } else if (penetration > -std::max(0.002f, ballParams.ballRadius * 0.15f)) {
+    } else if (penetration > -std::max(kGroundContactMarginMin,
+                       ballParams.ballRadius * kGroundContactMarginRadiusRatio)) {
       isGrounded = true;
     }
   }
@@ -189,19 +190,19 @@ inline void StepBallSimulation(BallSimState &state,
         currentSpeed, ny, mat, terrainScale);
 
     float scale = ballParams.rollingFrictionScale;
-    if (!std::isfinite(scale) || scale < 0.05f) {
+    if (!std::isfinite(scale) || scale < kMinRollingFrictionScale) {
       scale = 1.0f;
     }
     frictionAccel *= scale;
 
     float tangentialAcc = SafeVecLength(acc);
-    float staticLimit = frictionAccel * 1.2f;
+    float staticLimit = frictionAccel * kStaticFrictionMargin;
 
-    if (currentSpeed < 0.05f && tangentialAcc < staticLimit) {
+    if (currentSpeed < kStaticHoldSpeed && tangentialAcc < staticLimit) {
       vel = XMVectorZero();
       acc = XMVectorZero();
-    } else if (currentSpeed > 0.0001f) {
-      float t = std::clamp((currentSpeed - 1.0f) / 4.0f, 0.0f, 1.0f);
+    } else if (currentSpeed > kLengthEpsilon) {
+      float t = std::clamp((currentSpeed - kFrictionBlendStartSpeed) / kFrictionBlendSpeedRange, 0.0f, 1.0f);
       float k = frictionAccel;
       float expRatio = std::exp(-k * subDt);
       float linearDrop = frictionAccel * subDt;
@@ -210,29 +211,29 @@ inline void StepBallSimulation(BallSimState &state,
                               : 0.0f;
       float finalRatio = t * expRatio + (1.0f - t) * linearRatio;
       vel = XMVectorScale(vel, finalRatio);
-      if (SafeVecLength(vel) < 0.02f) {
+      if (SafeVecLength(vel) < kCreepStopSpeed) {
         vel = XMVectorZero();
       }
     }
 
     float speedAfter = SafeVecLength(vel);
     float slopeFlatness = XMVectorGetY(groundNormal);
-    if (speedAfter < 0.03f && slopeFlatness > 0.90f) {
+    if (speedAfter < kSettleSpeed && slopeFlatness > kSettleFlatness) {
       vel = XMVectorZero();
     }
   }
 
   float speed = SafeVecLength(vel);
-  if (speed > 0.001f) {
-    float K = 0.000876f;
+  if (speed > kDragMinSpeed) {
+    float K = kAirDragCoefficient;
     float dragForce = K * ballParams.drag * speed * speed;
-    float dragAccMag = dragForce / std::max(ballParams.mass, 0.001f);
+    float dragAccMag = dragForce / std::max(ballParams.mass, kMinBodyMass);
     XMVECTOR dragDir = XMVectorScale(vel, -1.0f / speed);
     acc = XMVectorAdd(acc, XMVectorScale(dragDir, dragAccMag));
   }
 
   if (wind.windSpeed > 0.0f) {
-    float windForce = wind.windSpeed * 0.1f;
+    float windForce = wind.windSpeed * kWindForceScale;
     XMVECTOR windVec =
         XMVectorSet(wind.windDirection.x, 0, wind.windDirection.y, 0);
     acc = XMVectorAdd(acc, XMVectorScale(windVec, windForce));
@@ -243,7 +244,7 @@ inline void StepBallSimulation(BallSimState &state,
 
   float speedFinal = SafeVecLength(vel);
   float slopeFlatnessFinal = XMVectorGetY(groundNormal);
-  if (speedFinal < 0.008f && isGrounded && slopeFlatnessFinal > 0.98f) {
+  if (speedFinal < kRestSpeed && isGrounded && slopeFlatnessFinal > kRestFlatness) {
     vel = XMVectorZero();
   }
 
@@ -303,7 +304,7 @@ SimulateCarryDistance(float initialSpeed, float launchAngleDeg,
 
     float speed =
         trajectory_detail::SafeVecLength(XMLoadFloat3(&state.velocity));
-    if (speed < 0.008f && state.isGrounded) {
+    if (speed < kRestSpeed && state.isGrounded) {
       result.settled = true;
       break;
     }

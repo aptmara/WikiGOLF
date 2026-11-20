@@ -5,6 +5,7 @@
 */
 
 #include "../components/WikiComponents.h"
+#include "../utils/GameplayPhysicsConstants.h"
 #include <algorithm>
 #include <cmath>
 
@@ -26,8 +27,7 @@ inline float ComputeRollingFrictionDrop(float frictionCoeff, float dtSeconds) {
     return 0.0f;
   }
 
-  constexpr float gravity = 9.8f; // [m/s^2]
-  return coeff * gravity * dtSeconds;
+  return coeff * game::physics::kGravity * dtSeconds;
 }
 
 /**
@@ -193,7 +193,7 @@ ComputeGrassRollingAcceleration(float speed, float normalY,
                         (1.0f + speedBoost) * materialMul *
                         std::max(terrainScale, 0.0f);
 
-  float frictionAccel = frictionCoeff * 9.8f * slopeScale;
+  float frictionAccel = frictionCoeff * game::physics::kGravity * slopeScale;
   float brake =
       settings.constantBrake * (0.5f + 0.5f * slowMul); // 低速ほど粘らせる
   return frictionAccel + brake;

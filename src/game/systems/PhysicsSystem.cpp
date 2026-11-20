@@ -38,7 +38,7 @@ void PhysicsSystem(core::GameContext &ctx, float dt) {
       std::min(dt, game::physics::kMaxSimulationDeltaTime); // 最大30FPS分
 
   // 重力
-  const XMVECTOR gravity = XMVectorSet(0.0f, -9.8f, 0.0f, 0.0f);
+  const XMVECTOR gravity = XMVectorSet(0.0f, -game::physics::kGravity, 0.0f, 0.0f);
 
   // イベントリソースの準備
   auto *events = ctx.world.GetGlobal<CollisionEvents>();
