@@ -5,6 +5,7 @@
 
 #define NOMINMAX
 #include "ResultScene.h"
+#include "ResultSceneRandom.h"
 #include "ResultRouteScene.h"
 #include "../../audio/AudioSystem.h"
 #include "../../core/BuildEdition.h"
@@ -143,9 +144,9 @@ void ResultScene::OnUpdate(core::GameContext &ctx) {
       // Apply shake to camera position
       if (m_cameraShake > 0.0f) {
           float intensity = m_cameraShake * 0.5f;
-          basePos.x += (static_cast<float>(rand() % 100) / 100.0f - 0.5f) * intensity;
-          basePos.y += (static_cast<float>(rand() % 100) / 100.0f - 0.5f) * intensity;
-          basePos.z += (static_cast<float>(rand() % 100) / 100.0f - 0.5f) * intensity;
+          basePos.x += result_scene_detail::RandomCentered() * intensity;
+          basePos.y += result_scene_detail::RandomCentered() * intensity;
+          basePos.z += result_scene_detail::RandomCentered() * intensity;
       }
 
       camTr->position = basePos;

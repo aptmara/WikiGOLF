@@ -137,12 +137,21 @@ inline bool ParseIsoDate(std::string_view date, int &year, int &month,
  *          基づく実装。月境界・閏年を正しく扱える。
 */
 inline long long DaysFromCivil(int year, int month, int day) {
+  // 出典: https://howardhinnant.github.io/date_algorithms.html#days_from_civil
+  // 暦を「3月始まり」にずらし、閏日を年の最後に置いて計算を単純にする。
+  // 1〜2月は前年の 13〜14 月として扱う。
   const long long y = year - (month <= 2 ? 1 : 0);
+  // 400 年を 1 周期（era）とする。グレゴリオ暦は 400 年ごとに曜日まで繰り返す。
   const long long era = (y >= 0 ? y : y - 399) / 400;
+  // 周期内の年（0〜399）
   const unsigned yoe = static_cast<unsigned>(y - era * 400);
+  // 3月を 0 とした月番号（0〜11）
   const unsigned mp = static_cast<unsigned>((month + (month > 2 ? -3 : 9)));
+  // 3月1日からの日数。(153 * mp + 2) / 5 は各月の長さ(31,30,31,30,31,...)の累計
   const unsigned doy = (153 * mp + 2) / 5 + static_cast<unsigned>(day) - 1;
+  // 周期内の日数（0〜146096）。閏年は 4 年ごと、100 年ごとは除き、400 年ごとは含める
   const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  // 1 周期は 146097 日。719468 は 0000-03-01 から 1970-01-01 までの日数
   return era * 146097 + static_cast<long long>(doe) - 719468;
 }
 

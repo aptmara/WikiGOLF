@@ -62,6 +62,23 @@ void ShowStartupError(HWND owner, const wchar_t *message) {
   MessageBoxW(owner, message, L"WikiGolf - 起動エラー", MB_OK | MB_ICONERROR);
 }
 
+// 有効なアンチエイリアシングの名前を返す。DLSS、TAA、FXAA、MSAA の順に優先し、どれも無ければ "off"。
+const char *AntiAliasingName(const core::DisplaySettingsData &data) {
+  if (data.dlssEnabled) {
+    return "DLSS";
+  }
+  if (data.taaEnabled) {
+    return "TAA";
+  }
+  if (data.fxaaEnabled) {
+    return "FXAA";
+  }
+  if (data.msaaSamples > 1) {
+    return "MSAA";
+  }
+  return "off";
+}
+
 } // namespace
 
 // ウィンドウプロシージャ
@@ -241,11 +258,12 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
                                                    "exhigh", "ultra", "custom"};
     const auto modeIndex = static_cast<std::size_t>(data.mode);
     const auto presetIndex = static_cast<std::size_t>(data.graphicsPreset);
-    const char *antiAliasing = data.dlssEnabled  ? "DLSS"
-                               : data.taaEnabled ? "TAA"
-                               : data.fxaaEnabled ? "FXAA"
-                               : data.msaaSamples > 1 ? "MSAA"
-                                                      : "off";
+    const char *antiAliasing = AntiAliasingName(data);
+    // MSAA のときだけ、サンプル数を AA の名前の後ろに付ける
+    const bool usesMsaa = data.msaaSamples > 1 && !data.dlssEnabled &&
+                          !data.taaEnabled && !data.fxaaEnabled;
+    const std::string msaaSuffix =
+        usesMsaa ? std::format(" x{}", data.msaaSamples) : std::string();
     core::SetDiagnosticsSection(
         "Settings (at startup)",
         std::format("{} {}x{} / preset {} / render scale {:.2f} / AA {}{} / vsync {} / "
@@ -254,10 +272,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
                     data.windowedWidth, data.windowedHeight,
                     presetIndex < std::size(kPresetNames) ? kPresetNames[presetIndex] : "?",
                     data.renderScale, antiAliasing,
-                    data.msaaSamples > 1 && !data.dlssEnabled && !data.taaEnabled &&
-                            !data.fxaaEnabled
-                        ? std::format(" x{}", data.msaaSamples)
-                        : std::string(),
+                    msaaSuffix,
                     data.vsync ? "on" : "off", data.fpsLimit,
                     data.gpuAdapterName.empty() ? "auto" : data.gpuAdapterName,
                     data.safeMode ? "on" : "off"));

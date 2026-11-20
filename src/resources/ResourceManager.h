@@ -111,7 +111,14 @@ private:
   std::unordered_map<std::string, MeshHandle> m_meshCache;
 
   ResourcePool<graphics::Shader> m_shaderPool;
-  std::unordered_map<std::string, ShaderHandle> m_shaderCache;
+  /** @brief シェーダーキャッシュの 1 件（登録時のパスを覚えて名前の取り違えを検出する） */
+  struct ShaderCacheEntry {
+    ShaderHandle handle;
+    std::wstring vsPath;
+    std::wstring psPath;
+    bool warnedPathMismatch = false;
+  };
+  std::unordered_map<std::string, ShaderCacheEntry> m_shaderCache;
 
   ResourcePool<audio::AudioClip> m_audioPool;
   std::unordered_map<std::string, AudioHandle> m_audioCache;

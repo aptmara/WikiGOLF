@@ -32,6 +32,10 @@ constexpr float kScreenWidth = 1280.0f;
 const XMFLOAT4 kPaper = {0.973f, 0.976f, 0.980f, 1.000f};
 const XMFLOAT4 kHalo = {1.000f, 1.000f, 1.000f, 1.000f};
 const XMFLOAT4 kFlagOutline = {0.000f, 0.000f, 0.000f, 0.750f};
+constexpr float kConfirmedFillOpacity = 0.20f; ///< 確定後に淡く残す青線の濃さ
+constexpr float kConfirmChipPop = 0.12f;       ///< 結果表示前の距離札が弾む拡大率
+constexpr float kChipPopDuration = 0.3f;       ///< 距離札が弾んで戻るまでの長さ(秒)
+constexpr float kGoldInnerOpacity = 0.75f;     ///< 最高判定の内側の枠の濃さ
 
 /** @brief 判定ごとの揺れと祝い演出の量です。*/
 struct ResultFeel {
@@ -165,7 +169,7 @@ void DrawPaper(TextRenderer &renderer, const UIBarGauge &gauge, const RulerFrame
     const bool confirmed = gauge.mode == game::components::UIBarGaugeMode::Impact;
     renderer.FillRect(Box(f.x, f.y + 1.0f, fillWidth, 13.0f),
                       Fade(game::ui::kColorAccent,
-                           f.opacity * (confirmed ? 0.20f : 1.0f)));
+                           f.opacity * (confirmed ? kConfirmedFillOpacity : 1.0f)));
   }
   renderer.DrawRoundedRect(rect, 0.0f, Fade(game::ui::kColorBorder, f.opacity), 1.0f);
 }
@@ -362,9 +366,9 @@ void DrawChip(TextRenderer &renderer, const UIBarGauge &gauge, const RulerFrame 
   const float bottom = f.y - 46.0f;
 
   const float elapsed = result ? gauge.resultElapsed : gauge.confirmElapsed;
-  const float pop = Clamp01(1.0f - elapsed / 0.3f);
+  const float pop = Clamp01(1.0f - elapsed / kChipPopDuration);
   const float scale =
-      1.0f + (result ? GetResultFeel(gauge.judgement).chipPop : 0.12f) * pop;
+      1.0f + (result ? GetResultFeel(gauge.judgement).chipPop : kConfirmChipPop) * pop;
   const float w = baseWidth * scale;
   const float h = baseHeight * scale;
   const float cx = left + baseWidth * 0.5f;
@@ -377,12 +381,13 @@ void DrawChip(TextRenderer &renderer, const UIBarGauge &gauge, const RulerFrame 
   if (result && gauge.judgement != ShotJudgement::Miss) {
     const auto inner = D2D1::RectF(rect.left + 4.5f, rect.top + 4.5f,
                                    rect.right - 4.5f, rect.bottom - 4.5f);
+    const XMFLOAT4 innerColor = gold ? kHalo : tier;
+    const float innerOpacity = gold ? kGoldInnerOpacity : 1.0f;
     renderer.DrawRoundedRect(inner, 0.0f,
-                             Fade(gold ? kHalo : tier, f.opacity * (gold ? 0.75f : 1.0f)),
-                             1.0f);
+                             Fade(innerColor, f.opacity * innerOpacity), 1.0f);
   }
-  const XMFLOAT4 textColor =
-      gold ? kHalo : (result ? tier : game::ui::kColorTextPrimary);
+  const XMFLOAT4 plainTextColor = result ? tier : game::ui::kColorTextPrimary;
+  const XMFLOAT4 textColor = gold ? kHalo : plainTextColor;
   DrawLabel(renderer, text, rect, baseFont * scale, Fade(textColor, f.opacity));
 
   if (gold) {

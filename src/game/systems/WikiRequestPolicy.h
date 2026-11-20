@@ -14,6 +14,7 @@
  * https://www.mediawiki.org/wiki/Wikimedia_APIs/Rate_limits
  */
 
+#include <algorithm>
 #include <string_view>
 
 namespace game::systems::wiki_request {
@@ -79,7 +80,7 @@ inline int RetryDelaySeconds(std::wstring_view retryAfter, int attempt) {
   if (parsed) {
     return seconds > 0 ? seconds : 1;
   }
-  return 5 << (attempt < 0 ? 0 : (attempt > 4 ? 4 : attempt));
+  return 5 << std::clamp(attempt, 0, 4);
 }
 
 } // namespace game::systems::wiki_request

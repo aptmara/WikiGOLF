@@ -319,12 +319,13 @@ void ClubController::UpdateAnimation(core::GameContext &ctx, float dt,
 
   const bool swingInProgress = m_clubAnimPhase == ClubAnimPhase::Downswing ||
                                m_clubAnimPhase == ClubAnimPhase::FollowThrough;
-  const bool swinging =
-      shot->phase == ShotState::Phase::Executing ||
-      (shot->phase == ShotState::Phase::ImpactTiming && shot->swingCommitted) ||
-      ((shot->phase == ShotState::Phase::ShowResult ||
-        shot->phase == ShotState::Phase::RestoringCamera) &&
-       swingInProgress);
+  const bool isExecuting = shot->phase == ShotState::Phase::Executing;
+  const bool isImpactSwingCommitted =
+      shot->phase == ShotState::Phase::ImpactTiming && shot->swingCommitted;
+  const bool isShowingResult = shot->phase == ShotState::Phase::ShowResult ||
+                               shot->phase == ShotState::Phase::RestoringCamera;
+  const bool swinging = isExecuting || isImpactSwingCommitted ||
+                        (isShowingResult && swingInProgress);
 
   if (swinging) {
     // 打つ・振り抜き(Hit)。インパクト確定の瞬間から再生し、クリップ開始から
