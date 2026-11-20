@@ -24,9 +24,9 @@ int main() {
     CHECK(maximum.x == 160 && maximum.z == 2048,
           "大きいフィールドの解像度を軸ごとの上限へ制限する");
 
-    CHECK(TerrainLayoutRules::DetermineBiome({"科学技術"}, "記事") == 2,
+    CHECK(TerrainLayoutRules::DetermineBiome({"科学技術"}, "記事") == game::systems::Biome::Ice,
           "科学カテゴリをバイオーム2へ分類する");
-    CHECK(TerrainLayoutRules::DetermineBiome({"歴史"}, "記事") == 1,
+    CHECK(TerrainLayoutRules::DetermineBiome({"歴史"}, "記事") == game::systems::Biome::Desert,
           "歴史カテゴリをバイオーム1へ分類する");
 
     game::systems::TerrainData data;

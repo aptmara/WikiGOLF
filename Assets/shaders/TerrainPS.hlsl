@@ -4,6 +4,16 @@
  */
 
 /**
+ * 地表マテリアルの層番号（テクスチャ配列・kTerrainPalette の添字）。
+ * C++ 側の TerrainMaterial（src/game/components/WikiComponents.h）の値と同じ並びで、
+ * 変えるときは両方をそろえる。
+ */
+static const float kMaterialLayerFairway = 0.0f;
+static const float kMaterialLayerRough = 1.0f;
+static const float kMaterialLayerBunker = 2.0f;
+static const float kMaterialLayerGreen = 3.0f;
+
+/**
  * @struct PS_INPUT
  * @brief ピクセルシェーダー入力
  */
@@ -188,17 +198,17 @@ float4 ShadeMain(PS_INPUT input) {
                       materialBlend);
     float3 uvwA = float3(input.Tex * uvScale, materialLayerA);
     float3 uvwB = float3(input.Tex * uvScale, materialLayerB);
-    float bunkerLayerA = 1.0f - saturate(abs(materialLayerA - 2.0f));
-    float bunkerLayerB = 1.0f - saturate(abs(materialLayerB - 2.0f));
+    float bunkerLayerA = 1.0f - saturate(abs(materialLayerA - kMaterialLayerBunker));
+    float bunkerLayerB = 1.0f - saturate(abs(materialLayerB - kMaterialLayerBunker));
     float bunkerWeight = lerp(bunkerLayerA, bunkerLayerB, materialBlend);
-    float fairwayWeight = lerp(1.0f - saturate(abs(materialLayerA)),
-                               1.0f - saturate(abs(materialLayerB)),
+    float fairwayWeight = lerp(1.0f - saturate(abs(materialLayerA - kMaterialLayerFairway)),
+                               1.0f - saturate(abs(materialLayerB - kMaterialLayerFairway)),
                                materialBlend);
-    float roughWeight = lerp(1.0f - saturate(abs(materialLayerA - 1.0f)),
-                             1.0f - saturate(abs(materialLayerB - 1.0f)),
+    float roughWeight = lerp(1.0f - saturate(abs(materialLayerA - kMaterialLayerRough)),
+                             1.0f - saturate(abs(materialLayerB - kMaterialLayerRough)),
                              materialBlend);
-    float greenWeight = lerp(1.0f - saturate(abs(materialLayerA - 3.0f)),
-                             1.0f - saturate(abs(materialLayerB - 3.0f)),
+    float greenWeight = lerp(1.0f - saturate(abs(materialLayerA - kMaterialLayerGreen)),
+                             1.0f - saturate(abs(materialLayerB - kMaterialLayerGreen)),
                              materialBlend);
     float shortTurfWeight = saturate(fairwayWeight + greenWeight);
 

@@ -13,6 +13,18 @@
 
 namespace game::systems {
 
+/**
+ * @brief 地形のバイオーム（記事のカテゴリから決まる地形のテーマ）
+ * @details シードやハッシュに数値として混ぜるときは、従来の番号（0〜3）が
+ *          変わらないよう static_cast<uint32_t> で取り出す。
+*/
+enum class Biome : int {
+  Grassland = 0, ///< 草原
+  Desert = 1,    ///< 砂漠
+  Ice = 2,       ///< 氷原
+  Rock = 3       ///< 岩場
+};
+
 struct TerrainConfig {
   bool htmlCourse = false;
   std::vector<HtmlTerrainRegion> htmlRegions;
@@ -26,7 +38,7 @@ struct TerrainConfig {
   float restitution = 0.2f; // 地形の基本反発
 
   // バイオーム設定（草原、砂漠、氷原、岩場）
-  int biome = 0;
+  Biome biome = Biome::Grassland;
 
   // コースの寸法。0 なら生成範囲（worldWidth/worldDepth）と同じ。
   // 延長地形ではコースより広い範囲を、コースを中心にして同じ規則で生成する。

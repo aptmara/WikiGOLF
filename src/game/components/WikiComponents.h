@@ -186,6 +186,15 @@ enum class TerrainMaterial : uint8_t {
 };
 
 /**
+ * @brief 地形マテリアルを、マテリアルマップ（uint8_t）に格納する番号へ変換します。
+ * @param material 変換する地形マテリアル
+ * @return マテリアルマップの番号
+*/
+constexpr uint8_t ToMaterialId(TerrainMaterial material) {
+  return static_cast<uint8_t>(material);
+}
+
+/**
  * @brief 停止したボールをOB扱いにする地形か判定します。
  * @param material 判定対象の地形マテリアル
  * @return OB扱いする場合はtrue
