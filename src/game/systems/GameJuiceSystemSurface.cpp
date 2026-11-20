@@ -5,6 +5,7 @@
 
 #include "GameJuiceSystem.h"
 #include "GameJuiceVisualRules.h"
+#include "ParticleShapes.h"
 #include "../utils/GameplayPhysicsConstants.h"
 #include "../../core/GameContext.h"
 #include "../../core/Logger.h"
@@ -103,14 +104,14 @@ void GameJuiceSystem::SpawnSurfaceMark(core::GameContext &ctx,
           "Particle", L"shaders/ParticleVS.hlsl",
           L"shaders/ParticlePS.hlsl");
       renderer->blendMode = BlendMode::Add;
-      renderer->customFlags = {5.0f, 0.68f, 0.0f, 0.0f};
+      renderer->customFlags = {game::particle::shape::kGroundRing, 0.68f, 0.0f, 0.0f};
     } else {
       renderer->mesh = ctx.resource.LoadMesh("builtin/sand_crater");
       renderer->shader = ctx.resource.LoadShader(
           "Basic", L"Assets/shaders/BasicVS.hlsl",
           L"Assets/shaders/BasicPS.hlsl");
       renderer->blendMode = BlendMode::Alpha;
-      renderer->customFlags = {0.0f, 0.0f, 0.0f, 0.0f};
+      renderer->customFlags = {game::particle::shape::kNone, game::particle::variant::kDefault, 0.0f, 0.0f};
     }
     renderer->isTransparent = true;
     renderer->color = color;
@@ -224,14 +225,14 @@ void GameJuiceSystem::UpdateSurfaceEffects(core::GameContext &ctx,
           "Particle", L"shaders/ParticleVS.hlsl",
           L"shaders/ParticlePS.hlsl");
       collarRenderer->blendMode = BlendMode::Add;
-      collarRenderer->customFlags = {5.0f, 0.35f, 0.0f, 0.0f};
+      collarRenderer->customFlags = {game::particle::shape::kGroundRing, 0.35f, 0.0f, 0.0f};
     } else {
       collarRenderer->mesh = ctx.resource.LoadMesh("builtin/sand_crater");
       collarRenderer->shader = ctx.resource.LoadShader(
           "Basic", L"Assets/shaders/BasicVS.hlsl",
           L"Assets/shaders/BasicPS.hlsl");
       collarRenderer->blendMode = BlendMode::Alpha;
-      collarRenderer->customFlags = {0.0f, 0.0f, 0.0f, 0.0f};
+      collarRenderer->customFlags = {game::particle::shape::kNone, game::particle::variant::kDefault, 0.0f, 0.0f};
     }
     collarRenderer->color = collarColor;
     collarRenderer->isTransparent = true;
@@ -316,7 +317,7 @@ void GameJuiceSystem::CreateRippleEntities(core::GameContext &ctx) {
     mr.isTransparent = true;
     mr.blendMode = BlendMode::Add;
     mr.color = {0.6f, 0.8f, 1.2f, 0.0f};
-    mr.customFlags = {5.0f, 0.0f, 0.0f, 0.0f};
+    mr.customFlags = {game::particle::shape::kGroundRing, game::particle::variant::kDefault, 0.0f, 0.0f};
 
     m_ripples[i].entity = e;
     m_ripples[i].lifetime = 0.0f;
