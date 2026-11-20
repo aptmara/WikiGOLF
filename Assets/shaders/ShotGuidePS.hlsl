@@ -16,6 +16,7 @@ cbuffer ConstantBuffer : register(b0) {
 };
 
 #include "TemporalVelocity.hlsli"
+#include "ShotGuideShapes.hlsli"
 
 struct PS_INPUT {
     float4 position : SV_POSITION;
@@ -120,11 +121,11 @@ float4 GroundShape(PS_INPUT input, float mode) {
     float3 bright = lerp(color, float3(1, 1, 1), 0.35);
     float4 result = float4(0, 0, 0, 0);
 
-    if (mode < 7.5) {
+    if (mode < kShapeDisc + 0.5) {
         // 止まりそうな範囲の内側。淡い面と細い縁
         result = float4(color, (1.0 - smoothstep(0.90, 0.96, r)) * 0.13);
         result = Over(float4(color, Band(r, 0.95, 0.018, aa) * 0.55), result);
-    } else if (mode < 8.5) {
+    } else if (mode < kShapeRipple + 0.5) {
         // 広がる波紋（shape.y が進み具合 0〜1）
         float progress = saturate(input.shape.y);
         float eased = 1.0 - pow(1.0 - progress, 3.0);
@@ -133,7 +134,7 @@ float4 GroundShape(PS_INPUT input, float mode) {
         float fade = pow(1.0 - progress, 1.4);
         result = float4(bright, Band(r, radius * 0.62, thickness * 0.7, aa) * fade * 0.4);
         result = Over(RimmedBand(r, radius, thickness, aa, bright, fade), result);
-    } else if (mode < 9.5) {
+    } else if (mode < kShapeAimArrow + 0.5) {
         // 足元の矢羽根。前へ流れる（shape.y が位相）
         float forward = p.y;
         float lateral = abs(p.x);
@@ -182,13 +183,13 @@ float4 Beam(PS_INPUT input) {
 SceneOutput main(PS_INPUT input) {
     float mode = input.shape.x;
     float4 result;
-    if (mode < 1.5) {
+    if (mode < kShapeRibbonFlight + 0.5) {
         result = RibbonFlight(input);
-    } else if (mode < 2.5) {
+    } else if (mode < kShapeRibbonRoll + 0.5) {
         result = RibbonRoll(input);
-    } else if (mode < 3.5) {
+    } else if (mode < kShapeOrb + 0.5) {
         result = Orb(input);
-    } else if (mode < 10.5) {
+    } else if (mode < kShapeBezel + 0.5) {
         result = GroundShape(input, mode);
     } else {
         result = Beam(input);

@@ -27,6 +27,7 @@ struct InstanceData {
 };
 
 #include "TemporalVelocity.hlsli"
+#include "BasicInstanceFlags.hlsli"
 
 /** @brief インスタンスデータバッファ */
 StructuredBuffer<InstanceData> g_instances : register(t15);
@@ -92,11 +93,11 @@ VS_OUTPUT main(VS_INPUT input) {
     output.worldXZ = worldPos.xz;
     output.materialFlags = inst.Flags;
     output.materialFlags.w = inst.Color.a;
-    // Basic の Flags.w は RenderSystem がビット相当の値として使う。
-    // 1: カップくり抜き、2: ドット状ディザーフェード。
+    // Basic の Flags.w は RenderSystem がビット相当の値として使う（BasicInstanceFlags.hlsli）。
+    // kBasicFlagCupClip: カップくり抜き、kBasicFlagDitherFade: ドット状ディザーフェード。
     output.worldPosition = worldPos.xyz;
-    output.cupClip = fmod(inst.Flags.w, 2.0f);
-    output.ditherFade = inst.Flags.w >= 2.0f ? saturate(inst.Color.a) : 1.0f;
+    output.cupClip = fmod(inst.Flags.w, kBasicFlagDitherFade);
+    output.ditherFade = inst.Flags.w >= kBasicFlagDitherFade ? saturate(inst.Color.a) : 1.0f;
     output.shadowPosition = mul(worldPos, ShadowViewProjection);
     output.prevClip = TemporalPrevClip(
         mul(float4(input.position, 1.0f), inst.PrevWorld).xyz);
