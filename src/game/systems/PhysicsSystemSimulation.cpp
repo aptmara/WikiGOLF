@@ -24,6 +24,74 @@ using namespace game::components;
 
 namespace {
 
+// ---- OB・速度制限 ----
+/// OB 地形（水・溶岩など）でこの速さ [m/s] 未満になったら OB 扱いにする
+constexpr float kOutOfBoundsStopSpeed = 0.5f;
+/// 速度クランプの上限 [m/s]（ドライバーの飛距離に合わせて拡張）
+constexpr float kMaxBodySpeed = 300.0f;
+
+// ---- 地形との衝突 ----
+/// めり込み解消の押し出し量の上限（球の半径に対する倍率）
+constexpr float kMaxPushOutRadiusRatio = 2.0f;
+
+// ---- 着地の演出・効果音 ----
+/// 地面への法線方向の衝突速度 [m/s] がこれを超えたら着地演出と効果音を出す
+constexpr float kImpactEffectMinSpeed = 2.0f;
+/// 着地演出の強さ（0..1）が最大になるまでの衝突速度の幅 [m/s]
+constexpr float kImpactStrengthSpeedRange = 10.0f;
+/// 衝突速度 [m/s] がこれを超えたら波紋を出す（バンカーを除く）
+constexpr float kRippleMinImpactSpeed = 3.0f;
+/// 波紋の半径 = 球の半径 * この倍率
+constexpr float kRippleRadiusScale = 8.0f;
+/// ラフに落ちたときの効果音の音量倍率
+constexpr float kRoughImpactVolumeScale = 0.8f;
+/// グリーンに落ちたときの効果音のピッチ（硬い地面らしく高めにする）
+constexpr float kGreenImpactPitch = 1.1f;
+
+// ---- カップへの吸い込みとスロー演出 ----
+/// 吸い込みの対象にするカップとの高さの差の上限 [m]
+constexpr float kHoleSuctionMaxHeightDiff = 1.0f;
+/// 吸い込みの対象にするカップとの水平距離の二乗の下限 [m^2]（真上では無効）
+constexpr float kHoleSuctionMinDistanceSq = 0.001f;
+/// 吸い込みの向きを常にわずかに下へ傾けるための下向き成分 [m]
+constexpr float kHoleSuctionDownwardBias = 0.05f;
+/// 吸い込みの強さの指数項の減衰率（距離比の二乗にかかる）
+constexpr float kHoleSuctionExpFalloff = 4.5f;
+/// 吸い込みの強さの指数項の重み
+constexpr float kHoleSuctionExpWeight = 0.65f;
+/// 吸い込みの強さの緩和項のべき指数
+constexpr float kHoleSuctionEaseExponent = 2.2f;
+/// 吸い込みの強さの緩和項の重み
+constexpr float kHoleSuctionEaseWeight = 0.75f;
+/// 吸い込みの強さの係数の上限
+constexpr float kHoleSuctionMaxFactor = 1.1f;
+/// スローモーションの速度倍率の基準値（カップの中心で最小）
+constexpr float kHoleSlowScaleBase = 0.35f;
+/// スローモーションの速度倍率が、カップの縁に向かって増える幅
+constexpr float kHoleSlowScaleRange = 0.25f;
+/// スローモーションの継続時間の基準値 [s]
+constexpr float kHoleSlowDurationBase = 0.5f;
+/// スローモーションの継続時間が、カップの中心に近いほど延びる幅 [s]
+constexpr float kHoleSlowDurationRange = 0.4f;
+/// スローモーションを再び起動できるまでの間隔 [s]
+constexpr float kHoleSlowMotionCooldownSeconds = 0.25f;
+
+// ---- 斜面での動き出しと静止摩擦 ----
+/// 斜面方向の重力加速度 [m/s^2] がこれを超え、かつほぼ止まっていれば動き出させる
+constexpr float kBreakawaySlopeAccel = 0.15f;
+/// 動き出しの判定に使う速さ [m/s]（これ未満でほぼ停止とみなす）
+constexpr float kBreakawaySpeedThreshold = 0.1f;
+/// 動き出させるときに斜面方向へ加える加速度 [m/s^2]
+constexpr float kBreakawayAcceleration = 0.05f;
+
+// ---- 回転 ----
+/// 転がり回転を積算する水平速度の下限 [m/s]
+constexpr float kRollMinHorizontalSpeed = 0.001f;
+
+// ---- 落下 ----
+/// この高さ [m] より下に落ちたら位置をリセットする
+constexpr float kFallLimitY = -50.0f;
+
 /**
  * @brief 球の中心が開口部の真上にあるカップを探します（無ければ nullptr）。
 */
@@ -143,7 +211,7 @@ void SimulatePhysicsSubsteps(PhysicsUpdateContext &frame) {
         if (golfState && body.entity == ballEntity) {
           float speed = SafeLength(vel);
           // 速度が十分低い(静止状態)ときのみOB
-          if (speed < 0.5f) {
+          if (speed < kOutOfBoundsStopSpeed) {
             golfState->isOB = true;
             LOG_INFO("Physics", "Ball stopped in OB terrain. material={}",
                      static_cast<int>(currentMaterial));
@@ -169,8 +237,8 @@ void SimulatePhysicsSubsteps(PhysicsUpdateContext &frame) {
 
       // 速度クランプ（ドライバー飛距離3倍化に伴い上限を拡張。）
       float speed = SafeLength(vel);
-      if (speed > 300.0f) {
-        vel = XMVectorScale(SafeNormalize(vel), 300.0f);
+      if (speed > kMaxBodySpeed) {
+        vel = XMVectorScale(SafeNormalize(vel), kMaxBodySpeed);
       }
 
       // 加速度計算
@@ -218,10 +286,10 @@ void SimulatePhysicsSubsteps(PhysicsUpdateContext &frame) {
                   normalValue, penetration));
             }
             // めり込み解消（法線方向に押し出し）
-            float ny = std::max(XMVectorGetY(terrainN), 0.1f);
+            float ny = std::max(XMVectorGetY(terrainN), game::physics::kMinGroundNormalY);
             float pushAmount = penetration / ny;
             pushAmount =
-                std::min(pushAmount, col.radius * 2.0f); // 過度な押し出し防止
+                std::min(pushAmount, col.radius * kMaxPushOutRadiusRatio); // 過度な押し出し防止
 
             pos = XMVectorAdd(pos, XMVectorScale(terrainN, pushAmount));
 
@@ -234,7 +302,7 @@ void SimulatePhysicsSubsteps(PhysicsUpdateContext &frame) {
               const float incomingSpeed = SafeLength(vel);
               // 衝突による反射ベクトルを計算し、僅かなランダム挙動を加算
               float jitter = GetJitterFromTable(jitterCursor, 0.18f);
-              float bounce = std::max(0.0f, rb.restitution * 0.5f * jitter);
+              float bounce = std::max(0.0f, rb.restitution * game::physics::kBounceRestitutionScale * jitter);
               if (surfaceMaterial == TerrainMaterial::Bunker) {
                 bounce = 0.0f;
               }
@@ -257,9 +325,11 @@ void SimulatePhysicsSubsteps(PhysicsUpdateContext &frame) {
               }
 
               // 一定の速度以上で衝突した際にバウンド演出および効果音を再生
-              if (impactSpeed > 2.0f) {
-                float strength =
-                    std::clamp((impactSpeed - 2.0f) / 10.0f, 0.0f, 1.0f);
+              if (impactSpeed > kImpactEffectMinSpeed) {
+                float strength = std::clamp(
+                    (impactSpeed - kImpactEffectMinSpeed) /
+                        kImpactStrengthSpeedRange,
+                    0.0f, 1.0f);
 
                 // マテリアルエフェクト
                 auto **juiceSlot =
@@ -271,10 +341,10 @@ void SimulatePhysicsSubsteps(PhysicsUpdateContext &frame) {
                   (*juiceSlot)->TriggerMaterialEffect(
                       ctx, impactPosition, static_cast<TerrainMaterial>(mat),
                       strength);
-                  if (impactSpeed > 3.0f &&
+                  if (impactSpeed > kRippleMinImpactSpeed &&
                       static_cast<TerrainMaterial>(mat) !=
                           TerrainMaterial::Bunker) {
-                    float rippleRadius = col.radius * 8.0f;
+                    float rippleRadius = col.radius * kRippleRadiusScale;
                     (*juiceSlot)->TriggerRippleEffect(
                         ctx, impactPosition, rippleRadius, strength,
                         static_cast<TerrainMaterial>(mat));
@@ -292,11 +362,11 @@ void SimulatePhysicsSubsteps(PhysicsUpdateContext &frame) {
                   break;
                 case TerrainMaterial::Rough:
                   seName = "se_Rough";
-                  volume *= 0.8f;
+                  volume *= kRoughImpactVolumeScale;
                   break;
                 case TerrainMaterial::Green:
                   seName = "se_Fairway";
-                  pitch = 1.1f; // グリーンは硬め
+                  pitch = kGreenImpactPitch; // グリーンは硬め
                   break;
                 default: // Fairway
                   seName = "se_Fairway";
@@ -313,7 +383,10 @@ void SimulatePhysicsSubsteps(PhysicsUpdateContext &frame) {
             isGrounded = true;
             groundNormal = terrainN;
           } else if (penetration >
-                     -std::max(0.002f, col.radius * 0.15f)) {
+                     -std::max(
+                         game::physics::kGroundContactMarginMin,
+                         col.radius *
+                             game::physics::kGroundContactMarginRadiusRatio)) {
             // 接地マージン
             isGrounded = true;
             groundNormal = terrainN;
@@ -344,7 +417,7 @@ void SimulatePhysicsSubsteps(PhysicsUpdateContext &frame) {
             return;
           }
           float holeY = XMVectorGetY(hole.position);
-          if (std::abs(ballY - holeY) > 1.0f)
+          if (std::abs(ballY - holeY) > kHoleSuctionMaxHeightDiff)
             return;
 
           XMVECTOR toHole = XMVectorSubtract(hole.position, pos);
@@ -352,31 +425,34 @@ void SimulatePhysicsSubsteps(PhysicsUpdateContext &frame) {
               XMVector3LengthSq(XMVectorSetY(toHole, 0.0f))); // XZ距離
           float range = hole.suctionRange;
 
-          if (distSq < range * range && distSq > 0.001f) {
+          if (distSq < range * range && distSq > kHoleSuctionMinDistanceSq) {
             float verticalBias =
-                XMVectorGetY(toHole) - 0.05f; // 常にわずかに下向きに引く
-            verticalBias = std::min(verticalBias, -0.05f);
+                XMVectorGetY(toHole) - kHoleSuctionDownwardBias; // 常にわずかに下向きに引く
+            verticalBias = std::min(verticalBias, -kHoleSuctionDownwardBias);
             XMVECTOR pullVec = XMVectorSetY(toHole, verticalBias);
 
             float dirLen = SafeLength(pullVec);
             XMVECTOR dir = XMVectorZero();
-            if (dirLen > 0.0001f) {
+            if (dirLen > game::physics::kLengthEpsilon) {
               dir = XMVectorScale(pullVec, 1.0f / dirLen);
             }
             float dist = std::sqrt(distSq);
             float normalized = std::clamp(dist / range, 0.0f, 1.0f);
-            float expo = std::exp(-normalized * normalized * 4.5f);
-            float ease = std::pow(std::max(0.0f, 1.0f - normalized), 2.2f);
+            float expo = std::exp(-normalized * normalized * kHoleSuctionExpFalloff);
+            float ease = std::pow(std::max(0.0f, 1.0f - normalized), kHoleSuctionEaseExponent);
             float factor =
-                std::clamp((expo * 0.65f + ease * 0.75f), 0.0f, 1.1f);
+                std::clamp((expo * kHoleSuctionExpWeight +
+                                     ease * kHoleSuctionEaseWeight),
+                                    0.0f, kHoleSuctionMaxFactor);
             if (holeSlowMotionCooldown <= 0.0f) {
               auto **juiceSlot =
                   ctx.world.GetGlobal<GameJuiceSystem *>();
               if (juiceSlot && *juiceSlot) {
-                float slowScale = 0.35f + normalized * 0.25f;
-                float slowDuration = 0.5f + (1.0f - normalized) * 0.4f;
+                float slowScale = kHoleSlowScaleBase + normalized * kHoleSlowScaleRange;
+                float slowDuration = kHoleSlowDurationBase +
+                    (1.0f - normalized) * kHoleSlowDurationRange;
                 (*juiceSlot)->TriggerSlowMotion(slowDuration, slowScale);
-                holeSlowMotionCooldown = 0.25f;
+                holeSlowMotionCooldown = kHoleSlowMotionCooldownSeconds;
               }
             }
             acc = XMVectorAdd(acc, XMVectorScale(dir, hole.gravity * factor));
@@ -405,14 +481,15 @@ void SimulatePhysicsSubsteps(PhysicsUpdateContext &frame) {
                           XMVectorGetX(XMVector3Dot(gravity, groundNormal))));
         float slopeMag = SafeLength(slopeAccel);
         XMVECTOR slopeDir = XMVectorZero();
-        if (slopeMag > 0.0001f) {
+        if (slopeMag > game::physics::kLengthEpsilon) {
           slopeDir = XMVectorScale(slopeAccel, 1.0f / slopeMag);
         }
 
         // ゼロ速になっても斜面なら滑り出すための微小ブレークアウェイ
         float breakaway = 0.0f;
-        if (slopeMag > 0.15f && SafeLength(vel) < 0.1f) {
-          breakaway = 0.05f;
+        if (slopeMag > kBreakawaySlopeAccel &&
+            SafeLength(vel) < kBreakawaySpeedThreshold) {
+          breakaway = kBreakawayAcceleration;
         }
         if (breakaway > 0.0f) {
           vel = XMVectorAdd(vel, XMVectorScale(slopeDir, breakaway * subDt));
@@ -428,7 +505,7 @@ void SimulatePhysicsSubsteps(PhysicsUpdateContext &frame) {
             currentSpeed, ny, static_cast<TerrainMaterial>(mat), terrainScale);
         if (golfState && body.entity == ballEntity) {
           float scale = golfState->rollingFrictionScale;
-          if (!std::isfinite(scale) || scale < 0.05f) {
+          if (!std::isfinite(scale) || scale < game::physics::kMinRollingFrictionScale) {
             scale = 1.0f;
           }
           frictionAccel *= scale;
@@ -436,15 +513,16 @@ void SimulatePhysicsSubsteps(PhysicsUpdateContext &frame) {
 
         // 接線方向の重力成分に対する静止摩擦チェック
         float tangentialAcc = SafeLength(acc);
-        float staticLimit = frictionAccel * 1.2f;
+        float staticLimit = frictionAccel * game::physics::kStaticFrictionMargin;
 
-        if (currentSpeed < 0.05f && tangentialAcc < staticLimit) {
+        if (currentSpeed < game::physics::kStaticHoldSpeed && tangentialAcc < staticLimit) {
           // ほぼ停止 & 重力に勝てる摩擦がある -> 完全停止
           vel = XMVectorZero();
           acc = XMVectorZero();
-        } else if (currentSpeed > 0.0001f) {
+        } else if (currentSpeed > game::physics::kLengthEpsilon) {
           // 高速域の指数減衰と低速域の線形減衰をブレンドして自然な手触りで停止させる
-          float t = std::clamp((currentSpeed - 1.0f) / 4.0f, 0.0f, 1.0f);
+          float t = std::clamp((currentSpeed - game::physics::kFrictionBlendStartSpeed) /
+                   game::physics::kFrictionBlendSpeedRange, 0.0f, 1.0f);
 
           float k = frictionAccel;
           float expRatio = std::exp(-k * subDt);
@@ -458,7 +536,7 @@ void SimulatePhysicsSubsteps(PhysicsUpdateContext &frame) {
           vel = XMVectorScale(vel, finalRatio);
 
           // 極低速時の停止判定
-          if (SafeLength(vel) < 0.02f) {
+          if (SafeLength(vel) < game::physics::kCreepStopSpeed) {
             vel = XMVectorZero();
           }
         }
@@ -466,17 +544,18 @@ void SimulatePhysicsSubsteps(PhysicsUpdateContext &frame) {
         // 極低速時の微細振動カット (Green上などでのピク付き防止)
         float speedAfter = SafeLength(vel);
         float slopeFlatness = XMVectorGetY(groundNormal);
-        if (speedAfter < 0.03f && slopeFlatness > 0.90f) {
+        if (speedAfter < game::physics::kSettleSpeed &&
+            slopeFlatness > game::physics::kSettleFlatness) {
           vel = XMVectorZero();
         }
       }
 
       // 速度の二乗に比例する簡易的な空気抵抗をボールに対して常時適用
       speed = SafeLength(vel);
-      if (speed > 0.001f) {
-        float K = 0.000876f;
+      if (speed > game::physics::kDragMinSpeed) {
+        float K = game::physics::kAirDragCoefficient;
         float dragForce = K * rb.drag * speed * speed;
-        float dragAccMagnitude = dragForce / rb.mass;
+        float dragAccMagnitude = dragForce / std::max(rb.mass, game::physics::kMinBodyMass);
 
         XMVECTOR dragDir = XMVectorScale(vel, -1.0f / speed);
         XMVECTOR dragAcc = XMVectorScale(dragDir, dragAccMagnitude);
@@ -487,7 +566,7 @@ void SimulatePhysicsSubsteps(PhysicsUpdateContext &frame) {
       // 風をボールにのみ適用する。予測線(TrajectorySimulation.h)の式と
       // 同じ計算式に揃え、狙い線と実際の飛球のズレを解消する。
       if (golfState && body.entity == ballEntity && golfState->windSpeed > 0.0f) {
-        float windForce = golfState->windSpeed * 0.1f;
+        float windForce = golfState->windSpeed * game::physics::kWindForceScale;
         XMVECTOR windVec = XMVectorSet(golfState->windDirection.x, 0,
                                         golfState->windDirection.y, 0);
         acc = XMVectorAdd(acc, XMVectorScale(windVec, windForce));
@@ -515,12 +594,13 @@ void SimulatePhysicsSubsteps(PhysicsUpdateContext &frame) {
       // 停止判定（平坦時のみ）。
       float speedFinal = SafeLength(vel);
       float slopeFlatnessFinal = XMVectorGetY(groundNormal);
-      if (speedFinal < 0.008f && isGrounded && slopeFlatnessFinal > 0.98f) {
+      if (speedFinal < game::physics::kRestSpeed && isGrounded &&
+          slopeFlatnessFinal > game::physics::kRestFlatness) {
         vel = XMVectorZero();
       }
 
       // 落下限界
-      if (XMVectorGetY(pos) < -50.0f) {
+      if (XMVectorGetY(pos) < kFallLimitY) {
         pos = XMVectorSet(0, 5, 0, 0);
         vel = XMVectorZero();
       }
@@ -536,7 +616,7 @@ void SimulatePhysicsSubsteps(PhysicsUpdateContext &frame) {
       if (body.entity == ballEntity) {
         XMVECTOR horizVel = XMVectorSetY(vel, 0.0f);
         float horizSpeed = XMVectorGetX(XMVector3Length(horizVel));
-        if (horizSpeed > 0.001f) {
+        if (horizSpeed > kRollMinHorizontalSpeed) {
           const float renderRadius = game::physics::kBallVisualScale * 0.5f;
           XMVECTOR axis = XMVector3Normalize(XMVector3Cross(
               XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f), horizVel));

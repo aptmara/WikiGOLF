@@ -261,7 +261,7 @@ BuildShotGuidePath(const ShotGuideRequest &request,
 
     const XMVECTOR velocity = XMLoadFloat3(&state.velocity);
     const float speed = trajectory_detail::SafeVecLength(velocity);
-    const bool settled = speed < 0.008f && state.isGrounded;
+    const bool settled = speed < kRestSpeed && state.isGrounded;
 
     const ShotGuidePoint &last = path.points.back();
     const float sinceLast = arc - last.arc;

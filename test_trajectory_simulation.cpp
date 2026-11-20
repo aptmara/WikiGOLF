@@ -2,6 +2,21 @@
 #include <cmath>
 #include <iostream>
 
+// 本番の物理と予測線が共有する定数。値を変えるときは両者の挙動が変わるので、
+// 意図した変更かどうかをここで気づけるようにしておく。
+static_assert(game::physics::kGravity == 9.8f, "gravity");
+static_assert(game::physics::kAirDragCoefficient == 0.000876f, "drag K");
+static_assert(game::physics::kWindForceScale == 0.1f, "wind scale");
+static_assert(game::physics::kMinBodyMass == 0.001f, "min mass");
+static_assert(game::physics::kRestSpeed == 0.008f &&
+                  game::physics::kRestFlatness == 0.98f,
+              "rest thresholds");
+static_assert(game::physics::kSettleSpeed == 0.03f &&
+                  game::physics::kSettleFlatness == 0.90f &&
+                  game::physics::kCreepStopSpeed == 0.02f,
+              "settle thresholds");
+
+
 // このテストは terrainSystem=nullptr(平坦地面)の経路しか通らないが、
 // WikiTerrainSystem::GetHeight の呼び出し自体はコンパイル時に生成されるため
 // リンクが必要になる。WikiTerrainSystem.cppは重いグラフィック/リソース依存
