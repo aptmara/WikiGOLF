@@ -18,6 +18,7 @@
 #include "../components/Camera.h"
 #include "../components/Transform.h"
 #include "../components/WikiComponents.h"
+#include "../scenes/TutorialCourseLayout.h"
 #include "TerrainGenerator.h"
 #include "TerrainLayoutRules.h"
 #include "GlobeModel.h"
@@ -113,7 +114,7 @@ void WikiTerrainSystem::CreateFloor(core::GameContext &ctx,
   config.heightScale = 1.5f;
 
   // バイオーム決定
-  int biome = TerrainLayoutRules::DetermineBiome(pageCategories, pageTitle);
+  const Biome biome = TerrainLayoutRules::DetermineBiome(pageCategories, pageTitle);
 
   // configにバイオーム設定を反映
   config.biome = biome;
@@ -126,18 +127,18 @@ void WikiTerrainSystem::CreateFloor(core::GameContext &ctx,
   config.restitution = 0.3f; // 標準的な反発係数
 
   switch (biome) {
-  case 0: // 草原 - 標準的なゴルフ場
+  case Biome::Grassland: // 草原 - 標準的なゴルフ場
     terrainColor = {0.4f, 0.8f, 0.4f, 1.0f};
     break;
-  case 1: // 砂漠 - 大きな砂丘
+  case Biome::Desert: // 砂漠 - 大きな砂丘
     config.heightScale = 2.5f;
     terrainColor = {0.9f, 0.8f, 0.5f, 1.0f};
     break;
-  case 2: // 氷原 - なだらかで広い
+  case Biome::Ice: // 氷原 - なだらかで広い
     config.heightScale = 1.0f;
     terrainColor = {0.8f, 0.9f, 1.0f, 1.0f};
     break;
-  case 3: // 岩場 - 急峻で複雑
+  case Biome::Rock: // 岩場 - 急峻で複雑
     config.heightScale = 3.0f;
     terrainColor = {0.6f, 0.5f, 0.5f, 1.0f};
     break;
@@ -172,8 +173,7 @@ void WikiTerrainSystem::CreateFloor(core::GameContext &ctx,
   }
 
   // 地形データの生成
-  if (m_tutorialMode &&
-      (pageTitle == "チュートリアル" || pageTitle == "フェアウェイ")) {
+  if (m_tutorialMode && scenes::TutorialCourseLayout::IsPresetPage(pageTitle)) {
     m_terrainData = std::make_shared<TerrainData>(
         TerrainGenerator::GenerateTutorialTerrain(config, holePositions));
   } else {

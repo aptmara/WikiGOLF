@@ -26,21 +26,21 @@ using namespace game::components;
 */
 void WikiTerrainSystem::CreateDecorations(core::GameContext &ctx,
                                           float fieldWidth, float fieldDepth,
-                                          int biome) {
+                                          Biome biome) {
   if (!m_terrainData) {
     return;
   }
 
   int targetClusters = 15;
-  if (biome == 1) {
+  if (biome == Biome::Desert) {
     targetClusters = 12;
-  } else if (biome == 2) {
+  } else if (biome == Biome::Ice) {
     targetClusters = 10;
-  } else if (biome == 3) {
+  } else if (biome == Biome::Rock) {
     targetClusters = 16;
   }
 
-  std::mt19937 rng(static_cast<unsigned>(biome * 12345 + 67890));
+  std::mt19937 rng(static_cast<unsigned>(static_cast<int>(biome) * 12345 + 67890));
   std::uniform_real_distribution<float> distX(-fieldWidth * 0.4f,
                                                fieldWidth * 0.4f);
   std::uniform_real_distribution<float> distZ(-fieldDepth * 0.4f,
@@ -71,14 +71,17 @@ void WikiTerrainSystem::CreateDecorations(core::GameContext &ctx,
   };
   auto materialAllowed = [&](uint8_t material) {
     switch (biome) {
-    case 0:
-      return material == 1;
-    case 1:
-      return material == 2 || material == 7;
-    case 2:
-      return material == 4 || material == 7;
-    case 3:
-      return material == 1 || material == 7;
+    case Biome::Grassland:
+      return material == ToMaterialId(TerrainMaterial::Rough);
+    case Biome::Desert:
+      return material == ToMaterialId(TerrainMaterial::Bunker) ||
+             material == ToMaterialId(TerrainMaterial::Stone);
+    case Biome::Ice:
+      return material == ToMaterialId(TerrainMaterial::Ice) ||
+             material == ToMaterialId(TerrainMaterial::Stone);
+    case Biome::Rock:
+      return material == ToMaterialId(TerrainMaterial::Rough) ||
+             material == ToMaterialId(TerrainMaterial::Stone);
     default:
       return false;
     }
@@ -137,7 +140,7 @@ void WikiTerrainSystem::CreateDecorations(core::GameContext &ctx,
     }
 
     float slopeLimit = 0.85f;
-    if (biome == 0) {
+    if (biome == Biome::Grassland) {
       slopeLimit = 0.42f;
     }
     if (slopeAt(x, z) > slopeLimit) {
@@ -163,7 +166,7 @@ void WikiTerrainSystem::CreateDecorations(core::GameContext &ctx,
     float scale = distScale(rng);
     float yaw = distRot(rng);
 
-    if (biome == 0) {
+    if (biome == Biome::Grassland) {
       float trunkHeight = 1.8f * scale;
       createPiece(cylinderMesh, {0.30f, 0.20f, 0.11f, 1.0f},
                   {x, terrainHeight + trunkHeight * 0.5f, z},
@@ -184,7 +187,7 @@ void WikiTerrainSystem::CreateDecorations(core::GameContext &ctx,
              (1.00f - part * 0.05f) * scale},
             0.0f, angle, 0.0f);
       }
-    } else if (biome == 1) {
+    } else if (biome == Biome::Desert) {
       int rockCount = 2 + static_cast<int>(distScale(rng) > 1.0f);
       for (int part = 0; part < rockCount; ++part) {
         float ox = distOffset(rng) * 0.55f * scale;
@@ -201,7 +204,7 @@ void WikiTerrainSystem::CreateDecorations(core::GameContext &ctx,
                     distOffset(rng) * 0.18f, yaw + part * 0.7f,
                     distOffset(rng) * 0.16f);
       }
-    } else if (biome == 2) {
+    } else if (biome == Biome::Ice) {
       for (int part = 0; part < 3; ++part) {
         float angle = yaw + static_cast<float>(part) * 2.094f;
         float distance = 0.38f * scale;
@@ -220,7 +223,7 @@ void WikiTerrainSystem::CreateDecorations(core::GameContext &ctx,
              pieceScale * 0.50f},
             distOffset(rng) * 0.22f, angle, distOffset(rng) * 0.18f);
       }
-    } else if (biome == 3) {
+    } else if (biome == Biome::Rock) {
       for (int part = 0; part < 3; ++part) {
         float angle = yaw + static_cast<float>(part) * 2.094f;
         float distance = 0.42f * part * scale;
@@ -241,7 +244,7 @@ void WikiTerrainSystem::CreateDecorations(core::GameContext &ctx,
   }
 
   LOG_INFO("WikiTerrain", "Created {} decoration clusters for biome {}",
-           createdClusters, biome);
+           createdClusters, static_cast<int>(biome));
 }
 
 } // namespace game::systems

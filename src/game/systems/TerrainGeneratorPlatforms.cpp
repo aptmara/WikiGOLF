@@ -15,6 +15,24 @@
 namespace game::systems {
 
 using namespace DirectX;
+using game::components::TerrainMaterial;
+using game::components::ToMaterialId;
+
+namespace {
+
+/** @brief カップの近くで水や溶岩（OB）の代わりに置く、バイオームごとの安全な地表。 */
+uint8_t ObReplacementMaterial(Biome biome) {
+  switch (biome) {
+  case Biome::Ice:
+    return ToMaterialId(TerrainMaterial::Ice);
+  case Biome::Rock:
+    return ToMaterialId(TerrainMaterial::Stone);
+  default:
+    return ToMaterialId(TerrainMaterial::Rough);
+  }
+}
+
+} // namespace
 
 float BaseGreenRadius(float worldWidth, float worldDepth, size_t holeCount) {
   if (holeCount == 0) {
@@ -31,8 +49,7 @@ void TerrainGenerator::CreatePlatforms(
   const int resZ = data.config.resolutionZ;
   const float worldW = data.config.worldWidth;
   const float worldD = data.config.worldDepth;
-  if (resX < 2 || resZ < 2 || worldW <= 0.0f || worldD <= 0.0f ||
-      holePositions.empty()) {
+  if (!HasValidGridDimensions(data.config) || holePositions.empty()) {
     return;
   }
 
@@ -63,9 +80,7 @@ void TerrainGenerator::CreatePlatforms(
   const float bunkerChance = std::clamp(areaPerHole / 900.0f, 0.05f, 1.0f);
   // カップのすぐ近くに水や溶岩（OB）を残さない範囲と、代わりに置く安全な地表。
   const float obFreeRadius = std::max(4.5f, greenMaterialRadius + 3.0f);
-  const uint8_t obReplacement = data.config.biome == 2   ? uint8_t{4}
-                                : data.config.biome == 3 ? uint8_t{7}
-                                                         : uint8_t{1};
+  const uint8_t obReplacement = ObReplacementMaterial(data.config.biome);
 
   // 高さは元地形を基準にし、ホールごとの効果を積み重ねずに合成する。
   const std::vector<float> original = data.heightMap;
@@ -97,7 +112,7 @@ void TerrainGenerator::CreatePlatforms(
     const int cz = std::clamp(static_cast<int>(v * (resZ - 1)), 0, resZ - 1);
 
     std::mt19937 tempRng(cx * 73856093u ^ cz * 19349663u ^
-                         data.config.biome * 83492791u);
+                         static_cast<uint32_t>(data.config.biome) * 83492791u);
     std::uniform_real_distribution<float> dist01(0.0f, 1.0f);
     const uint32_t patchSeed = tempRng();
 
@@ -124,7 +139,7 @@ void TerrainGenerator::CreatePlatforms(
     const float fringeRadius = 1.0f + fringeMeters / radius;
 
     int bunkerCount = 1 + static_cast<int>(dist01(tempRng) * 2.0f);
-    if (data.config.biome == 2) {
+    if (data.config.biome == Biome::Ice) {
       bunkerCount = std::max(1, bunkerCount - 1);
     }
     if (dist01(tempRng) > bunkerChance) {
@@ -171,7 +186,8 @@ void TerrainGenerator::CreatePlatforms(
         const float dx = worldX - pos.x;
         const float dz = worldZ - pos.y;
         const int idx = z * resX + x;
-        if ((data.materialMap[idx] == 5 || data.materialMap[idx] == 6) &&
+        if ((data.materialMap[idx] == ToMaterialId(TerrainMaterial::Water) ||
+         data.materialMap[idx] == ToMaterialId(TerrainMaterial::Lava)) &&
             dx * dx + dz * dz < obFreeRadius * obFreeRadius) {
           data.materialMap[idx] = obReplacement;
         }
@@ -194,18 +210,18 @@ void TerrainGenerator::CreatePlatforms(
           greenTargetSum[idx] += targetHeight * targetWeight;
           greenTargetWeight[idx] += targetWeight;
           if (shapedDistance < greenMaterialScale) {
-            data.materialMap[idx] = 3;
+            data.materialMap[idx] = ToMaterialId(TerrainMaterial::Green);
             continue;
           }
           // グリーンの周りの細いカラー。ラフの上だけ短く刈り、ほかの地表は残す。
           const float collarWidth = 0.6f / radius;
           if (shapedDistance < greenMaterialScale + collarWidth &&
-              data.materialMap[idx] == 1) {
-            data.materialMap[idx] = 0;
+              data.materialMap[idx] == ToMaterialId(TerrainMaterial::Rough)) {
+            data.materialMap[idx] = ToMaterialId(TerrainMaterial::Fairway);
           }
         }
 
-        if (data.materialMap[idx] == 3) {
+        if (data.materialMap[idx] == ToMaterialId(TerrainMaterial::Green)) {
           continue;
         }
 
@@ -225,7 +241,7 @@ void TerrainGenerator::CreatePlatforms(
             const float bowl = SmoothStep(1.25f, 0.0f, patchDistance);
             depression[idx] = std::max(depression[idx], 0.28f * bowl);
             if (patchDistance < 1.0f) {
-              data.materialMap[idx] = 2;
+              data.materialMap[idx] = ToMaterialId(TerrainMaterial::Bunker);
             }
             break;
           }
@@ -240,7 +256,7 @@ void TerrainGenerator::CreatePlatforms(
       const float target = greenTargetSum[idx] / greenTargetWeight[idx];
       height = Lerp(height, target, greenWeight[idx]);
     }
-    if (data.materialMap[idx] != 3) {
+    if (data.materialMap[idx] != ToMaterialId(TerrainMaterial::Green)) {
       height -= depression[idx] * (1.0f - greenWeight[idx]);
     }
     data.heightMap[idx] = height;
@@ -253,7 +269,7 @@ void TerrainGenerator::FlattenCupSites(
   const int resZ = data.config.resolutionZ;
   const float worldW = data.config.worldWidth;
   const float worldD = data.config.worldDepth;
-  if (resX < 2 || resZ < 2 || worldW <= 0.0f || worldD <= 0.0f ||
+  if (!HasValidGridDimensions(data.config) ||
       data.heightMap.size() < static_cast<size_t>(resX * resZ)) {
     return;
   }

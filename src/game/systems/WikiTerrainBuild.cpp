@@ -15,6 +15,7 @@
 #include "../components/Transform.h"
 #include "../components/WikiComponents.h"
 #include "TerrainLayoutRules.h"
+#include "../scenes/TutorialCourseLayout.h"
 #include "TerrainMaterialAssets.h"
 #include "../utils/GameplayPhysicsConstants.h"
 #include "../utils/ParRules.h"
@@ -82,7 +83,7 @@ void WikiTerrainSystem::BeginBuildField(
 
   // TerrainGenerator を別スレッドで開始（CPU演算のみ、ECS/GPU不使用）
   const std::string seedText  = pageTitle;
-  const int biome =
+  const Biome biome =
       TerrainLayoutRules::DetermineBiome(pageCategories, pageTitle);
   m_biome = biome;
 
@@ -99,9 +100,9 @@ void WikiTerrainSystem::BeginBuildField(
   config.generateExtension = true; // コース外の延長地形も同じ規則で作る
   config.restitution  = 0.3f;
   switch (biome) {
-    case 1: config.heightScale = 2.5f; break;
-    case 2: config.heightScale = 1.0f; break;
-    case 3: config.heightScale = 3.0f; break;
+    case Biome::Desert: config.heightScale = 2.5f; break;
+    case Biome::Ice: config.heightScale = 1.0f; break;
+    case Biome::Rock: config.heightScale = 3.0f; break;
     default: break;
   }
 
@@ -120,8 +121,8 @@ void WikiTerrainSystem::BeginBuildField(
     }
   }
 
-  const bool useTutorialPreset = m_tutorialMode &&
-      (pageTitle == "チュートリアル" || pageTitle == "フェアウェイ");
+  const bool useTutorialPreset =
+      m_tutorialMode && scenes::TutorialCourseLayout::IsPresetPage(pageTitle);
 
   // ラムダにコピーして非同期実行（thisへの参照を持たない）
   m_terrainFuture = std::async(

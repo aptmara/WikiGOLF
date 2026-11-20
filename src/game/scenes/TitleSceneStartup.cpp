@@ -99,7 +99,7 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
   tconf.resolutionZ = 64;
   tconf.baseHeight = 0.0f;
   tconf.heightScale = 2.5f;
-  tconf.biome = 0; // 草原
+  tconf.biome = game::systems::Biome::Grassland; // 草原
 
   auto tdata = game::systems::TerrainGenerator::GenerateTerrain("TitleSeed", {}, tconf);
   floorMr.mesh = ctx.resource.CreateDynamicMesh("TitleTerrain", tdata.vertices, tdata.indices);

@@ -258,7 +258,7 @@ int main() {
   config.worldWidth = 80.0f;
   config.worldDepth = 120.0f;
   config.heightScale = 1.7f;
-  config.biome = 0;
+  config.biome = game::systems::Biome::Grassland;
 
   std::vector<DirectX::XMFLOAT2> holes = {
       {-18.0f, 34.0f}, {14.0f, 5.0f}, {-8.0f, -32.0f}};
@@ -334,7 +334,7 @@ int main() {
 
   int variedSeedsWithHazards = 0;
   for (int biome = 0; biome < 4; ++biome) {
-    config.biome = biome;
+    config.biome = static_cast<game::systems::Biome>(biome);
     auto themed = game::systems::TerrainGenerator::GenerateTerrain(
         "Course variety biome " + std::to_string(biome), holes, config);
     std::array<int, 8> themedCounts{};
@@ -375,7 +375,7 @@ int main() {
         "Most biome variants include hazard or gimmick terrain");
 
   game::systems::TerrainConfig htmlConfig = config;
-  htmlConfig.biome = 3;
+  htmlConfig.biome = game::systems::Biome::Rock;
   htmlConfig.htmlCourse = true;
   htmlConfig.htmlRegions = {
       {0.12f, 0.18f, 0.32f, 0.10f,
@@ -465,7 +465,7 @@ int main() {
     float worstSteepRatio = 0.0f;
     float worstSlope = 0.0f;
     for (int biome = 0; biome < 4; ++biome) {
-      longConfig.biome = biome;
+      longConfig.biome = static_cast<game::systems::Biome>(biome);
       longConfig.heightScale = biome == 1 ? 2.5f : biome == 2 ? 1.0f
                                : biome == 3 ? 3.0f : 1.5f;
       auto longData = game::systems::TerrainGenerator::GenerateTerrain(
@@ -811,7 +811,7 @@ int main() {
   tutorialConfig.worldWidth = 96.0f;
   tutorialConfig.worldDepth = 144.0f;
   tutorialConfig.heightScale = 1.0f;
-  tutorialConfig.biome = 0;
+  tutorialConfig.biome = game::systems::Biome::Grassland;
 
   std::vector<DirectX::XMFLOAT2> tutorialHoles = {
       {0.0f, -28.0f}, {-30.0f, -12.0f}, {24.0f, -3.0f},

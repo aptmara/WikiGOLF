@@ -191,13 +191,13 @@ private:
 
   /** @brief バイオーム別装飾オブジェクトを作成します。 */
   void CreateDecorations(core::GameContext &ctx, float fieldWidth,
-                         float fieldDepth, int biome);
+                         float fieldDepth, Biome biome);
 
   /** @brief 地形から芝の元データ（GrassFieldSource）を作る */
   void CreateSurfaceGrass(core::GameContext &ctx);
   void ClearSurfaceGrass(core::GameContext &ctx);
 
-  int m_biome = 0; /**< 現在のバイオーム*/
+  Biome m_biome = Biome::Grassland; /**< 現在のバイオーム*/
   uint32_t m_backdropSeed = 0;  /**< 延長地形の形の種*/
   bool m_hasBackdrop = false;   /**< 延長地形を生成済みか*/
 

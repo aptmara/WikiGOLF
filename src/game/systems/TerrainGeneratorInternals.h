@@ -5,6 +5,7 @@
 */
 
 #include "TerrainGenerator.h"
+#include "../components/WikiComponents.h"
 
 namespace game::systems {
 
@@ -21,6 +22,24 @@ inline CourseFrame CourseFrameOf(const TerrainConfig &config) {
   const float depth = config.courseDepth > 0.0f ? config.courseDepth : config.worldDepth;
   return {width, depth, (config.worldWidth - width) * 0.5f,
           (config.worldDepth - depth) * 0.5f};
+}
+
+/**
+ * @brief 生成範囲の格子数と寸法が地形生成に使えるか判定します。
+ * @return 格子が 2x2 以上で、幅と奥行きが正なら true
+ */
+inline bool HasValidGridDimensions(const TerrainConfig &config) {
+  return config.resolutionX >= 2 && config.resolutionZ >= 2 &&
+         config.worldWidth > 0.0f && config.worldDepth > 0.0f;
+}
+
+/**
+ * @brief 生成範囲が地形生成に使えて、高さマップが格子数分そろっているか判定します。
+ */
+inline bool HasValidTerrainGrid(const TerrainData &data) {
+  return HasValidGridDimensions(data.config) &&
+         data.heightMap.size() >=
+             static_cast<size_t>(data.config.resolutionX) * data.config.resolutionZ;
 }
 
 /** @brief 線形補間を計算します。 */
@@ -57,6 +76,6 @@ float DistanceToSegment(float px, float pz, float ax, float az, float bx,
                         float bz);
 
 /** @brief バイオームに応じたハザードマテリアル種別を判定します。 */
-uint8_t HazardMaterialForBiome(int biome, float roll);
+uint8_t HazardMaterialForBiome(Biome biome, float roll);
 
 } // namespace game::systems
