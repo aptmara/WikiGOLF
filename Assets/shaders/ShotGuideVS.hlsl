@@ -9,6 +9,8 @@
  *          番号は src/game/utils/ShotGuideStyle.h の shape と揃える。
  */
 
+#include "ShotGuideShapes.hlsli"
+
 cbuffer ConstantBuffer : register(b0) {
     matrix World_unused;
     matrix View;
@@ -60,8 +62,9 @@ VS_OUTPUT main(VS_INPUT input) {
     float arc = 0.0;
     float width = length(inst.World[0].xyz);
 
-    const bool isRibbon = mode < 2.5 || (mode > 10.5 && mode < 11.5);
-    const bool isOrb = mode > 2.5 && mode < 3.5;
+    const bool isRibbon = mode < kShapeRibbonRoll + 0.5 ||
+                          (mode > kShapeBeam - 0.5 && mode < kShapeBeam + 0.5);
+    const bool isOrb = mode > kShapeOrb - 0.5 && mode < kShapeOrb + 0.5;
 
     if (isRibbon) {
         float4 center = mul(float4(inst.World[3].xyz, 1.0), View);
@@ -82,8 +85,9 @@ VS_OUTPUT main(VS_INPUT input) {
         along = alongLength > 0.0001 ? along / alongLength : float2(0.0, 1.0);
         float2 across = float2(along.y, -along.x);
 
-        const float minNdc = mode > 10.5 ? 0.007 : 0.0115;
-        const float maxNdc = mode > 10.5 ? 0.060 : 0.050;
+        const bool isBeam = mode > kShapeBezel + 0.5;
+        const float minNdc = isBeam ? 0.007 : 0.0115;
+        const float maxNdc = isBeam ? 0.060 : 0.050;
         width = clamp(width, MinWorldSize(minNdc, viewPos.z),
                       MinWorldSize(maxNdc, viewPos.z));
         viewPos.xy += across * local.x * width;
@@ -96,7 +100,7 @@ VS_OUTPUT main(VS_INPUT input) {
         // 地面に寝かせた板。遠いときは中心から広げて、最小の大きさを保つ
         float4 centerView = mul(float4(inst.World[3].xyz, 1.0), View);
         float scale = 1.0;
-        if (mode < 8.5) {
+        if (mode < kShapeRipple + 0.5) {
             scale = max(1.0, MinWorldSize(0.050, centerView.z) / max(width, 0.001));
         }
         float4 worldPos = mul(float4(float3(local * scale, 0.0), 1.0), inst.World);

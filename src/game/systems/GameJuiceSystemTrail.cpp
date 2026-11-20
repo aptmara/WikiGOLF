@@ -5,6 +5,7 @@
 
 #include "GameJuiceSystem.h"
 #include "GameJuiceVisualRules.h"
+#include "ParticleShapes.h"
 #include "../utils/GameplayPhysicsConstants.h"
 #include "../../core/GameContext.h"
 #include "../../core/Logger.h"
@@ -49,10 +50,10 @@ void GameJuiceSystem::CreateTrailEntities(core::GameContext &ctx) {
                                         L"shaders/ParticlePS.hlsl");
     mr.isTransparent = true;
     mr.blendMode = BlendMode::Add;
-    mr.customFlags = {8.0f, 0.0f, 0.0f, 0.0f};
+    mr.customFlags = {game::particle::shape::kTrail, game::particle::variant::kDefault, 0.0f, 0.0f};
 
     // 白い先端からシアン、青紫へ移る一本の彗星状トレイル。
-    float ratio = (float)i / (float)(kTrailCount - 1);
+    float ratio = static_cast<float>(i) / static_cast<float>(kTrailCount - 1);
     const float middleBlend = std::clamp(ratio * 2.0f, 0.0f, 1.0f);
     const float tailBlend = std::clamp((ratio - 0.48f) * 1.92f, 0.0f, 1.0f);
     float r = 1.45f + (0.22f - 1.45f) * middleBlend;
@@ -240,7 +241,7 @@ void GameJuiceSystem::UpdateTrail(core::GameContext &ctx,
 
     if (t && mr && coreT && coreMr) {
       // 現在位置を最大・不透明にし、古い履歴ほど小さく透明にする。
-      float ratio = (float)i / (float)(kTrailCount - 1);
+      float ratio = static_cast<float>(i) / static_cast<float>(kTrailCount - 1);
       float fade = std::pow(1.0f - ratio, 1.35f);
       float sizeEase = 0.32f + 0.86f * std::pow(1.0f - ratio, 2.1f);
       float pulse = 0.96f + std::sin(ratio * 17.0f + speed * 0.08f) * 0.04f;

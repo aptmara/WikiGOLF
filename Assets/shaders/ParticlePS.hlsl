@@ -29,6 +29,7 @@ cbuffer ConstantBuffer : register(b0) {
 };
 
 #include "TemporalVelocity.hlsli"
+#include "ParticleShapes.hlsli"
 
 /**
  * @struct PS_INPUT
@@ -61,8 +62,8 @@ SceneOutput main(PS_INPUT input) {
     const float shapeMode = input.materialFlags.z;
     const float variant = input.materialFlags.w;
 
-    // 1: 砂煙・冷気・岩粉・水煙・黒煙。低周波と細粒ノイズを重ねる。
-    if (shapeMode > 0.5 && shapeMode < 1.5) {
+    // SoftCloud: 砂煙・冷気・岩粉・水煙・黒煙。低周波と細粒ノイズを重ねる。
+    if (IsParticleShape(shapeMode, kParticleShapeSoftCloud)) {
         float core = pow(saturate(1.0 - d * 0.78), 1.35);
         float coarse = CloudNoise(input.texCoord * 5.0);
         float fleck = CloudNoise(input.texCoord * 13.0 + 7.2);
@@ -73,30 +74,30 @@ SceneOutput main(PS_INPUT input) {
             alpha = saturate(max(alpha, core * 0.82));
         }
         alpha *= edgeFade;
-    // 2: 氷片。細長い菱形と中心の鋭いハイライト。
-    } else if (shapeMode > 1.5 && shapeMode < 2.5) {
+    // IceShard: 氷片。細長い菱形と中心の鋭いハイライト。
+    } else if (IsParticleShape(shapeMode, kParticleShapeIceShard)) {
         float2 p = abs(centerDist * 2.0);
         float shard = saturate(1.0 - (p.x * 2.8 + p.y * 0.72));
         float edge = saturate(1.0 - abs(p.x * 3.5 - p.y * 0.35));
         alpha = pow(shard, 0.68) * (0.72 + edge * 0.28);
         finalColor.rgb *= 0.82 + edge * 0.52;
-    // 3: 水滴。縁に薄い反射、中心は透明感を残す。
-    } else if (shapeMode > 2.5 && shapeMode < 3.5) {
+    // WaterDrop: 水滴。縁に薄い反射、中心は透明感を残す。
+    } else if (IsParticleShape(shapeMode, kParticleShapeWaterDrop)) {
         float body = smoothstep(1.0, 0.12, d);
         float rim = smoothstep(0.24, 0.0, abs(d - 0.68));
         float highlight = smoothstep(0.34, 0.0,
                                      length(centerDist - float2(-0.14, -0.16)));
         alpha = saturate(body * 0.58 + rim * 0.42 + highlight * 0.32);
         finalColor.rgb *= 0.86 + rim * 0.42 + highlight * 0.55;
-    // 4: 火の粉。高輝度の芯を持つ縦長の火花。
-    } else if (shapeMode > 3.5 && shapeMode < 4.5) {
+    // Ember: 火の粉。高輝度の芯を持つ縦長の火花。
+    } else if (IsParticleShape(shapeMode, kParticleShapeEmber)) {
         float2 p = abs(centerDist * 2.0);
         float spark = saturate(1.0 - (p.x * 3.4 + p.y * 0.82));
         float hotCore = pow(saturate(1.0 - d * 2.8), 2.0);
         alpha = saturate(pow(spark, 0.58) + hotCore);
         finalColor.rgb *= 1.0 + hotCore * 0.85;
-    // 5: 接地リング。円柱側面を消し、上面に細い同心円を描く。
-    } else if (shapeMode > 4.5 && shapeMode < 5.5) {
+    // GroundRing: 接地リング。円柱側面を消し、上面に細い同心円を描く。
+    } else if (IsParticleShape(shapeMode, kParticleShapeGroundRing)) {
         float radial = length(centerDist) * 2.0;
         float ringWidth = lerp(0.075, 0.035, saturate(variant));
         float ring = 1.0 - smoothstep(ringWidth, ringWidth * 2.1,
@@ -106,24 +107,24 @@ SceneOutput main(PS_INPUT input) {
                                             abs(radial - 0.52))) * 0.34;
         alpha = saturate(ring + innerEcho) *
                 (1.0 - smoothstep(0.86, 1.0, radial));
-    // 6: 芝の葉。先端を尖らせ、中央に控えめな葉脈を残す。
-    } else if (shapeMode > 5.5 && shapeMode < 6.5) {
+    // GrassBlade: 芝の葉。先端を尖らせ、中央に控えめな葉脈を残す。
+    } else if (IsParticleShape(shapeMode, kParticleShapeGrassBlade)) {
         float2 p = centerDist * 2.0;
         float leafWidth = 0.55 * pow(saturate(1.0 - p.x * p.x), 0.8);
         float edge = abs(p.y - 0.14 * sin(p.x * 3.14159));
         alpha = (1.0 - smoothstep(leafWidth * 0.65, leafWidth + 0.015, edge)) *
                 (1.0 - smoothstep(0.82, 1.0, abs(p.x)));
         finalColor.rgb *= 0.82 + 0.28 * (1.0 - smoothstep(0.0, 0.08, edge));
-    // 7: 打撃の光輪。中心は開けてボールを隠さない。
-    } else if (shapeMode > 6.5 && shapeMode < 7.5) {
+    // ImpactHalo: 打撃の光輪。中心は開けてボールを隠さない。
+    } else if (IsParticleShape(shapeMode, kParticleShapeImpactHalo)) {
         alpha = exp(-pow((d - 0.65) / 0.085, 2.0)) *
                 (1.0 - smoothstep(0.88, 1.0, d));
-    // 8: 軌跡。横は柔らかく、縦は隣の区間へつなぐ。
-    } else if (shapeMode > 7.5 && shapeMode < 8.5) {
+    // Trail: 軌跡。横は柔らかく、縦は隣の区間へつなぐ。
+    } else if (IsParticleShape(shapeMode, kParticleShapeTrail)) {
         float2 p = abs(centerDist * 2.0);
         alpha = pow(saturate(1.0 - p.x * p.x), 2.5) *
                 (1.0 - smoothstep(0.65, 1.0, p.y));
-    // variant: 星・グリント用の十字形。
+    // None で variant が立つとき: 星・グリント用の十字形。
     } else if (variant > 0.5) {
         float2 p = abs(centerDist * 2.0);
         float diamond = saturate(1.0 - (p.x + p.y));

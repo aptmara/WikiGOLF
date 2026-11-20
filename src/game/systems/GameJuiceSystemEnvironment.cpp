@@ -4,7 +4,9 @@
 */
 
 #include "GameJuiceSystem.h"
+#include "GameJuiceSystemEnvironmentProfiles.h"
 #include "GameJuiceVisualRules.h"
+#include "ParticleShapes.h"
 #include "../utils/GameplayPhysicsConstants.h"
 #include "../../core/GameContext.h"
 #include "../../core/Logger.h"
@@ -28,124 +30,635 @@ using namespace DirectX;
 using namespace game::components;
 using namespace juice_detail;
 
+namespace {
+
+namespace shape = game::particle::shape;
+namespace variant = game::particle::variant;
+using env_particle::EnvBurstProfile;
+using env_particle::EnvEmitProfile;
+using env_particle::EnvParticleLook;
+using env_particle::EnvSandBurstVariant;
+
+/** @brief 粒の描画に使うシェーダー */
+struct EnvShaders {
+  resources::ShaderHandle particle; ///< 霧・粉・煙や板状の粒（Particle）
+  resources::ShaderHandle basic;    ///< 立体の欠片（Basic）
+};
+
+/** @brief 設定を書き込む粒 1 個ぶんの参照 */
+struct EnvParticleTarget {
+  EnvironmentParticle &p;
+  Transform &t;
+  MeshRenderer &mr;
+};
+
+EnvShaders LoadEnvShaders(core::GameContext &ctx) {
+  return {ctx.resource.LoadShader("Particle", L"shaders/ParticleVS.hlsl",
+                                  L"shaders/ParticlePS.hlsl"),
+          ctx.resource.LoadShader("Basic", L"Assets/shaders/BasicVS.hlsl",
+                                  L"Assets/shaders/BasicPS.hlsl")};
+}
+
+/** @brief 各軸 -0.5〜0.5 の乱数 × 幅の回転速度を返す（幅がすべて 0 なら乱数を引かない）*/
+XMFLOAT3 RandomSpin(const XMFLOAT3 &width) {
+  if (width.x == 0.0f && width.y == 0.0f && width.z == 0.0f) {
+    return {0.0f, 0.0f, 0.0f};
+  }
+  return {RandCentered() * width.x, RandCentered() * width.y,
+          RandCentered() * width.z};
+}
+
+/**
+ * @brief 表の 1 種類ぶんを粒へ書き込む（種類・メッシュ・描画設定・色・大きさ・寿命）
+ * @details 乱数は 色 → 大きさ → 寿命 の順に引く。
+ * @param input 大きさ・寿命の「入力」（着地では strength、転がりでは speed01）
+ * @param variantFlag customFlags.y に入れる形ごとの値
+*/
+void ApplyEnvParticleLook(core::GameContext &ctx, const EnvShaders &shaders,
+                          const EnvParticleLook &look, float input,
+                          float variantFlag, EnvParticleTarget &target) {
+  EnvironmentParticle &p = target.p;
+  MeshRenderer &mr = target.mr;
+
+  const float colorRand =
+      look.colorRandWidth > 0.0f ? Rand01() * look.colorRandWidth : 0.0f;
+
+  p.kind = look.kind;
+  mr.mesh = ctx.resource.LoadMesh(look.meshName);
+  mr.shader = look.usesParticleShader ? shaders.particle : shaders.basic;
+  mr.isTransparent = look.blendMode != BlendMode::Opaque;
+  mr.blendMode = look.blendMode;
+  mr.customFlags = {look.shapeId, variantFlag, 0.0f, 0.0f};
+  p.baseColor = {look.color.x + look.colorRandWeight.x * colorRand,
+                 look.color.y + look.colorRandWeight.y * colorRand,
+                 look.color.z + look.colorRandWeight.z * colorRand,
+                 look.color.w};
+  p.baseScale = look.scale.Eval(input);
+  p.lifetime = look.lifetime.Eval(input);
+  target.t.scale = {p.baseScale * look.scaleRatio.x,
+                    p.baseScale * look.scaleRatio.y,
+                    p.baseScale * look.scaleRatio.z};
+  p.maxLifetime = p.lifetime;
+  mr.color = p.baseColor;
+}
+
+// ---------------------------------------------------------------------------
+// 着地（TriggerMaterialEffect）
+// ---------------------------------------------------------------------------
+
+/** @brief 材質ごとの粒の数（衝撃の強さに応じて増え、上限は 60）*/
+int ComputeBurstCount(TerrainMaterial material, float strength) {
+  int base = 34;
+  switch (material) {
+  case TerrainMaterial::Bunker:
+  case TerrainMaterial::Rough:
+  case TerrainMaterial::Ice:
+  case TerrainMaterial::Stone:
+    base = 36;
+    break;
+  case TerrainMaterial::Water:
+  case TerrainMaterial::Lava:
+    base = 38;
+    break;
+  case TerrainMaterial::None:
+    return 0;
+  default:
+    break;
+  }
+  return std::clamp(base + static_cast<int>(strength * 24.0f), 0, 60);
+}
+
+/** @brief 着地跡の大きさ・寿命・色 */
+struct SurfaceMarkStyle {
+  float scale;
+  float lifetime;
+  XMFLOAT4 color;
+};
+
+SurfaceMarkStyle ComputeSurfaceMarkStyle(TerrainMaterial material,
+                                         float strength) {
+  float markScale = 0.20f + strength * 0.24f;
+  float markLifetime = 1.35f + strength * 0.95f;
+  XMFLOAT4 markColor = {0.12f, 0.42f, 0.07f, 0.38f};
+  switch (material) {
+  case TerrainMaterial::Rough:
+    markScale *= 1.24f;
+    markLifetime += 0.40f;
+    markColor = {0.06f, 0.24f, 0.035f, 0.46f};
+    break;
+  case TerrainMaterial::Bunker:
+    markScale = 0.17f + strength * 0.18f;
+    markLifetime = 1.15f + strength * 0.80f;
+    markColor = {1.02f, 0.89f, 0.62f, 0.24f};
+    break;
+  case TerrainMaterial::Green:
+    markScale *= 0.92f;
+    markColor = {0.18f, 0.64f, 0.11f, 0.34f};
+    break;
+  case TerrainMaterial::Ice:
+    markScale *= 1.35f;
+    markLifetime += 0.55f;
+    markColor = {0.56f, 1.30f, 1.72f, 0.72f};
+    break;
+  case TerrainMaterial::Stone:
+    markScale *= 1.18f;
+    markLifetime += 0.70f;
+    markColor = {0.28f, 0.26f, 0.24f, 0.48f};
+    break;
+  case TerrainMaterial::Water:
+    markScale *= 1.62f;
+    markLifetime *= 0.72f;
+    markColor = {0.22f, 0.90f, 1.62f, 0.76f};
+    break;
+  case TerrainMaterial::Lava:
+    markScale *= 1.48f;
+    markLifetime += 1.10f;
+    markColor = {1.72f, 0.28f, 0.018f, 0.78f};
+    break;
+  default:
+    break;
+  }
+  return {markScale, markLifetime, markColor};
+}
+
+/** @brief 着地で起こすカメラの揺れ（強さが 0 なら揺らさない）*/
+struct MaterialShake {
+  float intensity;
+  float duration;
+};
+
+MaterialShake ComputeMaterialShake(TerrainMaterial material, float strength) {
+  if (material == TerrainMaterial::Bunker) {
+    return {0.035f + strength * 0.065f, 0.12f + strength * 0.12f};
+  }
+  float shakeIntensity = 0.035f + strength * 0.060f;
+  float shakeDuration = 0.12f + strength * 0.12f;
+  switch (material) {
+  case TerrainMaterial::Rough:
+    shakeIntensity = 0.045f + strength * 0.075f;
+    break;
+  case TerrainMaterial::Ice:
+    shakeIntensity = 0.060f + strength * 0.090f;
+    shakeDuration += 0.04f;
+    break;
+  case TerrainMaterial::Stone:
+    shakeIntensity = 0.075f + strength * 0.115f;
+    shakeDuration += 0.05f;
+    break;
+  case TerrainMaterial::Water:
+    shakeIntensity = 0.050f + strength * 0.080f;
+    shakeDuration += 0.03f;
+    break;
+  case TerrainMaterial::Lava:
+    shakeIntensity = 0.070f + strength * 0.105f;
+    shakeDuration += 0.06f;
+    break;
+  case TerrainMaterial::None:
+    shakeIntensity = 0.0f;
+    break;
+  default:
+    break;
+  }
+  return {shakeIntensity, shakeDuration};
+}
+
+/** @brief 氷・石・水・溶岩の粒（表の soft / hard を k の周期で振り分ける）*/
+void SetupBurstFromProfile(core::GameContext &ctx, const EnvShaders &shaders,
+                           const EnvBurstProfile &profile, int k,
+                           float strength, float angle,
+                           EnvParticleTarget &target) {
+  const bool soft = (k % profile.softEvery) == 0;
+  const EnvParticleLook &look = soft ? profile.soft : profile.hard;
+  ApplyEnvParticleLook(ctx, shaders, look, strength, variant::kDefault, target);
+
+  const float radial = profile.radial.Eval(strength);
+  target.p.velocity = {std::cos(angle) * radial, look.velocityY.Eval(strength),
+                       std::sin(angle) * radial};
+  target.p.angularVelocity = RandomSpin(profile.spin);
+}
+
+/** @brief バンカーの砂（砂煙・塊・砂粒）*/
+void SetupSandBurst(core::GameContext &ctx, const EnvShaders &shaders, int k,
+                    float strength, float angle, EnvParticleTarget &target) {
+  const bool makeDust = (k % 4) == 0;
+  const bool makeClump = !makeDust && (k % 5) == 0;
+  const float radialSpeed =
+      (1.2f + strength * 4.8f) * (0.55f + Rand01() * 0.75f);
+
+  const EnvSandBurstVariant &sand =
+      makeDust ? env_particle::kBurstSandDust
+               : (makeClump ? env_particle::kBurstSandClump
+                            : env_particle::kBurstSandGrain);
+  // 最初の砂煙だけ芯を濃くする
+  const float variantFlag =
+      (makeDust && k == 0) ? variant::kDenseCore : variant::kDefault;
+  ApplyEnvParticleLook(ctx, shaders, sand.look, strength, variantFlag, target);
+
+  EnvironmentParticle &p = target.p;
+  p.velocity = {std::cos(angle) * radialSpeed * sand.horizontalSpeedRatio,
+                sand.look.velocityY.Eval(strength),
+                std::sin(angle) * radialSpeed * sand.horizontalSpeedRatio};
+  p.angularVelocity = RandomSpin(sand.spin);
+  if (sand.look.kind == EnvironmentParticleKind::SandGrain) {
+    // 砂粒だけは軸ごとに大きさをばらつかせる
+    target.t.scale = {p.baseScale * (0.65f + Rand01()),
+                      p.baseScale * (0.45f + Rand01() * 0.8f),
+                      p.baseScale * (0.65f + Rand01())};
+  }
+}
+
+/** @brief 芝（ラフ・フェアウェイ・グリーン）の葉。材質ごとに色と大きさの式が違う */
+void SetupGrassBurst(core::GameContext &ctx, const EnvShaders &shaders,
+                     TerrainMaterial material, float strength,
+                     EnvParticleTarget &target) {
+  EnvironmentParticle &p = target.p;
+  MeshRenderer &mr = target.mr;
+
+  p.kind = EnvironmentParticleKind::GrassClip;
+  mr.mesh = ctx.resource.LoadMesh("builtin/quad");
+  mr.shader = shaders.particle;
+  mr.isTransparent = true;
+  mr.blendMode = BlendMode::Alpha;
+  mr.customFlags.x = shape::kGrassBlade;
+  mr.customFlags.y = variant::kDefault;
+
+  if (material == TerrainMaterial::Rough) {
+    const float leafTone = Rand01() * 0.10f;
+    p.baseColor = {0.08f + leafTone * 0.25f, 0.28f + leafTone, 0.055f, 1.0f};
+    p.baseScale = (0.075f + strength * 0.105f) * (0.72f + Rand01() * 0.65f);
+    p.lifetime = 0.72f + Rand01() * 0.48f;
+  } else if (material == TerrainMaterial::Green) {
+    p.baseColor = {0.22f, 0.72f + Rand01() * 0.12f, 0.19f, 0.88f};
+    p.baseScale = 0.026f + strength * 0.038f;
+    p.lifetime = 0.38f + Rand01() * 0.25f;
+  } else {
+    p.baseColor = {0.18f + Rand01() * 0.08f, 0.50f + Rand01() * 0.12f, 0.11f,
+                   0.96f};
+    p.baseScale = 0.048f + strength * 0.072f;
+    p.lifetime = 0.50f + Rand01() * 0.34f;
+  }
+  p.maxLifetime = p.lifetime;
+  mr.color = p.baseColor;
+
+  const float bladeLength = material == TerrainMaterial::Rough ? 2.8f : 1.8f;
+  target.t.scale = {p.baseScale * bladeLength, p.baseScale * 0.10f,
+                    p.baseScale * (0.72f + Rand01() * 0.52f)};
+
+  constexpr float kSpinScale = 45.0f;
+  p.angularVelocity.x = RandCentered() * kSpinScale;
+  p.angularVelocity.y = RandCentered() * kSpinScale;
+  p.angularVelocity.z = RandCentered() * kSpinScale;
+}
+
+/** @brief 材質なし・未対応の材質の粒（灰色の小さな立方体）*/
+void SetupDebrisBurst(core::GameContext &ctx, const EnvShaders &shaders,
+                      float strength, EnvParticleTarget &target) {
+  EnvironmentParticle &p = target.p;
+  MeshRenderer &mr = target.mr;
+
+  p.kind = EnvironmentParticleKind::GenericDebris;
+  mr.mesh = ctx.resource.LoadMesh("builtin/cube");
+  mr.shader = shaders.basic;
+  mr.isTransparent = false;
+  mr.blendMode = BlendMode::Opaque;
+  p.baseColor = {0.5f, 0.5f, 0.5f, 1.0f};
+  mr.color = p.baseColor;
+  mr.customFlags.x = shape::kNone;
+  mr.customFlags.y = variant::kDefault;
+  p.baseScale = 0.05f + strength * 0.1f;
+  target.t.scale = {p.baseScale, p.baseScale, p.baseScale};
+  p.maxLifetime = p.lifetime;
+}
+
+/** @brief 材質に応じた粒の設定を振り分ける */
+void SetupBurstParticle(core::GameContext &ctx, const EnvShaders &shaders,
+                        TerrainMaterial material, int k, float strength,
+                        float angle, EnvParticleTarget &target) {
+  switch (material) {
+  case TerrainMaterial::Bunker:
+    SetupSandBurst(ctx, shaders, k, strength, angle, target);
+    break;
+  case TerrainMaterial::Rough:
+  case TerrainMaterial::Fairway:
+  case TerrainMaterial::Green:
+    SetupGrassBurst(ctx, shaders, material, strength, target);
+    break;
+  case TerrainMaterial::Ice:
+    SetupBurstFromProfile(ctx, shaders, env_particle::kBurstIce, k, strength,
+                          angle, target);
+    break;
+  case TerrainMaterial::Stone:
+    SetupBurstFromProfile(ctx, shaders, env_particle::kBurstStone, k, strength,
+                          angle, target);
+    break;
+  case TerrainMaterial::Water:
+    SetupBurstFromProfile(ctx, shaders, env_particle::kBurstWater, k, strength,
+                          angle, target);
+    break;
+  case TerrainMaterial::Lava:
+    SetupBurstFromProfile(ctx, shaders, env_particle::kBurstLava, k, strength,
+                          angle, target);
+    break;
+  case TerrainMaterial::None:
+  default:
+    SetupDebrisBurst(ctx, shaders, strength, target);
+    break;
+  }
+}
+
+/** @brief バンカー以外の着地粒を、大きく・速く・長く・明るくする */
+void BoostBurstParticle(EnvParticleTarget &target) {
+  EnvironmentParticle &p = target.p;
+  target.t.scale.x *= 1.30f;
+  target.t.scale.y *= 1.30f;
+  target.t.scale.z *= 1.30f;
+  p.baseScale *= 1.30f;
+  p.velocity.x *= 1.16f;
+  p.velocity.y *= 1.24f;
+  p.velocity.z *= 1.16f;
+  p.lifetime *= 1.18f;
+  p.maxLifetime = p.lifetime;
+  p.baseColor.x *= 1.12f;
+  p.baseColor.y *= 1.12f;
+  p.baseColor.z *= 1.12f;
+  target.mr.color = p.baseColor;
+}
+
+// ---------------------------------------------------------------------------
+// 転がり（EmitEnvironmentParticles）
+// ---------------------------------------------------------------------------
+
+/** @brief 材質ごとの 1 回の放出数 */
+int ComputeEmitCount(TerrainMaterial material, float ballSpeed,
+                     float speed01) {
+  switch (material) {
+  case TerrainMaterial::Bunker:
+  case TerrainMaterial::Ice:
+    return 6 + static_cast<int>(speed01 * 8.0f);
+  case TerrainMaterial::Rough:
+  case TerrainMaterial::Fairway:
+    return 5 + static_cast<int>(speed01 * 8.0f);
+  case TerrainMaterial::Green:
+  case TerrainMaterial::Stone:
+    return ballSpeed > 0.75f ? 5 + static_cast<int>(speed01 * 7.0f) : 0;
+  case TerrainMaterial::Water:
+  case TerrainMaterial::Lava:
+    return 7 + static_cast<int>(speed01 * 8.0f);
+  default:
+    return 0;
+  }
+}
+
+/** @brief 氷・石・水・溶岩の粒（表の soft / hard のどちらかを使う）*/
+void SetupEmitFromProfile(core::GameContext &ctx, const EnvShaders &shaders,
+                          const EnvEmitProfile &profile, bool useSoft,
+                          float speed01, const RigidBody *body,
+                          EnvParticleTarget &target) {
+  const EnvParticleLook &look = useSoft ? profile.soft : profile.hard;
+  ApplyEnvParticleLook(ctx, shaders, look, speed01, variant::kDefault, target);
+
+  const float side = RandCentered() * profile.side.Eval(speed01);
+  const float sideZ = profile.sideZSign * side;
+  const float velocityY = look.velocityY.Eval(speed01);
+  // ボールの進行方向の後ろへ引きずる
+  const float velocityX =
+      body ? -body->velocity.x * profile.bodyDrag + side : side;
+  const float velocityZ =
+      body ? -body->velocity.z * profile.bodyDrag + sideZ : sideZ;
+  target.p.velocity = {velocityX, velocityY, velocityZ};
+  target.p.angularVelocity = RandomSpin(profile.spin);
+}
+
+/** @brief ラフ・フェアウェイの芝片。進行方向の後方へ巻き上げる */
+void SetupGrassEmit(core::GameContext &ctx, const EnvShaders &shaders,
+                    TerrainMaterial material, float speed01,
+                    const RigidBody *body, EnvParticleTarget &target) {
+  EnvironmentParticle &p = target.p;
+  MeshRenderer &mr = target.mr;
+  Transform &t = target.t;
+
+  p.kind = EnvironmentParticleKind::GrassClip;
+  mr.mesh = ctx.resource.LoadMesh("builtin/quad");
+  mr.shader = shaders.particle;
+  mr.customFlags.x = shape::kGrassBlade;
+  mr.customFlags.y = variant::kDefault;
+  if (material == TerrainMaterial::Rough) {
+    p.baseColor = {0.08f, 0.34f + Rand01() * 0.08f, 0.08f, 1.0f};
+  } else {
+    p.baseColor = {0.22f, 0.56f + Rand01() * 0.14f, 0.14f, 1.0f};
+  }
+  mr.color = p.baseColor;
+  p.baseScale = 0.055f + Rand01() * 0.055f + speed01 * 0.025f;
+  const float sizeJitter = 0.65f + Rand01() * 0.75f;
+  p.baseScale *= sizeJitter;
+  // 板状にする
+  t.scale = {p.baseScale * (2.2f + Rand01() * 0.7f), p.baseScale * 0.16f,
+             p.baseScale * (1.3f + Rand01() * 0.5f)};
+
+  const float angle = Rand01() * XM_2PI;
+  const float speed = 1.1f + Rand01() * 2.0f + speed01 * 1.4f;
+  const float trailX =
+      body ? -body->velocity.x * (0.06f + speed01 * 0.05f) : 0.0f;
+  const float trailZ =
+      body ? -body->velocity.z * (0.06f + speed01 * 0.05f) : 0.0f;
+  p.velocity.x = trailX + std::cos(angle) * speed;
+  p.velocity.y = 0.8f + Rand01() * 1.6f + speed01 * 0.6f;
+  p.velocity.z = trailZ + std::sin(angle) * speed;
+
+  const float angScale = 38.0f + speed01 * 18.0f;
+  p.angularVelocity.x = RandCentered() * angScale;
+  p.angularVelocity.y = RandCentered() * angScale;
+  p.angularVelocity.z = RandCentered() * angScale;
+}
+
+/** @brief グリーンの削れ粉。細かい葉を控えめに出す */
+void SetupGreenEmit(core::GameContext &ctx, const EnvShaders &shaders,
+                    float speed01, EnvParticleTarget &target) {
+  EnvironmentParticle &p = target.p;
+  MeshRenderer &mr = target.mr;
+  Transform &t = target.t;
+
+  p.kind = EnvironmentParticleKind::GrassClip;
+  mr.mesh = ctx.resource.LoadMesh("builtin/quad");
+  mr.shader = shaders.particle;
+  p.baseColor = {0.28f, 0.72f, 0.26f, 0.95f};
+  mr.color = p.baseColor;
+  mr.customFlags.x = shape::kGrassBlade;
+  mr.customFlags.y = variant::kDefault;
+  p.baseScale = 0.035f + Rand01() * 0.025f;
+  t.scale = {p.baseScale * 2.0f, p.baseScale * 0.12f, p.baseScale * 1.4f};
+
+  const float angle = Rand01() * XM_2PI;
+  const float speed = 1.2f + Rand01() * 1.5f + speed01;
+  p.velocity.x = std::cos(angle) * speed;
+  p.velocity.y = 0.35f + Rand01() * 0.55f;
+  p.velocity.z = std::sin(angle) * speed;
+
+  constexpr float kSpinScale = 24.0f;
+  p.angularVelocity.x = RandCentered() * kSpinScale;
+  p.angularVelocity.y = RandCentered() * kSpinScale;
+  p.angularVelocity.z = RandCentered() * kSpinScale;
+}
+
+/** @brief バンカーの砂煙。ボールの進行方向の後ろへ流れる */
+void SetupSandDustEmit(core::GameContext &ctx, const EnvShaders &shaders,
+                       float speed01, const RigidBody *body,
+                       EnvParticleTarget &target) {
+  EnvironmentParticle &p = target.p;
+  MeshRenderer &mr = target.mr;
+
+  p.kind = EnvironmentParticleKind::SandDust;
+  mr.mesh = ctx.resource.LoadMesh("builtin/quad");
+  mr.shader = shaders.particle;
+  mr.isTransparent = true;
+  mr.blendMode = BlendMode::Alpha;
+  mr.customFlags = {shape::kSoftCloud, variant::kDenseCore, 0.0f, 0.0f};
+  const float warmth = Rand01() * 0.08f;
+  p.baseColor = {1.02f + warmth, 0.81f + warmth * 0.7f,
+                 0.46f + warmth * 0.4f, 0.92f};
+  p.baseScale = 0.14f + Rand01() * 0.12f + speed01 * 0.10f;
+  target.t.scale = {p.baseScale, p.baseScale * 0.7f, p.baseScale};
+  p.lifetime = 0.72f + Rand01() * 0.45f + speed01 * 0.45f;
+
+  XMVECTOR v = XMVectorZero();
+  if (body) {
+    v = XMLoadFloat3(&body->velocity);
+  }
+  v = XMVectorScale(v, -0.10f - speed01 * 0.10f);
+  XMStoreFloat3(&p.velocity, v);
+  p.velocity.x += RandCentered() * (0.5f + speed01 * 0.5f);
+  p.velocity.y = 0.28f + Rand01() * 0.55f + speed01 * 0.35f;
+  p.velocity.z += RandCentered() * (0.5f + speed01 * 0.5f);
+  p.angularVelocity = {0, 0, 0};
+}
+
+/** @brief バンカーの砂粒・砂の塊。四方へ弾ける */
+void SetupSandGrainEmit(core::GameContext &ctx, const EnvShaders &shaders,
+                        bool makeClump, float speed01,
+                        EnvParticleTarget &target) {
+  EnvironmentParticle &p = target.p;
+  MeshRenderer &mr = target.mr;
+
+  p.kind = makeClump ? EnvironmentParticleKind::SandClump
+                     : EnvironmentParticleKind::SandGrain;
+  mr.mesh = ctx.resource.LoadMesh(makeClump ? "builtin/rock" : "builtin/cube");
+  mr.shader = shaders.basic;
+  mr.isTransparent = false;
+  mr.blendMode = BlendMode::Opaque;
+  mr.customFlags = {shape::kNone, variant::kDefault, 0.0f, 0.0f};
+  p.baseColor = {1.02f, 0.79f, 0.44f, 1.0f};
+  p.baseScale = 0.014f + speed01 * 0.016f;
+  float scaleX = 0.7f;
+  float scaleY = 0.5f;
+  if (makeClump) {
+    p.baseColor = {0.86f, 0.64f, 0.35f, 1.0f};
+    p.baseScale = 0.040f + speed01 * 0.035f;
+    scaleX = 1.4f;
+    scaleY = 0.8f;
+  }
+  target.t.scale = {p.baseScale * scaleX, p.baseScale * scaleY, p.baseScale};
+  const float angle = Rand01() * XM_2PI;
+  const float scatter = 0.8f + speed01 * 3.4f;
+  p.velocity = {std::cos(angle) * scatter,
+                0.55f + Rand01() * 1.25f + speed01 * 1.4f,
+                std::sin(angle) * scatter};
+  p.angularVelocity = {RandCentered() * 32.0f, RandCentered() * 40.0f,
+                       RandCentered() * 32.0f};
+  p.lifetime = 0.42f + Rand01() * 0.38f;
+}
+
+/** @brief バンカーの粒（砂煙・砂の塊・砂粒）*/
+void SetupSandEmit(core::GameContext &ctx, const EnvShaders &shaders, int k,
+                   float speed01, const RigidBody *body,
+                   EnvParticleTarget &target) {
+  const bool makeDust = (k % 3) == 0;
+  const bool makeClump = !makeDust && speed01 > 0.35f && (k % 5) == 0;
+  if (makeDust) {
+    SetupSandDustEmit(ctx, shaders, speed01, body, target);
+  } else {
+    SetupSandGrainEmit(ctx, shaders, makeClump, speed01, target);
+  }
+  target.p.maxLifetime = target.p.lifetime;
+  target.mr.color = target.p.baseColor;
+}
+
+/** @brief 材質に応じた転がりの粒の設定を振り分ける。未対応の材質は粒を消す */
+void SetupEmitParticle(core::GameContext &ctx, const EnvShaders &shaders,
+                       TerrainMaterial material, int k, float speed01,
+                       const RigidBody *body, EnvParticleTarget &target) {
+  switch (material) {
+  case TerrainMaterial::Bunker:
+    SetupSandEmit(ctx, shaders, k, speed01, body, target);
+    break;
+  case TerrainMaterial::Rough:
+  case TerrainMaterial::Fairway:
+    SetupGrassEmit(ctx, shaders, material, speed01, body, target);
+    break;
+  case TerrainMaterial::Green:
+    SetupGreenEmit(ctx, shaders, speed01, target);
+    break;
+  case TerrainMaterial::Ice:
+    SetupEmitFromProfile(ctx, shaders, env_particle::kEmitIce, (k % 3) == 0,
+                         speed01, body, target);
+    break;
+  case TerrainMaterial::Stone:
+    SetupEmitFromProfile(ctx, shaders, env_particle::kEmitStone,
+                         speed01 < 0.45f || (k % 3) == 0, speed01, body,
+                         target);
+    break;
+  case TerrainMaterial::Water:
+    SetupEmitFromProfile(ctx, shaders, env_particle::kEmitWater, (k % 3) == 0,
+                         speed01, body, target);
+    break;
+  case TerrainMaterial::Lava:
+    SetupEmitFromProfile(ctx, shaders, env_particle::kEmitLava, (k % 3) == 0,
+                         speed01, body, target);
+    break;
+  default:
+    target.mr.isVisible = false;
+    target.p.lifetime = 0;
+    break;
+  }
+}
+
+/** @brief バンカー以外の転がり粒を、大きく・速く・長く・明るくする */
+void BoostEmitParticle(EnvParticleTarget &target) {
+  EnvironmentParticle &p = target.p;
+  target.t.scale.x *= 1.22f;
+  target.t.scale.y *= 1.22f;
+  target.t.scale.z *= 1.22f;
+  p.baseScale *= 1.22f;
+  p.velocity.x *= 1.12f;
+  p.velocity.y *= 1.16f;
+  p.velocity.z *= 1.12f;
+  p.lifetime *= 1.15f;
+  p.maxLifetime = p.lifetime;
+  p.baseColor.x *= 1.10f;
+  p.baseColor.y *= 1.10f;
+  p.baseColor.z *= 1.10f;
+  target.mr.color = p.baseColor;
+}
+
+} // namespace
+
 void GameJuiceSystem::TriggerMaterialEffect(
     core::GameContext &ctx, const DirectX::XMFLOAT3 &position,
     game::components::TerrainMaterial material, float strength) {
   const auto surface = SampleEffectSurface(FindEffectTerrain(ctx), position);
   const auto surfaceRotation = SurfaceRotation(surface.normal);
   const bool isBunker = material == TerrainMaterial::Bunker;
-  int count = 34 + static_cast<int>(strength * 24.0f);
-  switch (material) {
-  case TerrainMaterial::Bunker:
-    count = 36 + static_cast<int>(strength * 24.0f);
-    break;
-  case TerrainMaterial::Rough:
-    count = 36 + static_cast<int>(strength * 24.0f);
-    break;
-  case TerrainMaterial::Water:
-    count = 38 + static_cast<int>(strength * 24.0f);
-    break;
-  case TerrainMaterial::Lava:
-    count = 38 + static_cast<int>(strength * 24.0f);
-    break;
-  case TerrainMaterial::Ice:
-  case TerrainMaterial::Stone:
-    count = 36 + static_cast<int>(strength * 24.0f);
-    break;
-  case TerrainMaterial::None:
-    count = 0;
-    break;
-  default:
-    break;
-  }
-  count = std::clamp(count, 0, 60);
-  const auto particleShader = ctx.resource.LoadShader(
-      "Particle", L"shaders/ParticleVS.hlsl", L"shaders/ParticlePS.hlsl");
-  const auto basicShader = ctx.resource.LoadShader(
-      "Basic", L"Assets/shaders/BasicVS.hlsl",
-      L"Assets/shaders/BasicPS.hlsl");
+  const int count = ComputeBurstCount(material, strength);
+  const EnvShaders shaders = LoadEnvShaders(ctx);
 
   if (material != TerrainMaterial::None) {
-    float markScale = 0.20f + strength * 0.24f;
-    float markLifetime = 1.35f + strength * 0.95f;
-    XMFLOAT4 markColor = {0.12f, 0.42f, 0.07f, 0.38f};
-    switch (material) {
-    case TerrainMaterial::Rough:
-      markScale *= 1.24f;
-      markLifetime += 0.40f;
-      markColor = {0.06f, 0.24f, 0.035f, 0.46f};
-      break;
-    case TerrainMaterial::Bunker:
-      markScale = 0.17f + strength * 0.18f;
-      markLifetime = 1.15f + strength * 0.80f;
-      markColor = {1.02f, 0.89f, 0.62f, 0.24f};
-      break;
-    case TerrainMaterial::Green:
-      markScale *= 0.92f;
-      markColor = {0.18f, 0.64f, 0.11f, 0.34f};
-      break;
-    case TerrainMaterial::Ice:
-      markScale *= 1.35f;
-      markLifetime += 0.55f;
-      markColor = {0.56f, 1.30f, 1.72f, 0.72f};
-      break;
-    case TerrainMaterial::Stone:
-      markScale *= 1.18f;
-      markLifetime += 0.70f;
-      markColor = {0.28f, 0.26f, 0.24f, 0.48f};
-      break;
-    case TerrainMaterial::Water:
-      markScale *= 1.62f;
-      markLifetime *= 0.72f;
-      markColor = {0.22f, 0.90f, 1.62f, 0.76f};
-      break;
-    case TerrainMaterial::Lava:
-      markScale *= 1.48f;
-      markLifetime += 1.10f;
-      markColor = {1.72f, 0.28f, 0.018f, 0.78f};
-      break;
-    default:
-      break;
-    }
-    SpawnSurfaceMark(ctx, position, material, markScale, markLifetime,
-                     markColor);
+    const SurfaceMarkStyle mark = ComputeSurfaceMarkStyle(material, strength);
+    SpawnSurfaceMark(ctx, position, material, mark.scale, mark.lifetime,
+                     mark.color);
   }
 
-  if (isBunker) {
-    TriggerCameraShake(0.035f + strength * 0.065f,
-                       0.12f + strength * 0.12f);
-  } else {
-    float shakeIntensity = 0.035f + strength * 0.060f;
-    float shakeDuration = 0.12f + strength * 0.12f;
-    switch (material) {
-    case TerrainMaterial::Rough:
-      shakeIntensity = 0.045f + strength * 0.075f;
-      break;
-    case TerrainMaterial::Ice:
-      shakeIntensity = 0.060f + strength * 0.090f;
-      shakeDuration += 0.04f;
-      break;
-    case TerrainMaterial::Stone:
-      shakeIntensity = 0.075f + strength * 0.115f;
-      shakeDuration += 0.05f;
-      break;
-    case TerrainMaterial::Water:
-      shakeIntensity = 0.050f + strength * 0.080f;
-      shakeDuration += 0.03f;
-      break;
-    case TerrainMaterial::Lava:
-      shakeIntensity = 0.070f + strength * 0.105f;
-      shakeDuration += 0.06f;
-      break;
-    case TerrainMaterial::None:
-      shakeIntensity = 0.0f;
-      break;
-    default:
-      break;
-    }
-    if (shakeIntensity > 0.0f) {
-      TriggerCameraShake(shakeIntensity, shakeDuration);
-    }
+  const MaterialShake shake = ComputeMaterialShake(material, strength);
+  if (shake.intensity > 0.0f) {
+    TriggerCameraShake(shake.intensity, shake.duration);
   }
 
   for (int k = 0; k < count; ++k) {
@@ -158,304 +671,33 @@ void GameJuiceSystem::TriggerMaterialEffect(
 
     auto *t = ctx.world.Get<Transform>(p.entity);
     auto *mr = ctx.world.Get<MeshRenderer>(p.entity);
+    if (!t || !mr) {
+      continue;
+    }
 
-    if (t && mr) {
-      t->position = surface.position;
-      if (isBunker) {
-        t->position.y += 0.012f;
-      } else {
-        t->position.y += 0.01f;
-      }
+    t->position = surface.position;
+    t->position.y += isBunker ? 0.012f : 0.01f;
 
-      mr->isVisible = true;
-      mr->customFlags = {0.0f, 0.0f, 0.0f, 0.0f};
+    mr->isVisible = true;
+    mr->customFlags = {shape::kNone, variant::kDefault, 0.0f, 0.0f};
 
-      const float speed = strength * 5.0f * (0.8f + Rand01() * 0.4f);
-      const float angle = Rand01() * XM_2PI;
-      const float upBias = 0.5f + Rand01() * 0.5f;
+    // 材質別の設定が上書きしない粒（芝）はこの初速のまま飛ぶ
+    const float speed = strength * 5.0f * (0.8f + Rand01() * 0.4f);
+    const float angle = Rand01() * XM_2PI;
+    const float upBias = 0.5f + Rand01() * 0.5f;
 
-      p.velocity.x = std::cos(angle) * speed * 0.5f;
-      p.velocity.y = speed * upBias;
-      p.velocity.z = std::sin(angle) * speed * 0.5f;
+    p.velocity.x = std::cos(angle) * speed * 0.5f;
+    p.velocity.y = speed * upBias;
+    p.velocity.z = std::sin(angle) * speed * 0.5f;
 
-      // 個別パラメータ
-      switch (material) {
-      case TerrainMaterial::Bunker: {
-        const bool makeDust = (k % 4) == 0;
-        const bool makeClump = !makeDust && (k % 5) == 0;
-        const float radialSpeed =
-            (1.2f + strength * 4.8f) * (0.55f + Rand01() * 0.75f);
+    EnvParticleTarget target{p, *t, *mr};
+    SetupBurstParticle(ctx, shaders, material, k, strength, angle, target);
 
-        if (makeDust) {
-          p.kind = EnvironmentParticleKind::SandDust;
-          mr->mesh = ctx.resource.LoadMesh("builtin/quad");
-          mr->shader = particleShader;
-          mr->isTransparent = true;
-          mr->blendMode = BlendMode::Alpha;
-          float firstParticleFlag = 0.0f;
-          if (k == 0) {
-            firstParticleFlag = 1.0f;
-          }
-          mr->customFlags = {1.0f, firstParticleFlag, 0.0f, 0.0f};
-          const float warmth = Rand01() * 0.10f;
-          p.baseColor = {1.05f + warmth, 0.82f + warmth * 0.7f,
-                         0.45f + warmth * 0.35f, 0.93f};
-          p.baseScale = 0.18f + strength * 0.22f + Rand01() * 0.13f;
-          p.lifetime = 1.0f + strength * 0.55f + Rand01() * 0.55f;
-          p.velocity = {std::cos(angle) * radialSpeed * 0.28f,
-                        0.45f + strength * 1.05f + Rand01() * 0.65f,
-                        std::sin(angle) * radialSpeed * 0.28f};
-          p.angularVelocity = {0, 0, 0};
-          t->scale = {p.baseScale, p.baseScale * 0.72f, p.baseScale};
-        } else if (makeClump) {
-          p.kind = EnvironmentParticleKind::SandClump;
-          mr->mesh = ctx.resource.LoadMesh("builtin/rock");
-          mr->shader = basicShader;
-          mr->isTransparent = false;
-          mr->blendMode = BlendMode::Opaque;
-          const float shade = Rand01() * 0.16f;
-          p.baseColor = {0.84f + shade, 0.63f + shade * 0.75f,
-                         0.34f + shade * 0.35f, 1.0f};
-          p.baseScale = 0.040f + strength * 0.050f + Rand01() * 0.035f;
-          p.lifetime = 0.72f + Rand01() * 0.48f;
-          p.velocity = {std::cos(angle) * radialSpeed * 0.72f,
-                        1.4f + strength * 3.0f + Rand01() * 1.2f,
-                        std::sin(angle) * radialSpeed * 0.72f};
-          p.angularVelocity = {RandCentered() * 24.0f,
-                               RandCentered() * 30.0f,
-                               RandCentered() * 24.0f};
-          t->scale = {p.baseScale * 1.35f, p.baseScale * 0.75f,
-                      p.baseScale};
-        } else {
-          p.kind = EnvironmentParticleKind::SandGrain;
-          mr->mesh = ctx.resource.LoadMesh("builtin/cube");
-          mr->shader = basicShader;
-          mr->isTransparent = false;
-          mr->blendMode = BlendMode::Opaque;
-          const float brightness = Rand01() * 0.18f;
-          p.baseColor = {0.94f + brightness, 0.72f + brightness * 0.72f,
-                         0.39f + brightness * 0.35f, 1.0f};
-          p.baseScale = 0.014f + strength * 0.018f + Rand01() * 0.018f;
-          p.lifetime = 0.58f + Rand01() * 0.44f;
-          p.velocity = {std::cos(angle) * radialSpeed,
-                        1.0f + strength * 3.8f + Rand01() * 1.8f,
-                        std::sin(angle) * radialSpeed};
-          p.angularVelocity = {RandCentered() * 40.0f,
-                               RandCentered() * 48.0f,
-                               RandCentered() * 40.0f};
-          t->scale = {p.baseScale * (0.65f + Rand01()),
-                      p.baseScale * (0.45f + Rand01() * 0.8f),
-                      p.baseScale * (0.65f + Rand01())};
-        }
-        p.maxLifetime = p.lifetime;
-        mr->color = p.baseColor;
-        break;
-      }
+    XMStoreFloat3(&p.velocity, XMVector3Rotate(
+        XMLoadFloat3(&p.velocity), XMLoadFloat4(&surfaceRotation)));
 
-      case TerrainMaterial::Rough:
-      case TerrainMaterial::Fairway:
-      case TerrainMaterial::Green: {
-        // 芝・葉っぱ
-        p.kind = EnvironmentParticleKind::GrassClip;
-        mr->mesh = ctx.resource.LoadMesh("builtin/quad");
-        mr->shader = particleShader;
-        mr->isTransparent = true;
-        mr->blendMode = BlendMode::Alpha;
-        mr->customFlags.x = 6.0f;
-        mr->customFlags.y = 0.0f;
-
-        if (material == game::components::TerrainMaterial::Rough) {
-          const float leafTone = Rand01() * 0.10f;
-          p.baseColor = {0.08f + leafTone * 0.25f, 0.28f + leafTone,
-                         0.055f, 1.0f};
-          p.baseScale = (0.075f + strength * 0.105f) *
-                        (0.72f + Rand01() * 0.65f);
-          p.lifetime = 0.72f + Rand01() * 0.48f;
-        } else if (material == game::components::TerrainMaterial::Green) {
-          p.baseColor = {0.22f, 0.72f + Rand01() * 0.12f, 0.19f, 0.88f};
-          p.baseScale = 0.026f + strength * 0.038f;
-          p.lifetime = 0.38f + Rand01() * 0.25f;
-        } else {
-          p.baseColor = {0.18f + Rand01() * 0.08f,
-                         0.50f + Rand01() * 0.12f, 0.11f, 0.96f};
-          p.baseScale = 0.048f + strength * 0.072f;
-          p.lifetime = 0.50f + Rand01() * 0.34f;
-        }
-        p.maxLifetime = p.lifetime;
-        mr->color = p.baseColor;
-
-        const float bladeLength = material == TerrainMaterial::Rough ? 2.8f : 1.8f;
-        t->scale = {p.baseScale * bladeLength, p.baseScale * 0.10f,
-                    p.baseScale * (0.72f + Rand01() * 0.52f)};
-
-        float spinScale = 45.0f;
-        p.angularVelocity.x =
-            ((float)(rand() % 100) / 100.0f - 0.5f) * spinScale;
-        p.angularVelocity.y =
-            ((float)(rand() % 100) / 100.0f - 0.5f) * spinScale;
-        p.angularVelocity.z =
-            ((float)(rand() % 100) / 100.0f - 0.5f) * spinScale;
-        break;
-      }
-
-      case TerrainMaterial::Ice: {
-        const bool mist = (k % 4) == 0;
-        p.kind = mist ? EnvironmentParticleKind::IceMist
-                      : EnvironmentParticleKind::IceShard;
-        mr->mesh = ctx.resource.LoadMesh("builtin/quad");
-        mr->shader = particleShader;
-        mr->isTransparent = true;
-        mr->blendMode = mist ? BlendMode::Alpha : BlendMode::Add;
-        mr->customFlags = {mist ? 1.0f : 2.0f, 0.0f, 0.0f, 0.0f};
-        p.baseColor = mist ? XMFLOAT4{0.66f, 0.93f, 1.14f, 0.42f}
-                           : XMFLOAT4{0.62f, 1.18f, 1.48f, 0.95f};
-        p.baseScale = mist ? 0.12f + strength * 0.14f
-                           : 0.025f + strength * 0.045f + Rand01() * 0.025f;
-        p.lifetime = mist ? 0.72f + Rand01() * 0.38f
-                          : 0.48f + Rand01() * 0.42f;
-        const float radial = 1.2f + strength * 5.0f + Rand01() * 2.0f;
-        p.velocity = {std::cos(angle) * radial,
-                      mist ? 0.18f + Rand01() * 0.35f
-                           : 1.5f + strength * 3.5f + Rand01() * 1.8f,
-                      std::sin(angle) * radial};
-        p.angularVelocity = {RandCentered() * 32.0f, RandCentered() * 38.0f,
-                             RandCentered() * 32.0f};
-        t->scale = mist ? XMFLOAT3{p.baseScale, p.baseScale * 0.48f, p.baseScale}
-                        : XMFLOAT3{p.baseScale * 0.35f, p.baseScale * 2.8f,
-                                   p.baseScale * 0.75f};
-        p.maxLifetime = p.lifetime;
-        mr->color = p.baseColor;
-        break;
-      }
-
-      case TerrainMaterial::Stone: {
-        const bool dust = (k % 5) == 0;
-        p.kind = dust ? EnvironmentParticleKind::StoneDust
-                      : EnvironmentParticleKind::StoneChip;
-        mr->mesh = ctx.resource.LoadMesh(dust ? "builtin/quad" : "builtin/rock");
-        mr->shader = dust ? particleShader : basicShader;
-        mr->isTransparent = dust;
-        mr->blendMode = dust ? BlendMode::Alpha : BlendMode::Opaque;
-        mr->customFlags = {dust ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f};
-        const float shade = Rand01() * 0.16f;
-        p.baseColor = dust ? XMFLOAT4{0.48f + shade, 0.45f + shade,
-                                      0.41f + shade, 0.58f}
-                           : XMFLOAT4{0.31f + shade, 0.30f + shade,
-                                      0.29f + shade, 1.0f};
-        p.baseScale = dust ? 0.11f + strength * 0.13f
-                           : 0.035f + strength * 0.055f + Rand01() * 0.035f;
-        p.lifetime = dust ? 0.70f + Rand01() * 0.38f
-                          : 0.62f + Rand01() * 0.48f;
-        const float radial = 1.0f + strength * 4.2f + Rand01() * 1.6f;
-        p.velocity = {std::cos(angle) * radial,
-                      dust ? 0.25f + Rand01() * 0.45f
-                           : 1.2f + strength * 3.2f + Rand01() * 1.5f,
-                      std::sin(angle) * radial};
-        p.angularVelocity = {RandCentered() * 24.0f, RandCentered() * 30.0f,
-                             RandCentered() * 24.0f};
-        t->scale = dust ? XMFLOAT3{p.baseScale, p.baseScale * 0.42f, p.baseScale}
-                        : XMFLOAT3{p.baseScale * 1.35f, p.baseScale * 0.8f,
-                                   p.baseScale};
-        p.maxLifetime = p.lifetime;
-        mr->color = p.baseColor;
-        break;
-      }
-
-      case TerrainMaterial::Water: {
-        const bool mist = (k % 4) == 0;
-        p.kind = mist ? EnvironmentParticleKind::WaterMist
-                      : EnvironmentParticleKind::WaterDrop;
-        mr->mesh = ctx.resource.LoadMesh("builtin/quad");
-        mr->shader = particleShader;
-        mr->isTransparent = true;
-        mr->blendMode = mist ? BlendMode::Alpha : BlendMode::Add;
-        mr->customFlags = {mist ? 1.0f : 3.0f, 0.0f, 0.0f, 0.0f};
-        p.baseColor = mist ? XMFLOAT4{0.40f, 0.76f, 1.02f, 0.42f}
-                           : XMFLOAT4{0.24f, 0.82f, 1.46f, 0.90f};
-        p.baseScale = mist ? 0.13f + strength * 0.15f
-                           : 0.025f + strength * 0.035f + Rand01() * 0.022f;
-        p.lifetime = mist ? 0.55f + Rand01() * 0.30f
-                          : 0.58f + Rand01() * 0.42f;
-        const float radial = 1.7f + strength * 5.8f + Rand01() * 2.2f;
-        p.velocity = {std::cos(angle) * radial,
-                      mist ? 0.25f + Rand01() * 0.40f
-                           : 2.0f + strength * 4.0f + Rand01() * 2.2f,
-                      std::sin(angle) * radial};
-        p.angularVelocity = {0, 0, 0};
-        t->scale = mist ? XMFLOAT3{p.baseScale, p.baseScale * 0.38f, p.baseScale}
-                        : XMFLOAT3{p.baseScale * 0.60f, p.baseScale * 1.7f,
-                                   p.baseScale * 0.60f};
-        p.maxLifetime = p.lifetime;
-        mr->color = p.baseColor;
-        break;
-      }
-
-      case TerrainMaterial::Lava: {
-        const bool smoke = (k % 4) == 0;
-        p.kind = smoke ? EnvironmentParticleKind::LavaSmoke
-                       : EnvironmentParticleKind::Ember;
-        mr->mesh = ctx.resource.LoadMesh("builtin/quad");
-        mr->shader = particleShader;
-        mr->isTransparent = true;
-        mr->blendMode = smoke ? BlendMode::Alpha : BlendMode::Add;
-        mr->customFlags = {smoke ? 1.0f : 4.0f, 0.0f, 0.0f, 0.0f};
-        const float heat = Rand01() * 0.34f;
-        p.baseColor = smoke ? XMFLOAT4{0.18f, 0.11f, 0.08f, 0.66f}
-                            : XMFLOAT4{1.65f, 0.30f + heat, 0.025f, 1.0f};
-        p.baseScale = smoke ? 0.14f + strength * 0.18f
-                            : 0.022f + strength * 0.040f + Rand01() * 0.025f;
-        p.lifetime = smoke ? 0.95f + Rand01() * 0.55f
-                           : 0.64f + Rand01() * 0.55f;
-        const float radial = 1.0f + strength * 4.4f + Rand01() * 1.8f;
-        p.velocity = {std::cos(angle) * radial,
-                      smoke ? 0.65f + Rand01() * 0.75f
-                            : 1.9f + strength * 4.4f + Rand01() * 2.0f,
-                      std::sin(angle) * radial};
-        p.angularVelocity = {RandCentered() * 28.0f, RandCentered() * 36.0f,
-                             RandCentered() * 28.0f};
-        t->scale = smoke ? XMFLOAT3{p.baseScale, p.baseScale * 0.68f, p.baseScale}
-                         : XMFLOAT3{p.baseScale * 0.5f, p.baseScale * 2.2f,
-                                    p.baseScale * 0.5f};
-        p.maxLifetime = p.lifetime;
-        mr->color = p.baseColor;
-        break;
-      }
-
-      case TerrainMaterial::None:
-      default:
-        p.kind = EnvironmentParticleKind::GenericDebris;
-        mr->mesh = ctx.resource.LoadMesh("builtin/cube");
-        mr->shader = basicShader;
-        mr->isTransparent = false;
-        mr->blendMode = BlendMode::Opaque;
-        p.baseColor = {0.5f, 0.5f, 0.5f, 1.0f};
-        mr->color = p.baseColor;
-        mr->customFlags.x = 0.0f;
-        mr->customFlags.y = 0.0f;
-        p.baseScale = 0.05f + strength * 0.1f;
-        t->scale = {p.baseScale, p.baseScale, p.baseScale};
-        p.maxLifetime = p.lifetime;
-        break;
-      }
-
-      XMStoreFloat3(&p.velocity, XMVector3Rotate(
-          XMLoadFloat3(&p.velocity), XMLoadFloat4(&surfaceRotation)));
-
-      if (!isBunker && material != TerrainMaterial::None) {
-        t->scale.x *= 1.30f;
-        t->scale.y *= 1.30f;
-        t->scale.z *= 1.30f;
-        p.baseScale *= 1.30f;
-        p.velocity.x *= 1.16f;
-        p.velocity.y *= 1.24f;
-        p.velocity.z *= 1.16f;
-        p.lifetime *= 1.18f;
-        p.maxLifetime = p.lifetime;
-        p.baseColor.x *= 1.12f;
-        p.baseColor.y *= 1.12f;
-        p.baseColor.z *= 1.12f;
-        mr->color = p.baseColor;
-      }
+    if (!isBunker && material != TerrainMaterial::None) {
+      BoostBurstParticle(target);
     }
   }
 }
@@ -499,368 +741,69 @@ void GameJuiceSystem::EmitEnvironmentParticles(core::GameContext &ctx,
   // 速度が速いほどたくさん出す
   const float speed01 =
       std::clamp(state->currentBallSpeed / 28.0f, 0.0f, 1.0f);
-  float interval =
+  const float interval =
       0.07f / (std::max<float>(1.0f, state->currentBallSpeed * 0.2f));
 
-  if (m_envEmitTimer >= interval) {
-    m_envEmitTimer = 0.0f;
+  if (m_envEmitTimer < interval) {
+    return;
+  }
+  m_envEmitTimer = 0.0f;
 
-    auto *targetT = ctx.world.Get<Transform>(targetEntity);
-    if (!targetT)
-      return;
+  auto *targetT = ctx.world.Get<Transform>(targetEntity);
+  if (!targetT) {
+    return;
+  }
 
-    // 放出量
-    int count = 1;
-    if (state->currentMaterial == TerrainMaterial::Bunker) {
-      count = 6 + static_cast<int>(speed01 * 8.0f);
-    } else if (state->currentMaterial == TerrainMaterial::Rough ||
-               state->currentMaterial == TerrainMaterial::Fairway) {
-      count = 5 + static_cast<int>(speed01 * 8.0f);
-    } else if (state->currentMaterial == TerrainMaterial::Green) {
-      if (state->currentBallSpeed > 0.75f) {
-        count = 5 + static_cast<int>(speed01 * 7.0f);
-      } else {
-        count = 0;
-      }
-    } else if (state->currentMaterial == TerrainMaterial::Ice) {
-      count = 6 + static_cast<int>(speed01 * 8.0f);
-    } else if (state->currentMaterial == TerrainMaterial::Stone) {
-      count = state->currentBallSpeed > 0.75f
-                  ? 5 + static_cast<int>(speed01 * 7.0f)
-                  : 0;
-    } else if (state->currentMaterial == TerrainMaterial::Water) {
-      count = 7 + static_cast<int>(speed01 * 8.0f);
-    } else if (state->currentMaterial == TerrainMaterial::Lava) {
-      count = 7 + static_cast<int>(speed01 * 8.0f);
-    } else {
-      count = 0;
+  const TerrainMaterial material = state->currentMaterial;
+  const int count = ComputeEmitCount(material, state->currentBallSpeed, speed01);
+  const EnvShaders shaders = LoadEnvShaders(ctx);
+
+  // ボールの足元の高さ（バンカーでは沈んだぶん下げる）
+  const auto *collider = ctx.world.Get<Collider>(targetEntity);
+  const auto *body = ctx.world.Get<RigidBody>(targetEntity);
+  float sink = 0.0f;
+  if (collider && material == TerrainMaterial::Bunker) {
+    float verticalImpact = 0.0f;
+    if (body) {
+      verticalImpact = std::max(0.0f, -body->velocity.y);
+    }
+    sink = ComputeSurfaceSinkDepth(TerrainMaterial::Bunker, verticalImpact,
+                                   state->currentBallSpeed, collider->radius);
+  }
+  float radius = game::physics::kBallRadius;
+  if (collider) {
+    radius = collider->radius;
+  }
+  const float groundHeight = targetT->position.y - radius + sink;
+
+  for (int k = 0; k < count; ++k) {
+    auto &p = m_envParticles[m_envWriteIndex];
+    m_envWriteIndex = (m_envWriteIndex + 1) % kEnvParticleCount;
+
+    p.lifetime = 0.75f + Rand01() * 0.45f;
+    p.maxLifetime = p.lifetime;
+
+    auto *t = ctx.world.Get<Transform>(p.entity);
+    auto *mr = ctx.world.Get<MeshRenderer>(p.entity);
+    if (!t || !mr) {
+      continue;
     }
 
-    for (int k = 0; k < count; ++k) {
-      auto &p = m_envParticles[m_envWriteIndex];
-      m_envWriteIndex = (m_envWriteIndex + 1) % kEnvParticleCount;
+    p.groundHeight = groundHeight;
+    t->position = {targetT->position.x, p.groundHeight + 0.01f,
+                   targetT->position.z};
 
-      p.lifetime = 0.75f + Rand01() * 0.45f;
-      p.maxLifetime = p.lifetime;
+    mr->isVisible = true;
+    mr->isTransparent = true;
+    mr->blendMode = BlendMode::Alpha;
+    mr->customFlags = {shape::kNone, variant::kDefault, 0.0f, 0.0f};
 
-      auto *t = ctx.world.Get<Transform>(p.entity);
-      auto *mr = ctx.world.Get<MeshRenderer>(p.entity);
+    EnvParticleTarget target{p, *t, *mr};
+    SetupEmitParticle(ctx, shaders, material, k, speed01, body, target);
 
-      if (t && mr) {
-        auto *collider = ctx.world.Get<Collider>(targetEntity);
-        auto *body = ctx.world.Get<RigidBody>(targetEntity);
-        float sink = 0.0f;
-        if (collider && state->currentMaterial == TerrainMaterial::Bunker) {
-          float verticalImpact = 0.0f;
-          if (body) {
-            verticalImpact = std::max(0.0f, -body->velocity.y);
-          }
-          sink = ComputeSurfaceSinkDepth(
-              TerrainMaterial::Bunker, verticalImpact,
-              state->currentBallSpeed, collider->radius);
-        }
-        float radius = game::physics::kBallRadius;
-        if (collider) {
-          radius = collider->radius;
-        }
-        p.groundHeight = targetT->position.y - radius + sink;
-        t->position = {targetT->position.x, p.groundHeight + 0.01f,
-                       targetT->position.z};
-
-        mr->isVisible = true;
-        mr->isTransparent = true;
-        mr->blendMode = BlendMode::Alpha;
-        mr->customFlags = {0.0f, 0.0f, 0.0f, 0.0f};
-
-        // マテリアル別の設定
-        switch (state->currentMaterial) {
-        case TerrainMaterial::Bunker: {
-          auto *rb = ctx.world.Get<RigidBody>(targetEntity);
-          XMVECTOR v = XMVectorZero();
-          if (rb) {
-            v = XMLoadFloat3(&rb->velocity);
-          }
-          const bool makeDust = (k % 3) == 0;
-          const bool makeClump = !makeDust && speed01 > 0.35f && (k % 5) == 0;
-          if (makeDust) {
-            p.kind = EnvironmentParticleKind::SandDust;
-            mr->mesh = ctx.resource.LoadMesh("builtin/quad");
-            mr->shader = ctx.resource.LoadShader(
-                "Particle", L"shaders/ParticleVS.hlsl",
-                L"shaders/ParticlePS.hlsl");
-            mr->isTransparent = true;
-            mr->blendMode = BlendMode::Alpha;
-            mr->customFlags = {1.0f, 1.0f, 0.0f, 0.0f};
-            const float warmth = Rand01() * 0.08f;
-            p.baseColor = {1.02f + warmth, 0.81f + warmth * 0.7f,
-                           0.46f + warmth * 0.4f, 0.92f};
-            p.baseScale = 0.14f + Rand01() * 0.12f + speed01 * 0.10f;
-            t->scale = {p.baseScale, p.baseScale * 0.7f, p.baseScale};
-            p.lifetime = 0.72f + Rand01() * 0.45f + speed01 * 0.45f;
-            v = XMVectorScale(v, -0.10f - speed01 * 0.10f);
-            XMStoreFloat3(&p.velocity, v);
-            p.velocity.x += RandCentered() * (0.5f + speed01 * 0.5f);
-            p.velocity.y = 0.28f + Rand01() * 0.55f + speed01 * 0.35f;
-            p.velocity.z += RandCentered() * (0.5f + speed01 * 0.5f);
-            p.angularVelocity = {0, 0, 0};
-          } else {
-            p.kind = EnvironmentParticleKind::SandGrain;
-            const char *meshName = "builtin/cube";
-            if (makeClump) {
-              p.kind = EnvironmentParticleKind::SandClump;
-              meshName = "builtin/rock";
-            }
-            mr->mesh = ctx.resource.LoadMesh(meshName);
-            mr->shader = ctx.resource.LoadShader(
-                "Basic", L"Assets/shaders/BasicVS.hlsl",
-                L"Assets/shaders/BasicPS.hlsl");
-            mr->isTransparent = false;
-            mr->blendMode = BlendMode::Opaque;
-            mr->customFlags = {0.0f, 0.0f, 0.0f, 0.0f};
-            p.baseColor = {1.02f, 0.79f, 0.44f, 1.0f};
-            p.baseScale = 0.014f + speed01 * 0.016f;
-            float scaleX = 0.7f;
-            float scaleY = 0.5f;
-            if (makeClump) {
-              p.baseColor = {0.86f, 0.64f, 0.35f, 1.0f};
-              p.baseScale = 0.040f + speed01 * 0.035f;
-              scaleX = 1.4f;
-              scaleY = 0.8f;
-            }
-            t->scale = {p.baseScale * scaleX, p.baseScale * scaleY,
-                        p.baseScale};
-            const float angle = Rand01() * XM_2PI;
-            const float scatter = 0.8f + speed01 * 3.4f;
-            p.velocity = {std::cos(angle) * scatter,
-                          0.55f + Rand01() * 1.25f + speed01 * 1.4f,
-                          std::sin(angle) * scatter};
-            p.angularVelocity = {RandCentered() * 32.0f,
-                                 RandCentered() * 40.0f,
-                                 RandCentered() * 32.0f};
-            p.lifetime = 0.42f + Rand01() * 0.38f;
-          }
-          p.maxLifetime = p.lifetime;
-          mr->color = p.baseColor;
-          break;
-        }
-        case TerrainMaterial::Rough:
-        case TerrainMaterial::Fairway: {
-          // 芝片: 立方体(薄く)、緑、弾ける、回転
-          p.kind = EnvironmentParticleKind::GrassClip;
-          mr->mesh = ctx.resource.LoadMesh("builtin/quad");
-          mr->shader = ctx.resource.LoadShader(
-              "Particle", L"shaders/ParticleVS.hlsl",
-              L"shaders/ParticlePS.hlsl");
-          mr->customFlags.x = 6.0f; // 葉の輪郭
-          mr->customFlags.y = 0.0f;
-          if (state->currentMaterial == TerrainMaterial::Rough) {
-            p.baseColor = {0.08f, 0.34f + Rand01() * 0.08f, 0.08f, 1.0f};
-          } else {
-            p.baseColor = {0.22f, 0.56f + Rand01() * 0.14f, 0.14f, 1.0f};
-          }
-          mr->color = p.baseColor;
-          p.baseScale = 0.055f + Rand01() * 0.055f + speed01 * 0.025f;
-          float sizeJitter = 0.65f + Rand01() * 0.75f;
-          p.baseScale *= sizeJitter;
-          // 板状にする
-          t->scale = {p.baseScale * (2.2f + Rand01() * 0.7f),
-                      p.baseScale * 0.16f,
-                      p.baseScale * (1.3f + Rand01() * 0.5f)};
-
-          // 進行方向の後方へ芝片を巻き上げる。
-          float angle = Rand01() * XM_2PI;
-          float speed = 1.1f + Rand01() * 2.0f + speed01 * 1.4f;
-          float trailX = body ? -body->velocity.x * (0.06f + speed01 * 0.05f) : 0.0f;
-          float trailZ = body ? -body->velocity.z * (0.06f + speed01 * 0.05f) : 0.0f;
-          p.velocity.x = trailX + std::cos(angle) * speed;
-          p.velocity.y = 0.8f + Rand01() * 1.6f + speed01 * 0.6f;
-          p.velocity.z = trailZ + std::sin(angle) * speed;
-
-          float angScale = 38.0f + speed01 * 18.0f;
-          p.angularVelocity.x = RandCentered() * angScale;
-          p.angularVelocity.y = RandCentered() * angScale;
-          p.angularVelocity.z = RandCentered() * angScale;
-          break;
-        }
-        case TerrainMaterial::Green: {
-          // グリーン: 細かい削れ粉だけを控えめに出す
-          p.kind = EnvironmentParticleKind::GrassClip;
-          mr->mesh = ctx.resource.LoadMesh("builtin/quad");
-          mr->shader = ctx.resource.LoadShader(
-              "Particle", L"shaders/ParticleVS.hlsl",
-              L"shaders/ParticlePS.hlsl");
-          p.baseColor = {0.28f, 0.72f, 0.26f, 0.95f};
-          mr->color = p.baseColor;
-          mr->customFlags.x = 6.0f;
-          mr->customFlags.y = 0.0f;
-          p.baseScale = 0.035f + Rand01() * 0.025f;
-          t->scale = {p.baseScale * 2.0f, p.baseScale * 0.12f,
-                      p.baseScale * 1.4f};
-
-          float angle = Rand01() * XM_2PI;
-          float speed = 1.2f + Rand01() * 1.5f + speed01;
-          p.velocity.x = std::cos(angle) * speed;
-          p.velocity.y = 0.35f + Rand01() * 0.55f;
-          p.velocity.z = std::sin(angle) * speed;
-
-          float angScale = 24.0f;
-          p.angularVelocity.x = RandCentered() * angScale;
-          p.angularVelocity.y = RandCentered() * angScale;
-          p.angularVelocity.z = RandCentered() * angScale;
-          break;
-        }
-
-        case TerrainMaterial::Ice: {
-          const bool mist = (k % 3) == 0;
-          p.kind = mist ? EnvironmentParticleKind::IceMist
-                        : EnvironmentParticleKind::IceShard;
-          mr->mesh = ctx.resource.LoadMesh("builtin/quad");
-          mr->shader = ctx.resource.LoadShader(
-              "Particle", L"shaders/ParticleVS.hlsl",
-              L"shaders/ParticlePS.hlsl");
-          mr->blendMode = mist ? BlendMode::Alpha : BlendMode::Add;
-          mr->customFlags = {mist ? 1.0f : 2.0f, 0.0f, 0.0f, 0.0f};
-          p.baseColor = mist ? XMFLOAT4{0.66f, 0.92f, 1.10f, 0.30f}
-                             : XMFLOAT4{0.58f, 1.06f, 1.42f, 0.82f};
-          p.baseScale = mist ? 0.075f + speed01 * 0.055f
-                             : 0.015f + speed01 * 0.018f;
-          t->scale = mist
-                         ? XMFLOAT3{p.baseScale * 1.8f, p.baseScale * 0.25f,
-                                    p.baseScale}
-                         : XMFLOAT3{p.baseScale * 0.30f, p.baseScale * 2.4f,
-                                    p.baseScale * 0.55f};
-          p.lifetime = mist ? 0.42f + Rand01() * 0.25f
-                            : 0.38f + Rand01() * 0.30f;
-          const float side = RandCentered() * (0.8f + speed01 * 1.3f);
-          p.velocity = {body ? -body->velocity.x * 0.075f + side : side,
-                        mist ? 0.08f : 0.38f + Rand01() * 0.65f,
-                        body ? -body->velocity.z * 0.075f + side : side};
-          p.angularVelocity = {RandCentered() * 30.0f, RandCentered() * 38.0f,
-                               RandCentered() * 30.0f};
-          p.maxLifetime = p.lifetime;
-          mr->color = p.baseColor;
-          break;
-        }
-
-        case TerrainMaterial::Stone: {
-          const bool dust = speed01 < 0.45f || (k % 3) == 0;
-          p.kind = dust ? EnvironmentParticleKind::StoneDust
-                        : EnvironmentParticleKind::StoneChip;
-          mr->mesh = ctx.resource.LoadMesh(dust ? "builtin/quad" : "builtin/rock");
-          mr->shader = ctx.resource.LoadShader(
-              dust ? "Particle" : "Basic",
-              dust ? L"shaders/ParticleVS.hlsl" : L"Assets/shaders/BasicVS.hlsl",
-              dust ? L"shaders/ParticlePS.hlsl" : L"Assets/shaders/BasicPS.hlsl");
-          mr->isTransparent = dust;
-          mr->blendMode = dust ? BlendMode::Alpha : BlendMode::Opaque;
-          mr->customFlags = {dust ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f};
-          p.baseColor = dust ? XMFLOAT4{0.48f, 0.45f, 0.41f, 0.34f}
-                             : XMFLOAT4{0.34f, 0.33f, 0.31f, 1.0f};
-          p.baseScale = dust ? 0.065f + speed01 * 0.055f
-                             : 0.020f + speed01 * 0.022f;
-          t->scale = dust ? XMFLOAT3{p.baseScale, p.baseScale * 0.30f, p.baseScale}
-                          : XMFLOAT3{p.baseScale * 1.3f, p.baseScale * 0.7f,
-                                     p.baseScale};
-          p.lifetime = dust ? 0.42f + Rand01() * 0.28f
-                            : 0.34f + Rand01() * 0.28f;
-          const float side = RandCentered() * (0.7f + speed01 * 1.6f);
-          p.velocity = {body ? -body->velocity.x * 0.045f + side : side,
-                        dust ? 0.10f : 0.42f + Rand01() * 0.55f,
-                        body ? -body->velocity.z * 0.045f - side : -side};
-          p.angularVelocity = {RandCentered() * 22.0f, RandCentered() * 28.0f,
-                               RandCentered() * 22.0f};
-          p.maxLifetime = p.lifetime;
-          mr->color = p.baseColor;
-          break;
-        }
-
-        case TerrainMaterial::Water: {
-          const bool mist = (k % 3) == 0;
-          p.kind = mist ? EnvironmentParticleKind::WaterMist
-                        : EnvironmentParticleKind::WaterDrop;
-          mr->mesh = ctx.resource.LoadMesh("builtin/quad");
-          mr->shader = ctx.resource.LoadShader(
-              "Particle", L"shaders/ParticleVS.hlsl",
-              L"shaders/ParticlePS.hlsl");
-          mr->blendMode = mist ? BlendMode::Alpha : BlendMode::Add;
-          mr->customFlags = {mist ? 1.0f : 3.0f, 0.0f, 0.0f, 0.0f};
-          p.baseColor = mist ? XMFLOAT4{0.36f, 0.70f, 0.96f, 0.30f}
-                             : XMFLOAT4{0.22f, 0.76f, 1.38f, 0.84f};
-          p.baseScale = mist ? 0.075f + speed01 * 0.070f
-                             : 0.018f + speed01 * 0.024f;
-          t->scale = mist ? XMFLOAT3{p.baseScale * 1.7f, p.baseScale * 0.28f,
-                                     p.baseScale}
-                          : XMFLOAT3{p.baseScale * 0.55f, p.baseScale * 1.7f,
-                                     p.baseScale * 0.55f};
-          p.lifetime = mist ? 0.38f + Rand01() * 0.26f
-                            : 0.44f + Rand01() * 0.32f;
-          const float side = RandCentered() * (1.0f + speed01 * 2.0f);
-          p.velocity = {body ? -body->velocity.x * 0.085f + side : side,
-                        mist ? 0.16f : 0.70f + Rand01() * 1.2f,
-                        body ? -body->velocity.z * 0.085f - side : -side};
-          p.angularVelocity = {0, 0, 0};
-          p.maxLifetime = p.lifetime;
-          mr->color = p.baseColor;
-          break;
-        }
-
-        case TerrainMaterial::Lava: {
-          const bool smoke = (k % 3) == 0;
-          p.kind = smoke ? EnvironmentParticleKind::LavaSmoke
-                         : EnvironmentParticleKind::Ember;
-          mr->mesh = ctx.resource.LoadMesh("builtin/quad");
-          mr->shader = ctx.resource.LoadShader(
-              "Particle", L"shaders/ParticleVS.hlsl",
-              L"shaders/ParticlePS.hlsl");
-          mr->blendMode = smoke ? BlendMode::Alpha : BlendMode::Add;
-          mr->customFlags = {smoke ? 1.0f : 4.0f, 0.0f, 0.0f, 0.0f};
-          p.baseColor = smoke ? XMFLOAT4{0.15f, 0.09f, 0.065f, 0.48f}
-                              : XMFLOAT4{1.58f, 0.42f + Rand01() * 0.25f,
-                                         0.025f, 1.0f};
-          p.baseScale = smoke ? 0.085f + speed01 * 0.080f
-                              : 0.016f + speed01 * 0.022f;
-          t->scale = smoke ? XMFLOAT3{p.baseScale, p.baseScale * 0.65f,
-                                      p.baseScale}
-                           : XMFLOAT3{p.baseScale * 0.45f, p.baseScale * 2.0f,
-                                      p.baseScale * 0.45f};
-          p.lifetime = smoke ? 0.72f + Rand01() * 0.45f
-                             : 0.52f + Rand01() * 0.42f;
-          const float side = RandCentered() * (0.8f + speed01 * 1.6f);
-          p.velocity = {body ? -body->velocity.x * 0.055f + side : side,
-                        smoke ? 0.48f + Rand01() * 0.45f
-                              : 0.95f + Rand01() * 1.25f,
-                        body ? -body->velocity.z * 0.055f - side : -side};
-          p.angularVelocity = {RandCentered() * 20.0f, RandCentered() * 28.0f,
-                               RandCentered() * 20.0f};
-          p.maxLifetime = p.lifetime;
-          mr->color = p.baseColor;
-          break;
-        }
-
-        default:
-          mr->isVisible = false;
-          p.lifetime = 0;
-          break;
-        }
-
-        if (state->currentMaterial != TerrainMaterial::Bunker &&
-            state->currentMaterial != TerrainMaterial::None &&
-            p.lifetime > 0.0f) {
-          t->scale.x *= 1.22f;
-          t->scale.y *= 1.22f;
-          t->scale.z *= 1.22f;
-          p.baseScale *= 1.22f;
-          p.velocity.x *= 1.12f;
-          p.velocity.y *= 1.16f;
-          p.velocity.z *= 1.12f;
-          p.lifetime *= 1.15f;
-          p.maxLifetime = p.lifetime;
-          p.baseColor.x *= 1.10f;
-          p.baseColor.y *= 1.10f;
-          p.baseColor.z *= 1.10f;
-          mr->color = p.baseColor;
-        }
-      }
+    if (material != TerrainMaterial::Bunker &&
+        material != TerrainMaterial::None && p.lifetime > 0.0f) {
+      BoostEmitParticle(target);
     }
   }
 }

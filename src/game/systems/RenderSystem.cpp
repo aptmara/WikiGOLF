@@ -699,10 +699,12 @@ void RenderSystem(core::GameContext &ctx) {
           );
         }
         if (r.shader == basicHandle) {
-          // BasicVS の Flags.w はビット相当の値として使う。
-          // 1: カップ開口部のくり抜き、2: ドット状ディザーフェード。
-          inst.flags.w = (r.clipsGolfCupOpening ? 1.0f : 0.0f) +
-                         (r.usesDitherFade ? 2.0f : 0.0f);
+          // BasicVS の Flags.w はビット相当の値として使う。立っているフラグの値の合計を渡す。
+          // 値は Assets/shaders/BasicInstanceFlags.hlsli の kBasicFlag* と揃える。
+          constexpr float kBasicFlagCupClip = 1.0f;    // カップ開口部のくり抜き
+          constexpr float kBasicFlagDitherFade = 2.0f; // ドット状ディザーフェード
+          inst.flags.w = (r.clipsGolfCupOpening ? kBasicFlagCupClip : 0.0f) +
+                         (r.usesDitherFade ? kBasicFlagDitherFade : 0.0f);
         }
         if (r.shader == particleHandle && r.mesh == particleQuad) {
           inst.flags.x = 1.0f; // テクスチャを使わない粒子ではビルボード指定。

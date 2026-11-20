@@ -3,6 +3,8 @@
  * @brief パーティクル専用頂点シェーダー
  */
 
+#include "ParticleShapes.hlsli"
+
 cbuffer ConstantBuffer : register(b0) {
     matrix World_unused;
     matrix View;
@@ -68,7 +70,7 @@ VS_OUTPUT main(VS_INPUT input) {
         float3 axisY = inst.World[1].xyz;
         float3 axisZ = inst.World[2].xyz;
         float2 size = float2(length(axisX), max(length(axisY), length(axisZ)));
-        if (inst.Flags.z > 5.5 && inst.Flags.z < 6.5) {
+        if (IsParticleShape(inst.Flags.z, kParticleShapeGrassBlade)) {
             size.y = length(axisZ);
         }
         float roll = atan2(axisX.y, axisX.x);
@@ -86,7 +88,7 @@ VS_OUTPUT main(VS_INPUT input) {
     output.texCoord = input.texCoord;
     
     output.color = input.color * inst.Color;
-    if (inst.Flags.z > 4.5 && inst.Flags.z < 5.5) {
+    if (IsParticleShape(inst.Flags.z, kParticleShapeGroundRing)) {
         output.color.a *= saturate(input.normal.y);
     }
     output.materialFlags = inst.Flags;
