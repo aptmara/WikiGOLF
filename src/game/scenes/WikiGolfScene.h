@@ -150,6 +150,144 @@ private:
                            game::components::GolfGameState &state,
                            game::components::ShotState &shot, float dt);
 
+  // === OnUpdate を段ごとに分けたもの（呼び出しの順序は WikiGolfSceneUpdate.cpp の OnUpdate を参照） ===
+
+  /** @brief チュートリアルの入力制限。UpdateTutorialOverlay が書き、後続の段が読みます。*/
+  struct TutorialFrameState {
+    bool inputLocked = false;     /**< 演出などで入力を止めているか*/
+    bool minimapVisible = false;  /**< ミニマップを見せる手順か*/
+    game::controllers::TutorialInputPolicy policy; /**< 手順ごとに許す操作*/
+  };
+
+  /** @brief このフレームのマウスとマップビューの状態。UpdateMapView が書き、後続の段が読みます。*/
+  struct MapViewFrame {
+    int mouseX = 0;
+    int mouseY = 0;
+    float fieldW = 80.0f;
+    float fieldD = 120.0f;
+    bool wasMapView = false;            /**< フレームの開始時点でマップビューだったか*/
+    bool isMapView = false;             /**< 入力処理のあとのマップビューか*/
+    bool pointerOverHudControls = false; /**< ポインターがHUDの操作部品の上にあるか*/
+  };
+
+  /** @brief ボール静止時の地形判定の結果。*/
+  struct BallStopTerrainResult {
+    std::string terrainTex;   /**< 表示する着地地形の画像*/
+    bool treatAsOB = false;   /**< 水・溶岩などでOB扱いにしたか*/
+  };
+
+  /** @brief デイリーチャレンジの経過時間を進めます。*/
+  void UpdateDailyChallengeTimer(game::components::GolfGameState &state, float dt);
+
+  /** @brief ページローダーの非同期経路評価と、近くのホール看板の更新を行います。*/
+  void UpdatePageLoaderAsync(core::GameContext &ctx);
+
+  /**
+   * @brief 記事遷移中の更新を行います。
+   * @return 遷移中でこのフレームの更新を終える場合はtrue
+  */
+  bool UpdateTransitionPhase(core::GameContext &ctx, float dt);
+
+  /** @brief 記事遷移の演出が終わったときに、プレイ状態へ戻します。*/
+  void OnTransitionFinished(core::GameContext &ctx);
+
+  /** @brief チュートリアルのオーバーレイを作り、HUD・ミニマップ・イベントカメラの目標を設定します。*/
+  void SetupTutorialOverlayAfterTransition(core::GameContext &ctx);
+
+  /**
+   * @brief チュートリアルのオーバーレイを更新し、入力制限を tutorial へ書き出します。
+   * @return チュートリアル終了の処理に入り、このフレームの更新を終える場合はtrue
+  */
+  bool UpdateTutorialOverlay(core::GameContext &ctx,
+                             const game::components::GolfGameState &state,
+                             TutorialFrameState &tutorial);
+
+  /** @brief チュートリアル終了後に、Wikipediaへの接続を確かめて次のシーンへ進みます。*/
+  void UpdateTutorialConnectionCheck(core::GameContext &ctx);
+
+  /** @brief チュートリアルの手順が変わったときに、案内するホールへ視点を向けます。*/
+  void ApplyTutorialStepGuidance(core::GameContext &ctx,
+                                 const game::components::GolfGameState &state);
+
+  /**
+   * @brief リンク先のホールへカメラを向けます（必要ならエイムピンも置きます）。
+   * @return 該当するホールが見つかった場合はtrue
+  */
+  bool GuideTowardsHole(core::GameContext &ctx,
+                        const game::components::GolfGameState &state,
+                        const std::string &linkTarget, bool placeAimPin);
+
+  /** @brief ミニマップとマップビューを更新し、マップビューの状態を view へ書き出します。*/
+  void UpdateMapView(core::GameContext &ctx, float dt,
+                     const TutorialFrameState &tutorial, MapViewFrame &view);
+
+  /**
+   * @brief Escでのポーズと、Backspaceでの前ページへの戻りを処理します。
+   * @return シーン遷移などでこのフレームの更新を終える場合はtrue
+  */
+  bool HandlePauseAndBackKeys(core::GameContext &ctx,
+                              const TutorialFrameState &tutorial,
+                              const MapViewFrame &view);
+
+  /** @brief エイムピンの設置と、設置後のカメラ・クラブの追従を更新します。*/
+  void UpdateAimPinInput(core::GameContext &ctx,
+                         const game::components::GolfGameState &state,
+                         const game::components::ShotState &shot,
+                         const TutorialFrameState &tutorial, MapViewFrame &view);
+
+  /** @brief クラブの切り替え入力を処理します。*/
+  void UpdateClubInput(core::GameContext &ctx,
+                       const game::components::GolfGameState &state,
+                       const game::components::ShotState &shot,
+                       const TutorialFrameState &tutorial);
+
+  /** @brief カメラの操作入力を処理します。*/
+  void UpdateCameraInput(core::GameContext &ctx,
+                         const TutorialFrameState &tutorial,
+                         const MapViewFrame &view);
+
+  /** @brief ショットの入力を処理し、打ったときの状態とスイング判定の表示を準備します。*/
+  void UpdateShotInput(core::GameContext &ctx,
+                       game::components::GolfGameState &state,
+                       game::components::ShotState &shot,
+                       const TutorialFrameState &tutorial,
+                       const MapViewFrame &view);
+
+  /** @brief クラブが最下点に達したタイミングでボールを発射します。*/
+  void LaunchPendingShot(core::GameContext &ctx,
+                         const game::components::ShotState &shot, float dt);
+
+  /** @brief クラブのアニメーションを更新します。*/
+  void UpdateClubAnimation(core::GameContext &ctx, float dt);
+
+  /** @brief 物理を1フレーム進めます（着地後の倍速とカップ接近のスローを反映します）。*/
+  void StepPhysics(core::GameContext &ctx,
+                   const game::components::GolfGameState &state,
+                   const game::components::ShotState &shot, float dt);
+
+  /** @brief 物理後のボール位置を使い、追従カメラを更新します。*/
+  void UpdateFollowCamera(core::GameContext &ctx,
+                          const TutorialFrameState &tutorial,
+                          const MapViewFrame &view);
+
+  /** @brief ボールが静止したかを確かめ、静止したら地形・OBの判定と結果表示へ進めます。*/
+  void ResolveBallStop(core::GameContext &ctx,
+                       game::components::GolfGameState &state,
+                       game::components::ShotState &shot, float dt);
+
+  /** @brief 止まった地点の地形を判定し、OBなら罰打とボールの戻しを行います。*/
+  BallStopTerrainResult JudgeBallStopTerrain(
+      core::GameContext &ctx, game::components::GolfGameState &state);
+
+  /** @brief 着地地形の結果画像を表示し、着地した地形の効果音を鳴らします。*/
+  void ShowTerrainResult(core::GameContext &ctx,
+                         const game::components::GolfGameState &state,
+                         const BallStopTerrainResult &result, bool wasOB);
+
+  /** @brief 結果表示の終了とカメラ復帰を進めます。*/
+  void UpdateShotResultPhases(core::GameContext &ctx,
+                              game::components::ShotState &shot, float dt);
+
   ecs::Entity m_ballEntity = UINT32_MAX;
   ecs::Entity m_floorEntity = UINT32_MAX;
   ecs::Entity m_cameraEntity = UINT32_MAX;
