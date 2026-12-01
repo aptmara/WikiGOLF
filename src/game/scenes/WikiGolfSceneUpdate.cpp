@@ -790,7 +790,7 @@ void WikiGolfScene::ShowTerrainResult(core::GameContext &ctx,
               }
           }
 
-          if (ctx.audio && !state.isOB && !treatAsOB) {
+          if (ctx.audio && !wasOB && !treatAsOB) {
               std::string seName = "";
               switch (state.currentMaterial) {
               case game::components::TerrainMaterial::Fairway:
