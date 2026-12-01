@@ -131,7 +131,7 @@ uint8_t HazardMaterialForBiome(Biome biome, float roll) {
 }
 
 /**
- * @brief 地形チ（�（タを生成します、（
+ * @brief 地形データを生成します。
 */
 void TerrainGenerator::GenerateBaseHeightMap(
     TerrainData &data, const std::string &text,
@@ -412,7 +412,7 @@ void TerrainGenerator::GenerateBaseHeightMap(
 }
 
 /**
- * @brief ホ�（ル周辺に平らなプラチ（��フォームを作�（します、（
+ * @brief ホール周辺に平らなプラットフォームを作成します。
 */
 
 } // namespace game::systems

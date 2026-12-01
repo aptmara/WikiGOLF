@@ -370,7 +370,7 @@ void TerrainGenerator::FlattenCupSites(
 }
 
 /**
- * @brief ハイト�（チ（�（にスムージング処理��適用します、（
+ * @brief ハイトマップにスムージング処理を適用します。
 */
 
 } // namespace game::systems

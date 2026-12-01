@@ -1,6 +1,6 @@
 /**
  * @file ParticleSystem.h
- * @brief 環壁面��ーチ（��クルシステム�� - 大気効果（塵、雪��、蛍等）
+ * @brief 環境パーティクルシステム - 大気効果（塵、雪、蛍等）
 */
 
 #pragma once
@@ -18,7 +18,7 @@ namespace game::systems {
 using Microsoft::WRL::ComPtr;
 
 /**
- * @brief 単一パ�（チ（��クル
+ * @brief 単一パーティクル
 */
 struct Particle {
   DirectX::XMFLOAT3 position;
@@ -32,7 +32,7 @@ struct Particle {
 };
 
 /**
- * @brief パ�（チ（��クルシステム��設定
+ * @brief パーティクルシステムの設定
 */
 struct ParticleConfig {
   int maxParticles = 500;
@@ -53,7 +53,7 @@ struct ParticleConfig {
 };
 
 /**
- * @brief プリセチ（��からパ�（チ（��クル設定を取得
+ * @brief プリセットからパーティクル設定を取得
 */
 inline ParticleConfig GetParticleConfig(components::ParticlePreset preset) {
   ParticleConfig config;
@@ -242,14 +242,14 @@ inline ParticleConfig GetParticleConfig(components::ParticlePreset preset) {
 }
 
 /**
- * @brief 環壁面��ーチ（��クルシステム��
+ * @brief 環境パーティクルシステム
 */
 class EnvironmentParticleSystem {
 public:
   EnvironmentParticleSystem() : m_rng(std::random_device{}()) {}
 
   /**
-   * @brief パ�（チ（��クル設定を適用
+   * @brief パーティクル設定を適用
 */
   void Configure(const ParticleConfig &config) {
     m_config = config;
@@ -259,9 +259,9 @@ public:
 
   /**
    * @brief 譖ｴ譁ｰ
-   * @param dt チ（��タタイム
+   * @param dt デルタタイム
    * @param cameraPos カメラ位置
-   * @param windDir 鬚ｨ蜷代″
+   * @param windDir 風向き
 */
   void Update(float dt, const DirectX::XMFLOAT3 &cameraPos, const DirectX::XMFLOAT3 &windDir) {
     if (m_config.maxParticles <= 0)
@@ -323,12 +323,12 @@ public:
   }
 
   /**
-   * @brief パ�（チ（��クルリスト取得
+   * @brief パーティクルリスト取得
 */
   const std::vector<Particle> &GetParticles() const { return m_particles; }
 
   /**
-   * @brief アクチ（��ブパーチ（��クル数
+   * @brief アクティブなパーティクル数
 */
   size_t GetActiveCount() const { return m_particles.size(); }
 

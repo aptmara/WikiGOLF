@@ -159,7 +159,12 @@ private:
     game::controllers::TutorialInputPolicy policy; /**< 手順ごとに許す操作*/
   };
 
-  /** @brief このフレームのマウスとマップビューの状態。UpdateMapView が書き、後続の段が読みます。*/
+  /**
+   * @brief このフレームのマウスとマップビューの状態。
+   * @details OnUpdate がマウス座標を、UpdateMapView がマップの寸法と状態を書きます。
+   *          UpdateAimPinInput はマップを閉じたときに isMapView を更新します。
+   *          それ以外の段は読むだけです。
+  */
   struct MapViewFrame {
     int mouseX = 0;
     int mouseY = 0;

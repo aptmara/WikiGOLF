@@ -4,6 +4,8 @@
  * @brief 効果音（SE）ごとの再生音量の表
  * @details 同じ SE を画面ごとに別の音量で鳴らさないよう、PlaySE に渡す音量はここに集める。
  *          同じファイルでも役割が違うもの（打球音とUIのクリック音など）は別の名前にしている。
+ *          ここにあるのは固定の音量だけ。打球の判定音は JudgeFeedback（utils/JudgeFeedback.cpp）、
+ *          着地の衝撃音は物理側（PhysicsSystemSimulation.cpp）で計算した音量をそのまま渡している。
  */
 
 namespace game::sound_volume {

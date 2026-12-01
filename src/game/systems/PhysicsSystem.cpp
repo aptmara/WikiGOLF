@@ -1,10 +1,10 @@
 #include "PhysicsSystemInternals.h"
 /**
  * @file PhysicsSystem.cpp
- * @brief 物理��算システム���（�安定版�（�（
+ * @brief 物理計算システム（安定版）
  *
- * ゴルフゲーム向けの安定した物理��ミュレーションを提供、（
- * NaN防止、地形衝突、�（ール吸引を実装��（
+ * ゴルフゲーム向けの安定した物理シミュレーションを提供します。
+ * NaN防止、地形衝突、ホール吸引を実装しています。
 */
 
 #include "PhysicsSystem.h"

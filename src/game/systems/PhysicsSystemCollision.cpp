@@ -14,7 +14,7 @@ using namespace game::components;
 bool IsNaN(float v) { return v != v; }
 
 /**
- * @brief ベクトルがNaNを含むかチェチ（��
+ * @brief ベクトルがNaNを含むかチェックします。
 */
 bool IsVectorNaN(XMVECTOR v) {
   float x = XMVectorGetX(v);
@@ -24,7 +24,7 @@ bool IsVectorNaN(XMVECTOR v) {
 }
 
 /**
- * @brief 安�（なベクトル正規化�（�ゼロベクトル対策）
+ * @brief 安全なベクトル正規化（ゼロベクトル対策）
 */
 XMVECTOR SafeNormalize(XMVECTOR v, XMVECTOR fallback) {
   float lenSq = XMVectorGetX(XMVector3LengthSq(v));
@@ -35,7 +35,7 @@ XMVECTOR SafeNormalize(XMVECTOR v, XMVECTOR fallback) {
 }
 
 /**
- * @brief 値を安�（な範囲��にクランチ（
+ * @brief 値を安全な範囲にクランプします。
 */
 float SafeClamp(float v, float minVal, float maxVal) {
   if (IsNaN(v))
@@ -44,7 +44,7 @@ float SafeClamp(float v, float minVal, float maxVal) {
 }
 
 /**
- * @brief ベクトルの長さを安�（に取得
+ * @brief ベクトルの長さを安全に取得します。
 */
 float SafeLength(XMVECTOR v) {
   float lenSq = XMVectorGetX(XMVector3LengthSq(v));
