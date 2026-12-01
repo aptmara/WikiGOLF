@@ -5,6 +5,7 @@
 */
 
 #include "../../core/GameContext.h"
+#include "../../core/ScreenConstants.h"
 #include "../../ecs/Entity.h"
 #include "../../ecs/World.h"
 #include "../components/Camera.h"
@@ -23,8 +24,6 @@ namespace game::controllers::minimap_detail {
 inline constexpr float kMinMapViewSpan = 5.0f;
 inline constexpr float kHudMinimapPadding = 1.10f;
 inline constexpr float kMapRenderScreenScale = 1.2f;
-inline constexpr float kScreenWidth = 1280.0f;
-inline constexpr float kScreenHeight = 720.0f;
 
 enum class FlagKind : std::size_t {
   Target,
@@ -261,8 +260,8 @@ inline game::systems::MapRenderParams BuildMapViewParams(
 */
 inline MarkerBounds GetMapViewMarkerBounds() {
   constexpr float margin = 24.0f;
-  return {margin, margin, kScreenWidth - margin * 2.0f,
-          kScreenHeight - margin * 2.0f};
+  return {margin, margin, core::kVirtualScreenWidth - margin * 2.0f,
+          core::kVirtualScreenHeight - margin * 2.0f};
 }
 
 } // namespace game::controllers::minimap_detail

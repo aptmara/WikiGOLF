@@ -4,6 +4,7 @@
  * @brief Input クラスおよび関連インターフェースの定義
 */
 
+#include "ScreenConstants.h"
 #include <DirectXMath.h>
 #include <Windows.h>
 #include <array>
@@ -101,8 +102,8 @@ private:
   bool m_cursorVisible = true;
   bool m_cursorLocked = false;
 
-  int m_windowWidth = 1280;
-  int m_windowHeight = 720;
+  int m_windowWidth = static_cast<int>(kVirtualScreenWidth);
+  int m_windowHeight = static_cast<int>(kVirtualScreenHeight);
 };
 
 } // namespace core

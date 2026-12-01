@@ -14,6 +14,7 @@
 */
 
 #include "../../core/GameContext.h"
+#include "../../core/ScreenConstants.h"
 #include "../../ecs/Entity.h"
 #include "../../ecs/World.h"
 #include "../../graphics/GraphicsDevice.h"
@@ -24,9 +25,6 @@
 
 namespace game::utils {
 
-/** @brief UIの仮想解像度基準値（TextRenderer/Inputと同じ値）*/
-constexpr float kVirtualScreenWidth = 1280.0f;
-constexpr float kVirtualScreenHeight = 720.0f;
 
 /**
  * @brief 仮想解像度座標と実クライアント座標(ピクセル)の対応付け。
@@ -34,8 +32,8 @@ constexpr float kVirtualScreenHeight = 720.0f;
  *          ComputeVirtualToScreenTransform()と同じ式。
 */
 struct ViewportMapping {
-  float clientWidth = kVirtualScreenWidth;
-  float clientHeight = kVirtualScreenHeight;
+  float clientWidth = core::kVirtualScreenWidth;
+  float clientHeight = core::kVirtualScreenHeight;
   float scale = 1.0f;
   float offsetX = 0.0f;
   float offsetY = 0.0f;
@@ -47,13 +45,13 @@ struct ViewportMapping {
     }
     mapping.clientWidth = width;
     mapping.clientHeight = height;
-    mapping.scale = (std::min)(width / kVirtualScreenWidth,
-                               height / kVirtualScreenHeight);
+    mapping.scale = (std::min)(width / core::kVirtualScreenWidth,
+                               height / core::kVirtualScreenHeight);
     if (mapping.scale <= 0.0f) {
       mapping.scale = 1.0f;
     }
-    mapping.offsetX = (width - kVirtualScreenWidth * mapping.scale) * 0.5f;
-    mapping.offsetY = (height - kVirtualScreenHeight * mapping.scale) * 0.5f;
+    mapping.offsetX = (width - core::kVirtualScreenWidth * mapping.scale) * 0.5f;
+    mapping.offsetY = (height - core::kVirtualScreenHeight * mapping.scale) * 0.5f;
     return mapping;
   }
 
