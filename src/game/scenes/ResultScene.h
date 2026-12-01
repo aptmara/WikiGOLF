@@ -17,7 +17,6 @@
 
 
 namespace game::scenes {
-using namespace DirectX;
 
 struct ResultRouteSearch {
   std::atomic_bool completed = false;

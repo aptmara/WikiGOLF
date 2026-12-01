@@ -31,6 +31,8 @@
 
 namespace game::systems {
 
+using namespace DirectX;
+
 void PhysicsSystem(core::GameContext &ctx, float dt) {
   PROFILE_SCOPE("Physics.Update");
   // DTキャップ（ラグスパイク対策）

@@ -14,25 +14,24 @@
 
 namespace game::systems {
 
-using namespace DirectX;
 
 /**
  * @brief ポストプロセス定数（GraphicsDevice::PostProcessParamsへコピーされる）
 */
 struct PostProcessConstants {
   // 霧
-  XMFLOAT4 fogColor;  // RGB + density
-  XMFLOAT4 fogParams; // start, end, 0, 0
+  DirectX::XMFLOAT4 fogColor;  // RGB + density
+  DirectX::XMFLOAT4 fogParams; // start, end, 0, 0
 
   // 色調補正
-  XMFLOAT4 colorTint;   // RGB tint + brightness
-  XMFLOAT4 colorParams; // saturation, contrast, 0, 0
+  DirectX::XMFLOAT4 colorTint;   // RGB tint + brightness
+  DirectX::XMFLOAT4 colorParams; // saturation, contrast, 0, 0
 
   // ビネット
-  XMFLOAT4 vignetteParams; // intensity, radius, softness, 0
+  DirectX::XMFLOAT4 vignetteParams; // intensity, radius, softness, 0
 
   // 時間・ブルーム
-  XMFLOAT4 timeParams; // time, bloomIntensity, bloomThreshold, bloomSpread
+  DirectX::XMFLOAT4 timeParams; // time, bloomIntensity, bloomThreshold, bloomSpread
 };
 
 /**
@@ -104,7 +103,7 @@ public:
   /**
    * @brief 霧パラメータ設定
 */
-  void SetFog(const XMFLOAT3 &color, float density, float start, float end) {
+  void SetFog(const DirectX::XMFLOAT3 &color, float density, float start, float end) {
     m_constants.fogColor = {color.x, color.y, color.z, density};
     m_constants.fogParams = {start, end, 0, 0};
   }
@@ -112,7 +111,7 @@ public:
   /**
    * @brief 色調補正設定
 */
-  void SetColorGrading(const XMFLOAT3 &tint, float brightness, float saturation,
+  void SetColorGrading(const DirectX::XMFLOAT3 &tint, float brightness, float saturation,
                        float contrast) {
     m_constants.colorTint = {tint.x, tint.y, tint.z, brightness};
     m_constants.colorParams = {saturation, contrast, 0, 0};

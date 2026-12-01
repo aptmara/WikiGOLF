@@ -11,7 +11,6 @@
 
 namespace game::systems {
 
-using namespace DirectX;
 
 /**
  * @brief 時間帯
@@ -152,12 +151,12 @@ public:
   /**
    * @brief 太陽方向取得（正規化済み）
 */
-  XMFLOAT3 GetSunDirection() const { return m_sunDirection; }
+  DirectX::XMFLOAT3 GetSunDirection() const { return m_sunDirection; }
 
   /**
    * @brief 太陽色取得
 */
-  XMFLOAT3 GetSunColor() const { return m_sunColor; }
+  DirectX::XMFLOAT3 GetSunColor() const { return m_sunColor; }
 
   /**
    * @brief 太陽強度取得
@@ -167,7 +166,7 @@ public:
   /**
    * @brief アンビエント色取得
 */
-  XMFLOAT3 GetAmbientColor() const { return m_ambientColor; }
+  DirectX::XMFLOAT3 GetAmbientColor() const { return m_ambientColor; }
 
   /**
    * @brief 環境ステートに適用
@@ -197,6 +196,7 @@ public:
 
 private:
   void UpdateSunPosition() {
+    using namespace DirectX;
     // 太陽の軌道（単純化: 東から昇り西に沈む）
     // 6:00 = 東, 12:00 = 真上, 18:00 = 西
     float sunAngle = (m_currentHour - 6.0f) / 12.0f * XM_PI; // 0=東, PI=西
@@ -273,10 +273,10 @@ private:
 
   float m_currentHour = 12.0f;
   float m_timeScale = 0.0f;
-  XMFLOAT3 m_sunDirection = {0.5f, -0.8f, 0.3f};
-  XMFLOAT3 m_sunColor = {1.0f, 1.0f, 0.95f};
+  DirectX::XMFLOAT3 m_sunDirection = {0.5f, -0.8f, 0.3f};
+  DirectX::XMFLOAT3 m_sunColor = {1.0f, 1.0f, 0.95f};
   float m_sunIntensity = 1.0f;
-  XMFLOAT3 m_ambientColor = {0.35f, 0.4f, 0.45f};
+  DirectX::XMFLOAT3 m_ambientColor = {0.35f, 0.4f, 0.45f};
 };
 
 } // namespace game::systems
