@@ -36,6 +36,7 @@
 #include "LoadingScene.h"
 #include "SettingsScene.h"
 #include "WikiGolfScene.h"
+#include "../../core/ScreenConstants.h"
 #include <filesystem>
 #include <fstream>
 #include <string_view>
@@ -194,7 +195,7 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
     tL.style.align = graphics::TextAlign::Center;
     tL.style.hasShadow = true;
     tL.style.shadowColor = {0, 0, 0, 0.6f};
-    tL.width = 1280.0f;
+    tL.width = core::kVirtualScreenWidth;
     tL.layer = 50;
 
     auto e = CreateEntity(ctx.world);
@@ -214,7 +215,7 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
     t.style.hasOutline = true;
     t.style.outlineColor = {0.3f, 0.2f, 0.05f, 0.9f}; // 金枠エッジ風
     t.style.outlineWidth = 2.0f;
-    t.width = 1280.0f;
+    t.width = core::kVirtualScreenWidth;
     t.layer = 50;
 
     auto eS = CreateEntity(ctx.world);
@@ -226,7 +227,7 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
     tS.style.align = graphics::TextAlign::Center;
     tS.style.hasShadow = true;
     tS.style.shadowColor = {0, 0, 0, 0.8f};
-    tS.width = 1280.0f;
+    tS.width = core::kVirtualScreenWidth;
     tS.layer = 50;
   }
 
@@ -486,7 +487,7 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
     auto &tb = ctx.world.Add<components::UIText>(eb);
     tb.text = L"";
     tb.x = 0.0f; tb.y = 680.0f;
-    tb.width = 1280.0f; tb.height = 40.0f;
+    tb.width = core::kVirtualScreenWidth; tb.height = 40.0f;
     tb.style.bgColor = {0.0f, 0.0f, 0.0f, 0.5f};
     tb.layer = 50;
 

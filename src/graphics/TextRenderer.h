@@ -5,6 +5,7 @@
 */
 
 #include "../core/Logger.h"
+#include "../core/ScreenConstants.h"
 #include "BrushCache.h"
 #include "FontManager.h"
 #include "TextStyle.h"
@@ -137,8 +138,8 @@ public:
                           float maxWidth);
 
   /** @brief 画面サイズ取得 */
-  float GetWidth() const { return kVirtualWidth; }
-  float GetHeight() const { return kVirtualHeight; }
+  float GetWidth() const { return core::kVirtualScreenWidth; }
+  float GetHeight() const { return core::kVirtualScreenHeight; }
 
   /**
    * @brief ウィンドウ/スワップチェーンのリサイズ直前に呼ぶ。
@@ -166,7 +167,7 @@ private:
                        const DirectX::XMFLOAT4 &tintColor);
 
   /**
-   * @brief 仮想解像度(kVirtualWidth x kVirtualHeight)から実バックバッファへの変換行列。
+   * @brief 仮想解像度(core::kVirtualScreenWidth x core::kVirtualScreenHeight)から実バックバッファへの変換行列。
    * @details 縦横independentに引き伸ばすとアスペクト比が16:9からずれる解像度で
    *          UIが歪むため、縦横同一倍率（アスペクト比維持）でスケールし、
    *          余った領域は中央寄せ（レターボックス/ピラーボックス）で吸収する。
@@ -343,8 +344,6 @@ private:
    */
   void EvictRasterCacheIfNeeded(size_t incomingBytes);
 
-  static constexpr float kVirtualWidth = 1280.0f;
-  static constexpr float kVirtualHeight = 720.0f;
 
   float m_width = 0.0f;
   float m_height = 0.0f;

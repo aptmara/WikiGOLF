@@ -19,6 +19,7 @@
 #include "../utils/ParRules.h"
 #include "LoadingSceneUtils.h"
 #include "WikiPageDataFetcher.h"
+#include "../../core/ScreenConstants.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -544,7 +545,7 @@ void LoadingScene::OnEnter(core::GameContext &ctx) {
   titleText.text = L"WIKI GOLF LOADING";
   titleText.x = 0.0f;
   titleText.y = 110.0f;
-  titleText.width = 1280.0f;
+  titleText.width = core::kVirtualScreenWidth;
   titleText.style = m_primaryStyle;
   titleText.visible = true;
   titleText.layer = 12;
@@ -555,7 +556,7 @@ void LoadingScene::OnEnter(core::GameContext &ctx) {
   progressText.text = L"0%";
   progressText.x = 0.0f;
   progressText.y = 170.0f;
-  progressText.width = 1280.0f;
+  progressText.width = core::kVirtualScreenWidth;
   progressText.style = m_progressStyle;
   progressText.visible = true;
   progressText.layer = 12;
@@ -566,7 +567,7 @@ void LoadingScene::OnEnter(core::GameContext &ctx) {
   caption.text = L"芝目をスキャン中...";
   caption.x = 0.0f;
   caption.y = 210.0f;
-  caption.width = 1280.0f;
+  caption.width = core::kVirtualScreenWidth;
   caption.style = m_captionStyle;
   caption.visible = true;
   caption.layer = 11;

@@ -9,6 +9,7 @@
 #include "../../../ecs/World.h"
 #include "../../components/UIText.h"
 #include "../../utils/UIConstants.h"
+#include "../../../core/ScreenConstants.h"
 #include <string>
 
 namespace game::controllers::hud {
@@ -111,7 +112,7 @@ void LiePanel::Shutdown(core::GameContext &ctx) {
 void LiePanel::Initialize(core::GameContext &ctx) {
   constexpr float kPanelWidth = 240.0f;
   constexpr float kPanelHeight = 84.0f;
-  constexpr float kPanelX = (1280.0f - kPanelWidth) * 0.5f;
+  constexpr float kPanelX = (core::kVirtualScreenWidth - kPanelWidth) * 0.5f;
   constexpr float kPanelY = 580.0f;
   constexpr int kLayer = game::ui::kLayerShotPanel;
 

@@ -35,6 +35,7 @@
 #include "TitleScene.h"
 #include "TitleSceneSupport.h"
 #include "../utils/SoundCues.h"
+#include "../../core/ScreenConstants.h"
 #include <DirectXMath.h>
 #include <algorithm>
 #include <cmath>
@@ -596,7 +597,7 @@ void WikiGolfScene::UpdateShotInput(core::GameContext &ctx,
                   ui->width = 0.0f;
                   ui->height = 0.0f;
                   ui->rotation = 0.0f;
-                  ui->x = 1280.0f * 0.5f;
+                  ui->x = core::kVirtualScreenWidth * 0.5f;
                   ui->y = game::ui::kJudgeImageCenterY;
                   m_judgeDisplayTimer = feedback.displaySeconds;
                   m_judgeDisplayTotal  = feedback.displaySeconds;
@@ -771,8 +772,8 @@ void WikiGolfScene::ShowTerrainResult(core::GameContext &ctx,
           ui->width = 0.0f;
           ui->height = 0.0f;
           ui->rotation = 0.0f;
-          ui->x = 1280.0f * 0.5f;
-          ui->y = 720.0f * 0.5f;
+          ui->x = core::kVirtualScreenWidth * 0.5f;
+          ui->y = core::kVirtualScreenHeight * 0.5f;
           m_terrainDisplayTimer = 2.0f;
           m_terrainDisplayTotal  = 2.0f;
           m_terrainDisplayTargetW = 512.0f;

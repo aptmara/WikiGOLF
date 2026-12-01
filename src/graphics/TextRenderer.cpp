@@ -167,13 +167,13 @@ float TextRenderer::ComputeUniformScale() const {
   if (m_width <= 0.0f || m_height <= 0.0f) {
     return 1.0f;
   }
-  return (std::min)(m_width / kVirtualWidth, m_height / kVirtualHeight);
+  return (std::min)(m_width / core::kVirtualScreenWidth, m_height / core::kVirtualScreenHeight);
 }
 
 D2D1::Matrix3x2F TextRenderer::ComputeVirtualToScreenTransform() const {
   const float scale = ComputeUniformScale();
-  const float offsetX = (m_width - kVirtualWidth * scale) * 0.5f;
-  const float offsetY = (m_height - kVirtualHeight * scale) * 0.5f;
+  const float offsetX = (m_width - core::kVirtualScreenWidth * scale) * 0.5f;
+  const float offsetY = (m_height - core::kVirtualScreenHeight * scale) * 0.5f;
   return D2D1::Matrix3x2F::Scale(scale, scale) *
          D2D1::Matrix3x2F::Translation(offsetX, offsetY);
 }

@@ -21,6 +21,7 @@
 #include "../systems/GlobeModel.h"
 #include "../utils/GoalNoticeRules.h"
 #include "../utils/UIConstants.h"
+#include "../../core/ScreenConstants.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -253,7 +254,7 @@ void ArticleTransitionController::SpawnEntities(core::GameContext& ctx) {
     titleText.text = L"「" + core::ToWString(m_targetPage) + L"」へ移動中…";
     titleText.x = 0.0f;
     titleText.y = 100.0f;
-    titleText.width = 1280.0f;
+    titleText.width = core::kVirtualScreenWidth;
     titleText.style = m_primaryStyle;
     titleText.visible = true;
     titleText.layer = 20;
@@ -263,7 +264,7 @@ void ArticleTransitionController::SpawnEntities(core::GameContext& ctx) {
     progText.text = L"0%";
     progText.x = 0.0f;
     progText.y = 160.0f;
-    progText.width = 1280.0f;
+    progText.width = core::kVirtualScreenWidth;
     progText.style = m_progressStyle;
     progText.visible = true;
     progText.layer = 20;
@@ -273,7 +274,7 @@ void ArticleTransitionController::SpawnEntities(core::GameContext& ctx) {
     capText.text = L"記事を読み込んでいます…";
     capText.x = 0.0f;
     capText.y = 600.0f;
-    capText.width = 1280.0f;
+    capText.width = core::kVirtualScreenWidth;
     capText.style = m_captionStyle;
     capText.visible = true;
     capText.layer = 20;

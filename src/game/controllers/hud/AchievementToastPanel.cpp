@@ -8,6 +8,7 @@
 #include "../../../ecs/World.h"
 #include "../../../graphics/TextRenderer.h"
 #include "../../components/UIText.h"
+#include "../../../core/ScreenConstants.h"
 #include <algorithm>
 #include <cmath>
 
@@ -18,9 +19,9 @@ constexpr float kPanelWidth = 300.0f;
 constexpr float kPanelHeight = 64.0f;
 constexpr float kMarginRight = 20.0f;
 constexpr float kMarginBottom = 20.0f;
-constexpr float kBaseX = 1280.0f - kPanelWidth - kMarginRight; // 右端から一定マージン
+constexpr float kBaseX = core::kVirtualScreenWidth - kPanelWidth - kMarginRight; // 右端から一定マージン
 constexpr float kBaseY =
-    720.0f - kMarginBottom - kPanelHeight; // 画面右下端に最新トーストを配置
+    core::kVirtualScreenHeight - kMarginBottom - kPanelHeight; // 画面右下端に最新トーストを配置
 constexpr float kSlotSpacing = 74.0f;
 constexpr std::size_t kMaxSpacingDepth = 4; // これ以上は重ねて表示（画面外へはみ出させない）
 constexpr float kVisibleDuration = 3.2f; // 先頭に立ってからフェードアウトを始めるまでの秒数

@@ -37,6 +37,7 @@
 #include "../utils/ParRules.h"
 #include "LoadingScene.h"
 #include "TitleScene.h"
+#include "../../core/ScreenConstants.h"
 #include <DirectXMath.h>
 #include <algorithm>
 #include <filesystem>
@@ -204,8 +205,8 @@ void WikiGolfScene::OnEnter(core::GameContext &ctx) {
       m_terrainImageEntity = CreateEntity(ctx.world);
       auto& ui = ctx.world.Add<game::components::UIImage>(m_terrainImageEntity);
       ui.texturePath = "";
-      ui.x = 1280.0f * 0.5f;
-      ui.y = 720.0f * 0.5f;
+      ui.x = core::kVirtualScreenWidth * 0.5f;
+      ui.y = core::kVirtualScreenHeight * 0.5f;
       ui.width = 0.0f;
       ui.height = 0.0f;
       ui.visible = false;
@@ -218,8 +219,8 @@ void WikiGolfScene::OnEnter(core::GameContext &ctx) {
       m_judgeImageEntity = CreateEntity(ctx.world);
       auto& ui = ctx.world.Add<game::components::UIImage>(m_judgeImageEntity);
       ui.texturePath = "";
-      ui.x = 1280.0f * 0.5f;
-      ui.y = 720.0f * 0.5f;
+      ui.x = core::kVirtualScreenWidth * 0.5f;
+      ui.y = core::kVirtualScreenHeight * 0.5f;
       ui.width = 0.0f;
       ui.height = 0.0f;
       ui.visible = false;

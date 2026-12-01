@@ -12,6 +12,7 @@
 #include "../components/WikiComponents.h"
 #include "../utils/ShotGaugeRules.h"
 #include "../utils/UIConstants.h"
+#include "../../core/ScreenConstants.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -28,7 +29,6 @@ using game::components::UIBarGauge;
 using graphics::TextRenderer;
 
 constexpr float kPi = 3.14159265f;
-constexpr float kScreenWidth = 1280.0f;
 const XMFLOAT4 kPaper = {0.973f, 0.976f, 0.980f, 1.000f};
 const XMFLOAT4 kHalo = {1.000f, 1.000f, 1.000f, 1.000f};
 const XMFLOAT4 kFlagOutline = {0.000f, 0.000f, 0.000f, 0.750f};
@@ -362,7 +362,7 @@ void DrawChip(TextRenderer &renderer, const UIBarGauge &gauge, const RulerFrame 
                           (result ? 36.0f : 20.0f);
   const float anchorX = f.RatioToX(gauge.chipAnchor);
   const float left = std::clamp(anchorX - baseWidth * 0.5f, 12.0f,
-                                kScreenWidth - baseWidth - 12.0f);
+                                core::kVirtualScreenWidth - baseWidth - 12.0f);
   const float bottom = f.y - 46.0f;
 
   const float elapsed = result ? gauge.resultElapsed : gauge.confirmElapsed;
