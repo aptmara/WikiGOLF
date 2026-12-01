@@ -35,6 +35,7 @@
 #include "AchievementScene.h"
 #include "RankingScene.h"
 #include "WikiGolfScene.h"
+#include "../utils/SoundCues.h"
 #include <filesystem>
 #include <fstream>
 #include <thread>
@@ -146,7 +147,7 @@ void TitleScene::OnUpdate(core::GameContext &ctx) {
       LOG_INFO("TitleScene", "Wikipedia connection test passed. Title: {}",
                res);
       if (ctx.audio)
-        ctx.audio->PlaySE(ctx, "se_shot_hard.mp3", 0.5f);
+        ctx.audio->PlaySE(ctx, "se_shot_hard.mp3", game::sound_volume::kUiHard);
       newGame = true;
     } else {
       if (startConnectionTimedOut) {
@@ -155,7 +156,7 @@ void TitleScene::OnUpdate(core::GameContext &ctx) {
         LOG_WARN("TitleScene", "Wikipedia connection test failed.");
       }
       if (ctx.audio)
-        ctx.audio->PlaySE(ctx, "se_cancel.mp3", 0.5f);
+        ctx.audio->PlaySE(ctx, "se_cancel.mp3", game::sound_volume::kCancel);
       auto *ptxt = ctx.world.Get<components::UIText>(m_popupTextEntity);
       if (ptxt) {
         ptxt->text = title_scene_detail::kConnectionFailedMessage;
@@ -230,7 +231,7 @@ void TitleScene::OnUpdate(core::GameContext &ctx) {
             state->completed.store(true, std::memory_order_release);
           }).detach();
           if (ctx.audio)
-            ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", 0.5f);
+            ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", game::sound_volume::kUiSoft);
           auto *ptxt = ctx.world.Get<components::UIText>(m_popupTextEntity);
           if (ptxt) {
             ptxt->text = L"Connecting...\n\nWikiへの接続を確認中です";
@@ -247,40 +248,40 @@ void TitleScene::OnUpdate(core::GameContext &ctx) {
         m_oniMode = !m_oniMode;
         btn.toggleOn = m_oniMode;
         if (ctx.audio)
-          ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", 0.5f);
+          ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", game::sound_volume::kUiSoft);
       } else if (btn.action == "daily") {
-        if (ctx.audio) ctx.audio->PlaySE(ctx, "se_shot_hard.mp3", 0.5f);
+        if (ctx.audio) ctx.audio->PlaySE(ctx, "se_shot_hard.mp3", game::sound_volume::kUiHard);
         startDailyChallenge = true;
       } else if (btn.action == "tutorial") {
-        if (ctx.audio) ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", 0.5f);
+        if (ctx.audio) ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", game::sound_volume::kUiSoft);
         startTutorial = true;
       } else if (btn.action == "course") {
-        if (ctx.audio) ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", 0.5f);
+        if (ctx.audio) ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", game::sound_volume::kUiSoft);
         m_state = TitleState::CourseSelect;
         SetMainMenuVisible(ctx, false);
         SetCourseSelectVisible(ctx, true);
         m_focusIndex = 0;
       } else if (btn.action == "option") {
-        if (ctx.audio) ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", 0.5f);
+        if (ctx.audio) ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", game::sound_volume::kUiSoft);
         ctx.sceneManager->PushScene(std::make_unique<SettingsScene>());
       } else if (btn.action == "ranking") {
         if constexpr (!core::kTrialBuild) {
-          if (ctx.audio) ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", 0.5f);
+          if (ctx.audio) ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", game::sound_volume::kUiSoft);
           ctx.sceneManager->PushScene(std::make_unique<RankingScene>());
         }
       } else if (btn.action == "achievement") {
         if constexpr (!core::kTrialBuild) {
-          if (ctx.audio) ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", 0.5f);
+          if (ctx.audio) ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", game::sound_volume::kUiSoft);
           ctx.sceneManager->PushScene(std::make_unique<AchievementScene>());
         }
       } else if (btn.action == "exit") {
         exitGame = true;
       } else if (btn.action == "wikipedia") {
-        if (ctx.audio) ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", 0.3f);
+        if (ctx.audio) ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", game::sound_volume::kUiSoftQuiet);
         ShellExecuteA(nullptr, "open", "https://ja.wikipedia.org/wiki/%E3%82%B4%E3%83%AB%E3%83%95",
                       nullptr, nullptr, SW_SHOW);
       } else if (btn.action == "feedback") {
-        if (ctx.audio) ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", 0.5f);
+        if (ctx.audio) ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", game::sound_volume::kUiSoft);
         ShellExecuteA(nullptr, "open",
                       "https://docs.google.com/forms/d/e/1FAIpQLSfWLEiK-PTaRcCkLC96uWThzZsgaZfn1CZ2SCJgcKT41T3CIA/viewform",
                       nullptr, nullptr, SW_SHOW);

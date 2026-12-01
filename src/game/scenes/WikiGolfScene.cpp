@@ -48,6 +48,7 @@
 #include <limits>
 #include "TitleScene.h"
 #include "LoadingScene.h"
+#include "../utils/SoundCues.h"
 #include <DirectXMath.h>
 #include <algorithm>
 #include <cmath>
@@ -204,7 +205,7 @@ bool WikiGolfScene::CheckCupIn(core::GameContext &ctx) {
 
       // 音楽と効果音
       if (ctx.audio) {
-        ctx.audio->PlaySE(ctx, "se_cupin.mp3");
+        ctx.audio->PlaySE(ctx, "se_cupin.mp3", game::sound_volume::kCupIn);
 
         // お祝いジングルはカップイン1回につき1曲だけ流す（重ねると二重に聞こえる）。
         // ゴール記事に入ったときは打数に関係なくゴール用の曲にする。
@@ -212,7 +213,7 @@ bool WikiGolfScene::CheckCupIn(core::GameContext &ctx) {
         if (hole->isTarget) {
           jinglePath = "Assets/sounds/se_holeInOne.mp3";
           if (state->shotCount != 1) {
-            ctx.audio->PlaySE(ctx, "se_shot_hard.mp3", 0.8f); // ターゲット到達音
+            ctx.audio->PlaySE(ctx, "se_shot_hard.mp3", game::sound_volume::kTargetReached); // ターゲット到達音
           }
         }
         // チュートリアルのリンク穴は演出なしですぐ遷移するので流さない

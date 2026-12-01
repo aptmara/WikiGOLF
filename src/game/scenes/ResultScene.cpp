@@ -31,6 +31,7 @@
 #include "TitleSceneSupport.h"
 #include "LoadingScene.h"
 #include "WikiGolfScene.h"
+#include "../utils/SoundCues.h"
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -194,7 +195,7 @@ void ResultScene::OnUpdate(core::GameContext &ctx) {
       elem.targetScale = 1.15f;
       elem.isHovered = true;
       if (ctx.audio)
-        ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", 0.3f);
+        ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", game::sound_volume::kUiSoftQuiet);
     } else if (!hover && elem.isHovered) {
       elem.targetScale = 1.0f;
       elem.isHovered = false;

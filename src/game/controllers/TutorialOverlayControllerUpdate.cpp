@@ -15,6 +15,7 @@
 #include "../../audio/AudioSystem.h"
 #include "../../core/Input.h"
 #include "../../ecs/World.h"
+#include "../utils/SoundCues.h"
 #include <algorithm>
 #include <cmath>
 
@@ -133,7 +134,7 @@ void TutorialOverlayController::NotifyWrongCupIn(core::GameContext& ctx,
     }
     m_wrongCupName = name;
     UpdateUI(ctx);
-    if (ctx.audio) ctx.audio->PlaySE(ctx, "se_cancel.mp3", 0.6f);
+    if (ctx.audio) ctx.audio->PlaySE(ctx, "se_cancel.mp3", game::sound_volume::kCancel);
 }
 
 void TutorialOverlayController::UpdateEventCamera(core::GameContext& ctx) {
@@ -205,7 +206,7 @@ void TutorialOverlayController::Update(core::GameContext& ctx,
     if (info) UpdateEventCamera(ctx);
 
     if (ctx.input.GetKeyDown(VK_RETURN)) {
-        if (ctx.audio) ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", 0.5f);
+        if (ctx.audio) ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", game::sound_volume::kUiSoft);
         if (info) {
             const auto& targets = GetActiveEventCameraTargets();
             ++m_terrainCardIndex;

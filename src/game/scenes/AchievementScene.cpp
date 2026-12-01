@@ -7,6 +7,7 @@
 #include "../components/UIText.h"
 #include "../systems/AchievementManager.h"
 #include "ModalSceneRender.h"
+#include "../utils/SoundCues.h"
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -263,7 +264,7 @@ void AchievementScene::OnUpdate(core::GameContext &ctx) {
           return;
         }
         if (button.action == "achievement_close") {
-          if (ctx.audio) ctx.audio->PlaySE(ctx, "se_cancel.mp3", 0.5f);
+          if (ctx.audio) ctx.audio->PlaySE(ctx, "se_cancel.mp3", game::sound_volume::kCancel);
           ctx.sceneManager->PopScene();
         }
       });

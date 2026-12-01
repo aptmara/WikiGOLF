@@ -34,6 +34,7 @@
 #include "LoadingScene.h"
 #include "SettingsScene.h"
 #include "WikiGolfScene.h"
+#include "../utils/SoundCues.h"
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -396,7 +397,7 @@ void TitleScene::TryDebugCourseAutoStart(core::GameContext& ctx) {
 void TitleScene::UpdateCourseSelect(core::GameContext& ctx) {
   if (ctx.input.GetKeyDown(VK_ESCAPE)) {
     if (ctx.audio) {
-      ctx.audio->PlaySE(ctx, "se_cancel.mp3", 0.5f);
+      ctx.audio->PlaySE(ctx, "se_cancel.mp3", game::sound_volume::kCancel);
     }
     SetCourseSelectVisible(ctx, false);
     SetMainMenuVisible(ctx, true);
@@ -511,7 +512,7 @@ void TitleScene::UpdateCourseSelect(core::GameContext& ctx) {
     if (!btn.visible || btn.state == components::ButtonState::Disabled) return;
     if (btn.state == components::ButtonState::Pressed && ctx.input.GetMouseButtonDown(0)) {
       if (btn.action == kActionClose) {
-        if (ctx.audio) ctx.audio->PlaySE(ctx, "se_cancel.mp3", 0.5f);
+        if (ctx.audio) ctx.audio->PlaySE(ctx, "se_cancel.mp3", game::sound_volume::kCancel);
         doClose = true;
       } else if (btn.action == kActionPasteStart) {
         std::wstring cb = ctx.input.GetClipboardText();
@@ -528,10 +529,10 @@ void TitleScene::UpdateCourseSelect(core::GameContext& ctx) {
         m_focusIndex = 2;
         m_readyToStart = false;
       } else if (btn.action == kActionCheck) {
-        if (ctx.audio) ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", 0.5f);
+        if (ctx.audio) ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", game::sound_volume::kUiSoft);
         RequestCourseCheck(ctx);
       } else if (btn.action == kActionStart && m_readyToStart) {
-        if (ctx.audio) ctx.audio->PlaySE(ctx, "se_shot_hard.mp3", 0.5f);
+        if (ctx.audio) ctx.audio->PlaySE(ctx, "se_shot_hard.mp3", game::sound_volume::kUiHard);
         doStart = true;
       }
     }

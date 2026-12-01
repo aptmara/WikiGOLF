@@ -32,6 +32,7 @@
 #include "../utils/TrajectorySimulation.h"
 #include "PauseScene.h"
 #include "../systems/GrassFieldRenderer.h"
+#include "../utils/SoundCues.h"
 #include <algorithm>
 
 namespace game::scenes {
@@ -461,7 +462,7 @@ void WikiGolfScene::TransitionToPage(core::GameContext &ctx,
   }
 
   if (ctx.audio) {
-    ctx.audio->PlaySE(ctx, "se_warp.mp3");
+    ctx.audio->PlaySE(ctx, "se_warp.mp3", game::sound_volume::kWarp);
   }
 }
 

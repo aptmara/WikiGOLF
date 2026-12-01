@@ -34,6 +34,7 @@
 #include "LoadingScene.h"
 #include "TitleScene.h"
 #include "TitleSceneSupport.h"
+#include "../utils/SoundCues.h"
 #include <DirectXMath.h>
 #include <algorithm>
 #include <cmath>
@@ -612,7 +613,7 @@ void WikiGolfScene::OnUpdate(core::GameContext &ctx) {
                   state->isOB = false;
 
                   if (ctx.audio) {
-                      ctx.audio->PlaySE(ctx, "se_OB.wav", 0.8f);
+                      ctx.audio->PlaySE(ctx, "se_OB.wav", game::sound_volume::kOutOfBounds);
                   }
               } else {
                   switch (state->currentMaterial) {
@@ -653,7 +654,7 @@ void WikiGolfScene::OnUpdate(core::GameContext &ctx) {
                           ballT->position = state->lastShotPosition;
                       }
                       if (ctx.audio) {
-                          ctx.audio->PlaySE(ctx, "se_OB.wav", 0.8f);
+                          ctx.audio->PlaySE(ctx, "se_OB.wav", game::sound_volume::kOutOfBounds);
                       }
                   }
               }
@@ -704,7 +705,7 @@ void WikiGolfScene::OnUpdate(core::GameContext &ctx) {
                           }
 
                           if (!seName.empty()) {
-                              ctx.audio->PlaySE(ctx, seName, 0.8f);
+                              ctx.audio->PlaySE(ctx, seName, game::sound_volume::kTerrainLanding);
                           }
                       }
                   }

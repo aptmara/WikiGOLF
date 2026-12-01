@@ -10,6 +10,7 @@
 #include "../components/UIButton.h"
 #include "../components/UIText.h"
 #include "TitleScene.h"
+#include "../utils/SoundCues.h"
 
 namespace game::scenes {
 
@@ -103,7 +104,7 @@ void PauseScene::OnUpdate(core::GameContext& ctx) {
 
   if (ctx.input.GetKeyDown(VK_ESCAPE)) {
     if (ctx.audio) {
-      ctx.audio->PlaySE(ctx, "se_cancel.mp3", 0.45f);
+      ctx.audio->PlaySE(ctx, "se_cancel.mp3", game::sound_volume::kCancel);
     }
     ctx.sceneManager->PopScene();
     return;
@@ -114,7 +115,7 @@ void PauseScene::OnUpdate(core::GameContext& ctx) {
       m_returnToPreviousPage(ctx);
     }
     if (ctx.audio) {
-      ctx.audio->PlaySE(ctx, "se_warp.mp3", 0.75f);
+      ctx.audio->PlaySE(ctx, "se_warp.mp3", game::sound_volume::kWarp);
     }
     ctx.sceneManager->PopScene();
     return;
@@ -129,7 +130,7 @@ void PauseScene::OnUpdate(core::GameContext& ctx) {
 
         if (button.action == "resume") {
           if (ctx.audio) {
-            ctx.audio->PlaySE(ctx, "se_cancel.mp3", 0.45f);
+            ctx.audio->PlaySE(ctx, "se_cancel.mp3", game::sound_volume::kCancel);
           }
           ctx.sceneManager->PopScene();
           return;
@@ -140,7 +141,7 @@ void PauseScene::OnUpdate(core::GameContext& ctx) {
             m_returnToPreviousPage(ctx);
           }
           if (ctx.audio) {
-            ctx.audio->PlaySE(ctx, "se_warp.mp3", 0.75f);
+            ctx.audio->PlaySE(ctx, "se_warp.mp3", game::sound_volume::kWarp);
           }
           ctx.sceneManager->PopScene();
           return;
@@ -148,7 +149,7 @@ void PauseScene::OnUpdate(core::GameContext& ctx) {
 
         if (button.action == "goto_title") {
           if (ctx.audio) {
-            ctx.audio->PlaySE(ctx, "se_cancel.mp3", 0.55f);
+            ctx.audio->PlaySE(ctx, "se_cancel.mp3", game::sound_volume::kCancelToTitle);
           }
           ctx.sceneManager->ResetToScene(std::make_unique<TitleScene>());
         }
