@@ -5,6 +5,7 @@
  * 位置、サイズ、色、フォント、アニメーション、ゲームプレイパラメータを一括管理
 */
 
+#include "../../core/ScreenConstants.h"
 #include <DirectXMath.h>
 
 namespace game::ui {
@@ -199,7 +200,7 @@ constexpr float kThresholdNice      = 0.120f;
 // =========================================================
 // 倍速インジケーター（着地後の待機時間短縮演出）- 画面上部中央
 // =========================================================
-constexpr float kFastForwardIndicatorX = 1280.0f * 0.5f; // 中心X座標
+constexpr float kFastForwardIndicatorX = core::kVirtualScreenWidth * 0.5f; // 中心X座標
 constexpr float kFastForwardIndicatorY = 60.0f;
 constexpr float kFastForwardIndicatorW = 88.0f; // 画像素材が正円のため正方形サイズにする
 constexpr float kFastForwardIndicatorH = 88.0f;

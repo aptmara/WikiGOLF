@@ -201,9 +201,9 @@ void MinimapController::UpdateMinimap(
                                          projection)) {
         constexpr std::array<DirectX::XMFLOAT2, 4> screenCorners = {{
             {0.0f, 0.0f},
-            {minimap_detail::kScreenWidth, 0.0f},
-            {0.0f, minimap_detail::kScreenHeight},
-            {minimap_detail::kScreenWidth, minimap_detail::kScreenHeight},
+            {core::kVirtualScreenWidth, 0.0f},
+            {0.0f, core::kVirtualScreenHeight},
+            {core::kVirtualScreenWidth, core::kVirtualScreenHeight},
         }};
         std::array<DirectX::XMFLOAT3, 4> worldCorners{};
         bool allCornersHit = true;

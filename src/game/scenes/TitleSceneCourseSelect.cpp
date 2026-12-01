@@ -29,12 +29,16 @@
 #include "../systems/ContentFilter.h"
 #include "../systems/TerrainGenerator.h"
 #include "../systems/WikiClient.h"
+#include "../utils/RectRules.h"
 #include "../../core/StringUtils.h"
 #include "LoadingScene.h"
 #include "SettingsScene.h"
 #include "WikiGolfScene.h"
+#include "../utils/SoundCues.h"
 #include <filesystem>
 #include <fstream>
+#include <string>
+#include <string_view>
 #include <thread>
 #include <DirectXMath.h>
 #include <algorithm>
@@ -47,6 +51,43 @@ namespace game::scenes {
 
 using namespace DirectX;
 
+namespace {
+
+// コース選択のボタンが持つ操作名
+constexpr std::string_view kActionCheck = "cs_check";
+constexpr std::string_view kActionStart = "cs_start";
+constexpr std::string_view kActionClose = "cs_close";
+constexpr std::string_view kActionPasteStart = "cs_paste_start";
+constexpr std::string_view kActionPasteGoal = "cs_paste_goal";
+
+// スタート／ゴールの入力枠の位置と大きさ（マウスクリックの当たり判定とも共有する）
+constexpr float kInputFrameX = 280.0f;
+constexpr float kInputFrameWidth = 650.0f;
+constexpr float kInputFrameHeight = 40.0f;
+constexpr float kStartInputY = 180.0f;
+constexpr float kGoalInputY = 240.0f;
+
+// ボタンの色
+const XMFLOAT4 kPasteButtonNormal = {0.2f, 0.2f, 0.3f, 1.0f};
+const XMFLOAT4 kPasteButtonHover = {0.3f, 0.3f, 0.5f, 1.0f};
+const XMFLOAT4 kPasteButtonPressed = {0.1f, 0.1f, 0.2f, 1.0f};
+const XMFLOAT4 kCheckButtonNormal = {0.1f, 0.3f, 0.6f, 1.0f};
+const XMFLOAT4 kCheckButtonHover = {0.2f, 0.5f, 0.9f, 1.0f};
+const XMFLOAT4 kCheckButtonPressed = {0.1f, 0.2f, 0.5f, 1.0f};
+const XMFLOAT4 kStartButtonDisabled = {0.3f, 0.3f, 0.3f, 1.0f};
+const XMFLOAT4 kCloseButtonNormal = {0.6f, 0.2f, 0.2f, 1.0f};
+const XMFLOAT4 kCloseButtonHover = {0.8f, 0.3f, 0.3f, 1.0f};
+const XMFLOAT4 kCloseButtonPressed = {0.5f, 0.1f, 0.1f, 1.0f};
+
+/** @brief コース選択画面だけに属するボタンの操作名かを返します。*/
+bool IsCourseSelectAction(std::string_view action) {
+  return action == kActionCheck || action == kActionStart ||
+         action == kActionClose || action == kActionPasteStart ||
+         action == kActionPasteGoal;
+}
+
+} // namespace
+
 /**
  * @brief コース選択用UIを生成します。
 */
@@ -54,106 +95,188 @@ void TitleScene::CreateCourseSelectUI(core::GameContext& ctx) {
   // 背景半透明パネル
   m_csBgEntity = CreateEntity(ctx.world);
   auto& bg = ctx.world.Add<components::UIText>(m_csBgEntity);
-  bg.text = L""; bg.x = 240.0f; bg.y = 100.0f; bg.width = 800.0f; bg.height = 520.0f;
-  bg.style.bgColor = {0.05f, 0.1f, 0.15f, 0.95f}; bg.style.cornerRadius = 16.0f;
-  bg.style.borderWidth = 2.0f; bg.style.borderColor = {0.8f, 0.7f, 0.3f, 1.0f};
-  bg.layer = 200; bg.visible = false;
+  bg.text = L"";
+  bg.x = 240.0f;
+  bg.y = 100.0f;
+  bg.width = 800.0f;
+  bg.height = 520.0f;
+  bg.style.bgColor = {0.05f, 0.1f, 0.15f, 0.95f};
+  bg.style.cornerRadius = 16.0f;
+  bg.style.borderWidth = 2.0f;
+  bg.style.borderColor = {0.8f, 0.7f, 0.3f, 1.0f};
+  bg.layer = 200;
+  bg.visible = false;
 
   // タイトル
   m_csTitleEntity = CreateEntity(ctx.world);
   auto& title = ctx.world.Add<components::UIText>(m_csTitleEntity);
-  title.text = L"コース選択"; title.x = 240.0f; title.y = 120.0f; title.width = 800.0f;
-  title.style.fontSize = 32.0f; title.style.color = {1.0f, 0.95f, 0.7f, 1.0f};
+  title.text = L"コース選択";
+  title.x = 240.0f;
+  title.y = 120.0f;
+  title.width = 800.0f;
+  title.style.fontSize = 32.0f;
+  title.style.color = {1.0f, 0.95f, 0.7f, 1.0f};
   title.style.align = graphics::TextAlign::Center;
-  title.layer = 201; title.visible = false;
+  title.layer = 201;
+  title.visible = false;
 
   // スタート入力枠
   m_startInputBg = CreateEntity(ctx.world);
   auto& stBg = ctx.world.Add<components::UIText>(m_startInputBg);
-  stBg.text = L"Start Page:"; stBg.x = 280.0f; stBg.y = 180.0f; stBg.width = 650.0f; stBg.height = 40.0f;
-  stBg.style.fontSize = 20.0f; stBg.style.color = {0.7f, 0.7f, 0.7f, 1.0f};
-  stBg.style.bgColor = {0.0f, 0.0f, 0.0f, 0.8f}; stBg.style.cornerRadius = 8.0f;
-  stBg.style.borderWidth = 1.0f; stBg.style.borderColor = {0.5f, 0.5f, 0.5f, 1.0f};
-  stBg.layer = 201; stBg.visible = false;
+  stBg.text = L"Start Page:";
+  stBg.x = kInputFrameX;
+  stBg.y = kStartInputY;
+  stBg.width = kInputFrameWidth;
+  stBg.height = kInputFrameHeight;
+  stBg.style.fontSize = 20.0f;
+  stBg.style.color = {0.7f, 0.7f, 0.7f, 1.0f};
+  stBg.style.bgColor = {0.0f, 0.0f, 0.0f, 0.8f};
+  stBg.style.cornerRadius = 8.0f;
+  stBg.style.borderWidth = 1.0f;
+  stBg.style.borderColor = {0.5f, 0.5f, 0.5f, 1.0f};
+  stBg.layer = 201;
+  stBg.visible = false;
 
   m_startInputText = CreateEntity(ctx.world);
   auto& stTxt = ctx.world.Add<components::UIText>(m_startInputText);
-  stTxt.text = L""; stTxt.x = 420.0f; stTxt.y = 188.0f; stTxt.width = 500.0f;
-  stTxt.style.fontSize = 20.0f; stTxt.style.color = {1.0f, 1.0f, 1.0f, 1.0f};
-  stTxt.layer = 202; stTxt.visible = false;
+  stTxt.text = L"";
+  stTxt.x = 420.0f;
+  stTxt.y = 188.0f;
+  stTxt.width = 500.0f;
+  stTxt.style.fontSize = 20.0f;
+  stTxt.style.color = {1.0f, 1.0f, 1.0f, 1.0f};
+  stTxt.layer = 202;
+  stTxt.visible = false;
 
   // スタート貼り付けボタン
   m_startPasteBtn = CreateEntity(ctx.world);
   auto& stPaste = ctx.world.Add<components::UIButton>(m_startPasteBtn);
-  stPaste.label = L" 貼付"; stPaste.action = "cs_paste_start";
-  stPaste.x = 940.0f; stPaste.y = 180.0f; stPaste.width = 80.0f; stPaste.height = 40.0f;
-  stPaste.textStyle.fontSize = 18.0f; stPaste.textStyle.align = graphics::TextAlign::Center;
-  stPaste.normalColor = {0.2f, 0.2f, 0.3f, 1.0f}; stPaste.hoverColor = {0.3f, 0.3f, 0.5f, 1.0f};
-  stPaste.pressedColor = {0.1f, 0.1f, 0.2f, 1.0f};
+  stPaste.label = L" 貼付";
+  stPaste.action = std::string(kActionPasteStart);
+  stPaste.x = 940.0f;
+  stPaste.y = kStartInputY;
+  stPaste.width = 80.0f;
+  stPaste.height = 40.0f;
+  stPaste.textStyle.fontSize = 18.0f;
+  stPaste.textStyle.align = graphics::TextAlign::Center;
+  stPaste.normalColor = kPasteButtonNormal;
+  stPaste.hoverColor = kPasteButtonHover;
+  stPaste.pressedColor = kPasteButtonPressed;
   stPaste.visible = false;
 
   // ゴール入力枠
   m_goalInputBg = CreateEntity(ctx.world);
   auto& glBg = ctx.world.Add<components::UIText>(m_goalInputBg);
-  glBg.text = L"Goal Page:"; glBg.x = 280.0f; glBg.y = 240.0f; glBg.width = 650.0f; glBg.height = 40.0f;
-  glBg.style.fontSize = 20.0f; glBg.style.color = {0.7f, 0.7f, 0.7f, 1.0f};
-  glBg.style.bgColor = {0.0f, 0.0f, 0.0f, 0.8f}; glBg.style.cornerRadius = 8.0f;
-  glBg.style.borderWidth = 1.0f; glBg.style.borderColor = {0.5f, 0.5f, 0.5f, 1.0f};
-  glBg.layer = 201; glBg.visible = false;
+  glBg.text = L"Goal Page:";
+  glBg.x = kInputFrameX;
+  glBg.y = kGoalInputY;
+  glBg.width = kInputFrameWidth;
+  glBg.height = kInputFrameHeight;
+  glBg.style.fontSize = 20.0f;
+  glBg.style.color = {0.7f, 0.7f, 0.7f, 1.0f};
+  glBg.style.bgColor = {0.0f, 0.0f, 0.0f, 0.8f};
+  glBg.style.cornerRadius = 8.0f;
+  glBg.style.borderWidth = 1.0f;
+  glBg.style.borderColor = {0.5f, 0.5f, 0.5f, 1.0f};
+  glBg.layer = 201;
+  glBg.visible = false;
 
   m_goalInputText = CreateEntity(ctx.world);
   auto& glTxt = ctx.world.Add<components::UIText>(m_goalInputText);
-  glTxt.text = L""; glTxt.x = 420.0f; glTxt.y = 248.0f; glTxt.width = 500.0f;
-  glTxt.style.fontSize = 20.0f; glTxt.style.color = {1.0f, 1.0f, 1.0f, 1.0f};
-  glTxt.layer = 202; glTxt.visible = false;
+  glTxt.text = L"";
+  glTxt.x = 420.0f;
+  glTxt.y = 248.0f;
+  glTxt.width = 500.0f;
+  glTxt.style.fontSize = 20.0f;
+  glTxt.style.color = {1.0f, 1.0f, 1.0f, 1.0f};
+  glTxt.layer = 202;
+  glTxt.visible = false;
 
   // ゴール貼り付けボタン
   m_goalPasteBtn = CreateEntity(ctx.world);
   auto& glPaste = ctx.world.Add<components::UIButton>(m_goalPasteBtn);
-  glPaste.label = L" 貼付"; glPaste.action = "cs_paste_goal";
-  glPaste.x = 940.0f; glPaste.y = 240.0f; glPaste.width = 80.0f; glPaste.height = 40.0f;
-  glPaste.textStyle.fontSize = 18.0f; glPaste.textStyle.align = graphics::TextAlign::Center;
-  glPaste.normalColor = {0.2f, 0.2f, 0.3f, 1.0f}; glPaste.hoverColor = {0.3f, 0.3f, 0.5f, 1.0f};
-  glPaste.pressedColor = {0.1f, 0.1f, 0.2f, 1.0f};
+  glPaste.label = L" 貼付";
+  glPaste.action = std::string(kActionPasteGoal);
+  glPaste.x = 940.0f;
+  glPaste.y = kGoalInputY;
+  glPaste.width = 80.0f;
+  glPaste.height = 40.0f;
+  glPaste.textStyle.fontSize = 18.0f;
+  glPaste.textStyle.align = graphics::TextAlign::Center;
+  glPaste.normalColor = kPasteButtonNormal;
+  glPaste.hoverColor = kPasteButtonHover;
+  glPaste.pressedColor = kPasteButtonPressed;
   glPaste.visible = false;
 
   // プレビュー領域
   m_previewBg = CreateEntity(ctx.world);
   auto& prBg = ctx.world.Add<components::UIText>(m_previewBg);
-  prBg.text = L""; prBg.x = 280.0f; prBg.y = 300.0f; prBg.width = 740.0f; prBg.height = 220.0f;
-  prBg.style.bgColor = {0.0f, 0.0f, 0.0f, 0.6f}; prBg.style.cornerRadius = 8.0f;
-  prBg.layer = 201; prBg.visible = false;
+  prBg.text = L"";
+  prBg.x = 280.0f;
+  prBg.y = 300.0f;
+  prBg.width = 740.0f;
+  prBg.height = 220.0f;
+  prBg.style.bgColor = {0.0f, 0.0f, 0.0f, 0.6f};
+  prBg.style.cornerRadius = 8.0f;
+  prBg.layer = 201;
+  prBg.visible = false;
 
   m_previewText = CreateEntity(ctx.world);
   auto& prTxt = ctx.world.Add<components::UIText>(m_previewText);
-  prTxt.text = L"ここにプレビューが表示されます\n（未確認）"; prTxt.x = 300.0f; prTxt.y = 320.0f; prTxt.width = 700.0f;
-  prTxt.style.fontSize = 16.0f; prTxt.style.color = {0.8f, 0.8f, 0.8f, 1.0f};
-  prTxt.layer = 202; prTxt.visible = false;
+  prTxt.text = L"ここにプレビューが表示されます\n（未確認）";
+  prTxt.x = 300.0f;
+  prTxt.y = 320.0f;
+  prTxt.width = 700.0f;
+  prTxt.style.fontSize = 16.0f;
+  prTxt.style.color = {0.8f, 0.8f, 0.8f, 1.0f};
+  prTxt.layer = 202;
+  prTxt.visible = false;
 
   // ボタン類
   m_checkBtn = CreateEntity(ctx.world);
   auto& chk = ctx.world.Add<components::UIButton>(m_checkBtn);
-  chk.label = L"疎通確認"; chk.action = "cs_check";
-  chk.x = 280.0f; chk.y = 510.0f; chk.width = 200.0f; chk.height = 50.0f;
-  chk.textStyle.fontSize = 24.0f; chk.textStyle.align = graphics::TextAlign::Center;
-  chk.normalColor = {0.1f, 0.3f, 0.6f, 1.0f}; chk.hoverColor = {0.2f, 0.5f, 0.9f, 1.0f}; chk.pressedColor = {0.1f, 0.2f, 0.5f, 1.0f};
+  chk.label = L"疎通確認";
+  chk.action = std::string(kActionCheck);
+  chk.x = 280.0f;
+  chk.y = 510.0f;
+  chk.width = 200.0f;
+  chk.height = 50.0f;
+  chk.textStyle.fontSize = 24.0f;
+  chk.textStyle.align = graphics::TextAlign::Center;
+  chk.normalColor = kCheckButtonNormal;
+  chk.hoverColor = kCheckButtonHover;
+  chk.pressedColor = kCheckButtonPressed;
   chk.visible = false;
 
   m_startBtn = CreateEntity(ctx.world);
   auto& st = ctx.world.Add<components::UIButton>(m_startBtn);
-  st.label = L"スタート (確認未)"; st.action = "cs_start";
-  st.x = 540.0f; st.y = 510.0f; st.width = 200.0f; st.height = 50.0f;
-  st.textStyle.fontSize = 20.0f; st.textStyle.align = graphics::TextAlign::Center;
-  st.normalColor = {0.3f, 0.3f, 0.3f, 1.0f}; st.hoverColor = {0.3f, 0.3f, 0.3f, 1.0f}; st.pressedColor = {0.3f, 0.3f, 0.3f, 1.0f};
+  st.label = L"スタート (確認未)";
+  st.action = std::string(kActionStart);
+  st.x = 540.0f;
+  st.y = 510.0f;
+  st.width = 200.0f;
+  st.height = 50.0f;
+  st.textStyle.fontSize = 20.0f;
+  st.textStyle.align = graphics::TextAlign::Center;
+  st.normalColor = kStartButtonDisabled;
+  st.hoverColor = kStartButtonDisabled;
+  st.pressedColor = kStartButtonDisabled;
   st.state = components::ButtonState::Disabled;
   st.visible = false;
 
   m_closeBtn = CreateEntity(ctx.world);
   auto& cls = ctx.world.Add<components::UIButton>(m_closeBtn);
-  cls.label = L"閉じる"; cls.action = "cs_close";
-  cls.x = 800.0f; cls.y = 510.0f; cls.width = 200.0f; cls.height = 50.0f;
-  cls.textStyle.fontSize = 24.0f; cls.textStyle.align = graphics::TextAlign::Center;
-  cls.normalColor = {0.6f, 0.2f, 0.2f, 1.0f}; cls.hoverColor = {0.8f, 0.3f, 0.3f, 1.0f}; cls.pressedColor = {0.5f, 0.1f, 0.1f, 1.0f};
+  cls.label = L"閉じる";
+  cls.action = std::string(kActionClose);
+  cls.x = 800.0f;
+  cls.y = 510.0f;
+  cls.width = 200.0f;
+  cls.height = 50.0f;
+  cls.textStyle.fontSize = 24.0f;
+  cls.textStyle.align = graphics::TextAlign::Center;
+  cls.normalColor = kCloseButtonNormal;
+  cls.hoverColor = kCloseButtonHover;
+  cls.pressedColor = kCloseButtonPressed;
   cls.visible = false;
 }
 
@@ -162,7 +285,7 @@ void TitleScene::CreateCourseSelectUI(core::GameContext& ctx) {
 */
 void TitleScene::SetMainMenuVisible(core::GameContext& ctx, bool visible) {
   ctx.world.Query<components::UIButton>().Each([&](ecs::Entity, components::UIButton &btn) {
-    if (btn.action != "cs_check" && btn.action != "cs_start" && btn.action != "cs_close" && btn.action != "cs_paste_start" && btn.action != "cs_paste_goal") {
+    if (!IsCourseSelectAction(btn.action)) {
       btn.visible = visible;
     }
   });
@@ -182,7 +305,7 @@ void TitleScene::SetCourseSelectVisible(core::GameContext& ctx, bool visible) {
   if (auto* prevTxt = ctx.world.Get<components::UIText>(m_previewText)) prevTxt->visible = visible;
 
   ctx.world.Query<components::UIButton>().Each([&](ecs::Entity, components::UIButton &btn) {
-    if (btn.action == "cs_check" || btn.action == "cs_start" || btn.action == "cs_close" || btn.action == "cs_paste_start" || btn.action == "cs_paste_goal") {
+    if (IsCourseSelectAction(btn.action)) {
       btn.visible = visible;
     }
   });
@@ -274,7 +397,7 @@ void TitleScene::TryDebugCourseAutoStart(core::GameContext& ctx) {
 void TitleScene::UpdateCourseSelect(core::GameContext& ctx) {
   if (ctx.input.GetKeyDown(VK_ESCAPE)) {
     if (ctx.audio) {
-      ctx.audio->PlaySE(ctx, "se_cancel.mp3", 0.5f);
+      ctx.audio->PlaySE(ctx, "se_cancel.mp3", game::sound_volume::kCancel);
     }
     SetCourseSelectVisible(ctx, false);
     SetMainMenuVisible(ctx, true);
@@ -289,13 +412,13 @@ void TitleScene::UpdateCourseSelect(core::GameContext& ctx) {
     float mx = (float)mousePos.x;
     float my = (float)mousePos.y;
 
-    if (mx >= 280 && mx <= 930 && my >= 180 && my <= 220) m_focusIndex = 1;
-    else if (mx >= 280 && mx <= 930 && my >= 240 && my <= 280) m_focusIndex = 2;
+    if (game::utils::Contains(kInputFrameX, kStartInputY, kInputFrameWidth, kInputFrameHeight, mx, my)) m_focusIndex = 1;
+    else if (game::utils::Contains(kInputFrameX, kGoalInputY, kInputFrameWidth, kInputFrameHeight, mx, my)) m_focusIndex = 2;
     else {
       // UIButton 以外の場所をクリックしたらフォーカス外す処理
       bool onButton = false;
       ctx.world.Query<components::UIButton>().Each([&](ecs::Entity, components::UIButton &btn) {
-        if (btn.visible && mx >= btn.x && mx <= btn.x + btn.width && my >= btn.y && my <= btn.y + btn.height) {
+        if (btn.visible && game::utils::Contains(btn.x, btn.y, btn.width, btn.height, mx, my)) {
           onButton = true;
         }
       });
@@ -388,28 +511,28 @@ void TitleScene::UpdateCourseSelect(core::GameContext& ctx) {
   ctx.world.Query<components::UIButton>().Each([&](ecs::Entity, components::UIButton &btn) {
     if (!btn.visible || btn.state == components::ButtonState::Disabled) return;
     if (btn.state == components::ButtonState::Pressed && ctx.input.GetMouseButtonDown(0)) {
-      if (btn.action == "cs_close") {
-        if (ctx.audio) ctx.audio->PlaySE(ctx, "se_cancel.mp3", 0.5f);
+      if (btn.action == kActionClose) {
+        if (ctx.audio) ctx.audio->PlaySE(ctx, "se_cancel.mp3", game::sound_volume::kCancel);
         doClose = true;
-      } else if (btn.action == "cs_paste_start") {
+      } else if (btn.action == kActionPasteStart) {
         std::wstring cb = ctx.input.GetClipboardText();
         cb.erase(std::remove(cb.begin(), cb.end(), L'\r'), cb.end());
         cb.erase(std::remove(cb.begin(), cb.end(), L'\n'), cb.end());
         m_startString = cb;
         m_focusIndex = 1;
         m_readyToStart = false;
-      } else if (btn.action == "cs_paste_goal") {
+      } else if (btn.action == kActionPasteGoal) {
         std::wstring cb = ctx.input.GetClipboardText();
         cb.erase(std::remove(cb.begin(), cb.end(), L'\r'), cb.end());
         cb.erase(std::remove(cb.begin(), cb.end(), L'\n'), cb.end());
         m_goalString = cb;
         m_focusIndex = 2;
         m_readyToStart = false;
-      } else if (btn.action == "cs_check") {
-        if (ctx.audio) ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", 0.5f);
+      } else if (btn.action == kActionCheck) {
+        if (ctx.audio) ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", game::sound_volume::kUiSoft);
         RequestCourseCheck(ctx);
-      } else if (btn.action == "cs_start" && m_readyToStart) {
-        if (ctx.audio) ctx.audio->PlaySE(ctx, "se_shot_hard.mp3", 0.5f);
+      } else if (btn.action == kActionStart && m_readyToStart) {
+        if (ctx.audio) ctx.audio->PlaySE(ctx, "se_shot_hard.mp3", game::sound_volume::kUiHard);
         doStart = true;
       }
     }

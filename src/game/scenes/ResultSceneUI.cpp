@@ -27,6 +27,7 @@
 #include "../systems/PlayFabRules.h"
 #include "TitleScene.h"
 #include "WikiGolfScene.h"
+#include "../../core/ScreenConstants.h"
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -148,7 +149,7 @@ void ResultScene::CreateLuxuryUI(core::GameContext &ctx) {
   badge.style.outlineColor = {0.0f, 0.0f, 0.0f, 1.0f};
   badge.style.outlineWidth = 3.0f;
   badge.x = 0.0f;
-  badge.width = 1280.0f;
+  badge.width = core::kVirtualScreenWidth;
   badge.y = 220.0f;
   badge.visible = true;
   badge.layer = 11;
@@ -214,7 +215,7 @@ void ResultScene::CreateLuxuryUI(core::GameContext &ctx) {
       }
       rankingStatus.x = 0.0f;
       rankingStatus.y = 445.0f;
-      rankingStatus.width = 1280.0f;
+      rankingStatus.width = core::kVirtualScreenWidth;
       rankingStatus.height = 30.0f;
       rankingStatus.style = statStyle;
       rankingStatus.style.fontSize = 18.0f;

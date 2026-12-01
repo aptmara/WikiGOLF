@@ -9,6 +9,7 @@
 #include "../components/UIImage.h"
 #include "../components/WikiComponents.h"
 #include "../utils/UIConstants.h"
+#include "../../core/ScreenConstants.h"
 #include <algorithm>
 #include <cmath>
 
@@ -96,8 +97,8 @@ void WikiGolfScene::UpdateResultVisuals(core::GameContext &ctx, float dt) {
                   ui->width  = targetW * scale;
                   ui->height = targetH * scale;
                   ui->rotation = rotDeg; // D2D1::Matrix3x2F::Rotation は度数指定
-                  ui->x = (1280.0f - ui->width) * 0.5f + offsetX;
-                  ui->y = (720.0f - ui->height) * 0.5f + offsetY;
+                  ui->x = (core::kVirtualScreenWidth - ui->width) * 0.5f + offsetX;
+                  ui->y = (core::kVirtualScreenHeight - ui->height) * 0.5f + offsetY;
               }
           }
       }
@@ -201,7 +202,7 @@ void WikiGolfScene::UpdateResultVisuals(core::GameContext &ctx, float dt) {
                   ui->width  = targetW * scale;
                   ui->height = targetH * scale;
                   ui->rotation = rotDeg; // D2D1::Matrix3x2F::Rotation は度数指定
-                  ui->x = (1280.0f - ui->width) * 0.5f + offsetX;
+                  ui->x = (core::kVirtualScreenWidth - ui->width) * 0.5f + offsetX;
                   ui->y = game::ui::kJudgeImageCenterY - ui->height * 0.5f + offsetY;
               }
           }

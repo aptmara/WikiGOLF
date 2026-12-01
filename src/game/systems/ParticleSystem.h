@@ -1,6 +1,6 @@
 /**
  * @file ParticleSystem.h
- * @brief 環壁面��ーチ（��クルシステム�� - 大気効果（塵、雪��、蛍等）
+ * @brief 環境パーティクルシステム - 大気効果（塵、雪、蛍等）
 */
 
 #pragma once
@@ -15,16 +15,15 @@
 
 namespace game::systems {
 
-using namespace DirectX;
 using Microsoft::WRL::ComPtr;
 
 /**
- * @brief 単一パ�（チ（��クル
+ * @brief 単一パーティクル
 */
 struct Particle {
-  XMFLOAT3 position;
-  XMFLOAT3 velocity;
-  XMFLOAT4 color;
+  DirectX::XMFLOAT3 position;
+  DirectX::XMFLOAT3 velocity;
+  DirectX::XMFLOAT4 color;
   float size;
   float life; // 0 = dead, 1 = full life
   float maxLife;
@@ -33,20 +32,20 @@ struct Particle {
 };
 
 /**
- * @brief パ�（チ（��クルシステム��設定
+ * @brief パーティクルシステムの設定
 */
 struct ParticleConfig {
   int maxParticles = 500;
   float spawnRadius = 50.0f;             // 発生範囲
   float spawnHeight = 30.0f;             // 発生高さ
-  XMFLOAT3 baseVelocity = {0, -1.0f, 0}; // 基本速度
+  DirectX::XMFLOAT3 baseVelocity = {0, -1.0f, 0}; // 基本速度
   float velocityVariance = 0.3f;         // 速度ばらつき
   float sizeMin = 0.05f;
   float sizeMax = 0.15f;
   float lifeMin = 3.0f;
   float lifeMax = 8.0f;
-  XMFLOAT4 colorStart = {1, 1, 1, 0.8f};
-  XMFLOAT4 colorEnd = {1, 1, 1, 0};
+  DirectX::XMFLOAT4 colorStart = {1, 1, 1, 0.8f};
+  DirectX::XMFLOAT4 colorEnd = {1, 1, 1, 0};
   bool fadeInOut = true; // フェードイン・アウト
   bool rotateParticles = false;
   float gravity = 0.0f;       // 重力影響
@@ -54,7 +53,7 @@ struct ParticleConfig {
 };
 
 /**
- * @brief プリセチ（��からパ�（チ（��クル設定を取得
+ * @brief プリセットからパーティクル設定を取得
 */
 inline ParticleConfig GetParticleConfig(components::ParticlePreset preset) {
   ParticleConfig config;
@@ -243,14 +242,14 @@ inline ParticleConfig GetParticleConfig(components::ParticlePreset preset) {
 }
 
 /**
- * @brief 環壁面��ーチ（��クルシステム��
+ * @brief 環境パーティクルシステム
 */
 class EnvironmentParticleSystem {
 public:
   EnvironmentParticleSystem() : m_rng(std::random_device{}()) {}
 
   /**
-   * @brief パ�（チ（��クル設定を適用
+   * @brief パーティクル設定を適用
 */
   void Configure(const ParticleConfig &config) {
     m_config = config;
@@ -260,11 +259,11 @@ public:
 
   /**
    * @brief 譖ｴ譁ｰ
-   * @param dt チ（��タタイム
+   * @param dt デルタタイム
    * @param cameraPos カメラ位置
-   * @param windDir 鬚ｨ蜷代″
+   * @param windDir 風向き
 */
-  void Update(float dt, const XMFLOAT3 &cameraPos, const XMFLOAT3 &windDir) {
+  void Update(float dt, const DirectX::XMFLOAT3 &cameraPos, const DirectX::XMFLOAT3 &windDir) {
     if (m_config.maxParticles <= 0)
       return;
 
@@ -324,23 +323,23 @@ public:
   }
 
   /**
-   * @brief パ�（チ（��クルリスト取得
+   * @brief パーティクルリスト取得
 */
   const std::vector<Particle> &GetParticles() const { return m_particles; }
 
   /**
-   * @brief アクチ（��ブパーチ（��クル数
+   * @brief アクティブなパーティクル数
 */
   size_t GetActiveCount() const { return m_particles.size(); }
 
 private:
-  void SpawnParticles(float dt, const XMFLOAT3 &cameraPos) {
+  void SpawnParticles(float dt, const DirectX::XMFLOAT3 &cameraPos) {
     // 毎フレーム一定数を生成（パーティクル数に応じて調整）
     float spawnRate =
         static_cast<float>(m_config.maxParticles) / 5.0f; // 5秒で最大数に
     int toSpawn = static_cast<int>(spawnRate * dt);
 
-    std::uniform_real_distribution<float> distAngle(0, XM_2PI);
+    std::uniform_real_distribution<float> distAngle(0, DirectX::XM_2PI);
     std::uniform_real_distribution<float> distRadius(0, m_config.spawnRadius);
     std::uniform_real_distribution<float> distHeight(0, m_config.spawnHeight);
     std::uniform_real_distribution<float> distVel(-1.0f, 1.0f);
@@ -348,7 +347,7 @@ private:
                                                    m_config.sizeMax);
     std::uniform_real_distribution<float> distLife(m_config.lifeMin,
                                                    m_config.lifeMax);
-    std::uniform_real_distribution<float> distRot(0, XM_2PI);
+    std::uniform_real_distribution<float> distRot(0, DirectX::XM_2PI);
     std::uniform_real_distribution<float> distRotSpeed(-1.0f, 1.0f);
 
     for (int i = 0;

@@ -16,6 +16,7 @@
 #include "../../graphics/GraphicsDevice.h"
 #include "../../ecs/World.h"
 #include "../utils/UIConstants.h"
+#include "../../core/ScreenConstants.h"
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -274,8 +275,8 @@ void MinimapController::InitializeUI(core::GameContext &ctx) {
   // 操作ヘルプパネル背景の生成
   m_mapHelpPanelBg = m_entityOwner.Create(ctx.world);
   auto &helpBg = ctx.world.Add<UIText>(m_mapHelpPanelBg);
-  helpBg.x = (1280.0f - game::ui::kMapHelpPanelW) * 0.5f;
-  helpBg.y = (720.0f - game::ui::kMapHelpPanelH) * 0.5f;
+  helpBg.x = (core::kVirtualScreenWidth - game::ui::kMapHelpPanelW) * 0.5f;
+  helpBg.y = (core::kVirtualScreenHeight - game::ui::kMapHelpPanelH) * 0.5f;
   helpBg.width = game::ui::kMapHelpPanelW;
   helpBg.height = game::ui::kMapHelpPanelH;
   helpBg.style.bgColor = game::ui::kColorBgDark;

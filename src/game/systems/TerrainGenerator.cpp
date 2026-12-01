@@ -220,7 +220,7 @@ TerrainData TerrainGenerator::GenerateTutorialTerrain(
 }
 
 /**
- * @brief 基準ハイト�（チ（�（を生成します、（
+ * @brief 基準ハイトマップを生成します。
 */
 
 } // namespace game::systems

@@ -10,6 +10,7 @@
 #include "../components/MeshRenderer.h"
 #include "../components/Transform.h"
 #include "../utils/GoalNoticeRules.h"
+#include "../../core/ScreenConstants.h"
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -24,8 +25,6 @@ constexpr float kPaperMinDistance = 8.0f;
 constexpr float kPaperDistanceStep = 1.0f;
 constexpr float kPaperGroundClearance = 0.4f;
 constexpr float kPaperOverscan = 1.01f; ///< 画面の縁が見えないよう少しだけ大きくする
-constexpr float kVirtualWidth = 1280.0f;  ///< UI の仮想解像度（TextRenderer と同じ）
-constexpr float kVirtualHeight = 720.0f;
 
 /**
  * @brief 幅1・高さ1で、下辺の中央を原点とする板を作ります。
@@ -141,17 +140,17 @@ ArticlePaperEffect::ResolveScreenPoint(float virtualX, float virtualY,
   // カメラ側へ浮かせた物は、同じ画面位置に見えるよう中心へ寄せて縮める
   const float depthScale = std::max(0.05f, 1.0f - forward / m_distance);
   const float onPaperX =
-      (virtualX / kVirtualWidth - 0.5f) * m_visibleWidth;
+      (virtualX / core::kVirtualScreenWidth - 0.5f) * m_visibleWidth;
   const float onPaperY =
       m_paperHeight * 0.5f +
-      (0.5f - virtualY / kVirtualHeight) * m_visibleHeight;
+      (0.5f - virtualY / core::kVirtualScreenHeight) * m_visibleHeight;
 
   // 紙の中心からの距離を縮め、カメラ側へ forward だけ寄せる
   const float centerY = m_paperHeight * 0.5f;
   anchor.local = {onPaperX * depthScale,
                   centerY + (onPaperY - centerY) * depthScale, forward};
   anchor.metersPerPixel =
-      m_visibleHeight / kVirtualHeight * depthScale;
+      m_visibleHeight / core::kVirtualScreenHeight * depthScale;
   return anchor;
 }
 
@@ -163,9 +162,9 @@ void ArticlePaperEffect::AddBand(core::GameContext &ctx, float virtualTop,
     return;
   }
   const Anchor bottom = ResolveScreenPoint(
-      kVirtualWidth * 0.5f, virtualBottom, forward);
+      core::kVirtualScreenWidth * 0.5f, virtualBottom, forward);
   const Anchor top = ResolveScreenPoint(
-      kVirtualWidth * 0.5f, virtualTop, forward);
+      core::kVirtualScreenWidth * 0.5f, virtualTop, forward);
 
   const ecs::Entity entity = m_entityOwner.Create(ctx.world);
   auto &transform = ctx.world.Add<components::Transform>(entity);

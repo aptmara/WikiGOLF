@@ -49,7 +49,9 @@ struct GameContext {
   bool shouldClose = false;
 
   // 時間管理
-  float dt = 0.016f; // デルタタイム (秒)
+  // 最初のフレームが始まる前に使う仮のデルタタイム (秒)。実フレームでは毎フレーム上書きされる。
+  static constexpr float kInitialFrameDt = 0.016f;
+  float dt = kInitialFrameDt; // デルタタイム (秒)
   float time = 0.0f; // ゲーム開始からの経過時間 (秒)
 
   graphics::TextRenderer *textRenderer = nullptr; // テキスト・D2D描画

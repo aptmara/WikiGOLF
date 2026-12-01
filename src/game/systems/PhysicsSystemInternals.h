@@ -20,8 +20,6 @@
 
 namespace game::systems {
 
-using namespace DirectX;
-using namespace game::components;
 
 /**
  * @brief 地形から取得した物理情報です。
@@ -29,7 +27,7 @@ using namespace game::components;
 struct TerrainSample {
   bool valid = false;
   float height = 0.0f;
-  XMVECTOR normal = XMVectorSet(0, 1, 0, 0);
+  DirectX::XMVECTOR normal = DirectX::XMVectorSet(0, 1, 0, 0);
   uint8_t material = 0;
 };
 
@@ -38,9 +36,9 @@ struct TerrainSample {
 */
 struct BodyInfo {
   ecs::Entity entity = UINT32_MAX;
-  Transform *t = nullptr;
-  RigidBody *rb = nullptr;
-  Collider *c = nullptr;
+  game::components::Transform *t = nullptr;
+  game::components::RigidBody *rb = nullptr;
+  game::components::Collider *c = nullptr;
 };
 
 /**
@@ -48,8 +46,8 @@ struct BodyInfo {
 */
 struct HoleInfo {
   ecs::Entity entity = UINT32_MAX;
-  XMVECTOR position = XMVectorZero();
-  XMFLOAT3 positionFloat = {0.0f, 0.0f, 0.0f};
+  DirectX::XMVECTOR position = DirectX::XMVectorZero();
+  DirectX::XMFLOAT3 positionFloat = {0.0f, 0.0f, 0.0f};
   float radius = 0.0f;
   float gravity = 0.0f;
   float suctionRange = 0.0f;
@@ -160,21 +158,21 @@ struct PhysicsPerfStats {
 bool IsNaN(float value);
 
 /** @brief ベクトル要素に非数（NaN）が含まれるか判定します。 */
-bool IsVectorNaN(XMVECTOR value);
+bool IsVectorNaN(DirectX::XMVECTOR value);
 
 /** @brief ゼロ除算を回避して正規化ベクトルを取得します。 */
-XMVECTOR SafeNormalize(XMVECTOR value,
-                       XMVECTOR fallback = XMVectorSet(0, 1, 0, 0));
+DirectX::XMVECTOR SafeNormalize(DirectX::XMVECTOR value,
+                       DirectX::XMVECTOR fallback = DirectX::XMVectorSet(0, 1, 0, 0));
 
 /** @brief ベクトルの長さを安全に取得します。 */
-float SafeLength(XMVECTOR value);
+float SafeLength(DirectX::XMVECTOR value);
 
 /**
  * @brief 球とOBB（有向境界ボックス）の衝突を判定します。
  */
-bool CheckSphereOBB(const XMFLOAT3 &spherePosition, float radius,
-                    const XMFLOAT3 &boxPosition, const XMFLOAT3 &boxSize,
-                    const XMFLOAT4 &boxRotation, XMVECTOR &outNormal,
+bool CheckSphereOBB(const DirectX::XMFLOAT3 &spherePosition, float radius,
+                    const DirectX::XMFLOAT3 &boxPosition, const DirectX::XMFLOAT3 &boxSize,
+                    const DirectX::XMFLOAT4 &boxRotation, DirectX::XMVECTOR &outNormal,
                     float &outDepth);
 
 /** @brief 地形データの指定座標における高低差と法線をサンプリングします。 */
@@ -190,16 +188,16 @@ struct PhysicsUpdateContext {
   core::GameContext &gameContext;
   float subDt = 0.0f;
   int subSteps = 0;
-  XMVECTOR gravity = XMVectorZero();
+  DirectX::XMVECTOR gravity = DirectX::XMVectorZero();
   TerrainData *terrainData = nullptr;
   ecs::Entity terrainEntity = ecs::NULL_ENTITY;
-  GolfGameState *golfState = nullptr;
+  game::components::GolfGameState *golfState = nullptr;
   ecs::Entity ballEntity = ecs::NULL_ENTITY;
   const HoleSpatialGrid &holeGrid;
   const StaticBodySpatialGrid &staticBodyGrid;
   float maxHoleQueryRange = 0.5f;
   std::vector<BodyInfo> &dynamicBodies;
-  CollisionEvents &events;
+  game::components::CollisionEvents &events;
   PhysicsPerfStats &perfStats;
   uint32_t &jitterCursor;
   float &rollingAudioTimer;

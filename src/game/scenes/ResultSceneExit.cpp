@@ -5,6 +5,7 @@
 
 #define NOMINMAX
 #include "ResultScene.h"
+#include "ResultSceneRandom.h"
 #include "../../audio/AudioSystem.h"
 #include "../../core/GameContext.h"
 #include "../../core/Input.h"
@@ -83,16 +84,16 @@ void ResultScene::LaunchVolley() {
     for (int i = 0; i < m_shellsPerVolley; ++i) {
         HanabiShell shell;
         shell.pos = {
-            (static_cast<float>(rand() % 200) / 10.0f) - 10.0f,
+            result_scene_detail::RandomRange(-10.0f, 10.0f),
             0.0f,
-            (static_cast<float>(rand() % 200) / 10.0f) - 10.0f
+            result_scene_detail::RandomRange(-10.0f, 10.0f)
         };
 
         // Launch up
         shell.vel = {
-            (static_cast<float>(rand() % 40) / 10.0f) - 2.0f,
-            5.0f + (static_cast<float>(rand() % 40) / 10.0f),
-            (static_cast<float>(rand() % 40) / 10.0f) - 2.0f
+            result_scene_detail::RandomRange(-2.0f, 2.0f),
+            5.0f + result_scene_detail::RandomRange(0.0f, 4.0f),
+            result_scene_detail::RandomRange(-2.0f, 2.0f)
         };
         m_shells.push_back(shell);
     }

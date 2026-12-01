@@ -16,15 +16,14 @@
 namespace game::systems {
 
 using Microsoft::WRL::ComPtr;
-using namespace DirectX;
 
 /**
  * @brief パーティクル用頂点
 */
 struct ParticleVertex {
-  XMFLOAT3 position;
-  XMFLOAT2 texCoord;
-  XMFLOAT4 color;
+  DirectX::XMFLOAT3 position;
+  DirectX::XMFLOAT2 texCoord;
+  DirectX::XMFLOAT4 color;
   float size;
 };
 
@@ -129,9 +128,11 @@ public:
    * @param cameraUp カメラ上ベクトル（ビルボード用）
 */
   void Render(ID3D11DeviceContext *context,
-              const std::vector<Particle> &particles, const XMMATRIX &view,
-              const XMMATRIX &proj, const XMFLOAT3 &cameraRight,
-              const XMFLOAT3 &cameraUp) {
+              const std::vector<Particle> &particles, const DirectX::XMMATRIX &view,
+              const DirectX::XMMATRIX &proj, const DirectX::XMFLOAT3 &cameraRight,
+              const DirectX::XMFLOAT3 &cameraUp) {
+    using namespace DirectX;
+
     if (!m_initialized || particles.empty())
       return;
 
@@ -212,7 +213,7 @@ public:
 
 private:
   struct ParticleConstants {
-    XMMATRIX viewProj;
+    DirectX::XMMATRIX viewProj;
   };
 
   static constexpr int kMaxParticles = 1000;

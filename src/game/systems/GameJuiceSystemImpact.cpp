@@ -5,6 +5,7 @@
 
 #include "GameJuiceSystem.h"
 #include "GameJuiceVisualRules.h"
+#include "ParticleShapes.h"
 #include "../utils/GameplayPhysicsConstants.h"
 #include "../../core/GameContext.h"
 #include "../../core/Logger.h"
@@ -41,13 +42,13 @@ void GameJuiceSystem::CreateImpactParticleEntities(core::GameContext &ctx) {
 
     auto &mr = ctx.world.Add<MeshRenderer>(e);
     mr.mesh = ctx.resource.LoadMesh("builtin/quad");
-    mr.shader = ctx.resource.LoadShader("Particle", L"shaders/ParticleVS.hlsl",
-                                        L"shaders/ParticlePS.hlsl");
+    mr.shader = ctx.resource.LoadShader("Particle", L"Assets/shaders/ParticleVS.hlsl",
+                                        L"Assets/shaders/ParticlePS.hlsl");
     mr.color = {1.0f, 0.8f, 0.2f, 1.0f}; // 黄金色
     mr.isVisible = false;
     mr.isTransparent = true;
     mr.blendMode = BlendMode::Alpha;
-    mr.customFlags = {0, 0, 0, 0};
+    mr.customFlags = {game::particle::shape::kNone, game::particle::variant::kDefault, 0.0f, 0.0f};
 
     ImpactParticle particle;
     particle.entity = e;
@@ -63,7 +64,7 @@ void GameJuiceSystem::TriggerImpactEffect(core::GameContext &ctx,
   LOG_DEBUG("GameJuice",
             "Impact effect triggered at ({:.2f}, {:.2f}, {:.2f}) power={:.2f} "
             "judge={}",
-            position.x, position.y, position.z, power, (int)judge);
+            position.x, position.y, position.z, power, static_cast<int>(judge));
 
   // 演出テンポ: ヒットストップ + FOVパンチ
   TriggerHitStop(0.06f + power * 0.04f);
@@ -113,13 +114,13 @@ void GameJuiceSystem::TriggerImpactEffect(core::GameContext &ctx,
     float layerSpeed = baseSpeed * (1.0f - layerOffset * 0.3f);
 
     // 放射状に速度を設定（スパイラル風）
-    float baseAngle = (float)i / (float)kImpactBurstCount * XM_2PI;
-    float spiralOffset = (float)layer * 0.3f;
+    float baseAngle = static_cast<float>(i) / static_cast<float>(kImpactBurstCount) * XM_2PI;
+    float spiralOffset = static_cast<float>(layer) * 0.3f;
     float angle = baseAngle + spiralOffset;
 
     // 上向きのばらつき（花火風に上に多く）
     float upAngle =
-        XM_PIDIV4 * (1.0f + ((float)(rand() % 100) / 100.0f) * 1.5f);
+        XM_PIDIV4 * (1.0f + Rand01() * 1.5f);
     if (layer == 0)
       upAngle *= 1.3f;
 
@@ -130,13 +131,13 @@ void GameJuiceSystem::TriggerImpactEffect(core::GameContext &ctx,
         std::sin(angle) * std::cos(upAngle) * layerSpeed * spreadFactor;
 
     // ランダムなばらつき
-    p.velocity.x += ((float)(rand() % 100) / 100.0f - 0.5f) * 5.0f;
-    p.velocity.y += ((float)(rand() % 100) / 100.0f) * 3.0f;
-    p.velocity.z += ((float)(rand() % 100) / 100.0f - 0.5f) * 5.0f;
+    p.velocity.x += RandCentered() * 5.0f;
+    p.velocity.y += Rand01() * 3.0f;
+    p.velocity.z += RandCentered() * 5.0f;
 
     // 寿命
     p.lifetime =
-        (0.6f + ((float)(rand() % 100) / 100.0f) * 0.5f + layer * 0.15f) *
+        (0.6f + Rand01() * 0.5f + layer * 0.15f) *
         lifetimeMultiplier;
     p.maxLifetime = p.lifetime;
 
@@ -144,12 +145,12 @@ void GameJuiceSystem::TriggerImpactEffect(core::GameContext &ctx,
     auto *t = ctx.world.Get<Transform>(p.entity);
     if (t) {
       t->position = position;
-      t->position.x += ((float)(rand() % 100) / 100.0f - 0.5f) * 0.3f;
-      t->position.y += 0.1f + ((float)(rand() % 100) / 100.0f) * 0.2f;
-      t->position.z += ((float)(rand() % 100) / 100.0f - 0.5f) * 0.3f;
+      t->position.x += RandCentered() * 0.3f;
+      t->position.y += 0.1f + Rand01() * 0.2f;
+      t->position.z += RandCentered() * 0.3f;
 
       float baseScale = (0.15f + power * 0.1f) * sizeMultiplier;
-      float scaleVar = 0.8f + ((float)(rand() % 100) / 100.0f) * 0.4f;
+      float scaleVar = 0.8f + Rand01() * 0.4f;
       float scale = baseScale * scaleVar;
       t->scale = {scale, scale, scale};
       p.baseScale = scale;
@@ -160,7 +161,7 @@ void GameJuiceSystem::TriggerImpactEffect(core::GameContext &ctx,
       mr->isVisible = true;
       mr->mesh = ctx.resource.LoadMesh("builtin/quad");
       mr->blendMode = BlendMode::Alpha;
-      mr->customFlags = {0, 0, 0, 0};
+      mr->customFlags = {game::particle::shape::kNone, game::particle::variant::kDefault, 0.0f, 0.0f};
       p.kind = ImpactParticleKind::Burst;
       p.angularVelocity = {0, 0, 0};
 
@@ -171,7 +172,7 @@ void GameJuiceSystem::TriggerImpactEffect(core::GameContext &ctx,
       case JudgeType::Great:
         // 金色～白の豪華な爆発
         {
-          float goldShift = (float)(rand() % 100) / 100.0f * 0.3f;
+          float goldShift = Rand01() * 0.3f;
           r = 1.0f;
           g = 0.8f + goldShift;
           b = 0.2f + goldShift * 0.5f;
@@ -185,7 +186,7 @@ void GameJuiceSystem::TriggerImpactEffect(core::GameContext &ctx,
       case JudgeType::Special:
         // 虹色に近い強調
         {
-          float hue = ((float)(rand() % 360)) * (XM_PI / 180.0f);
+          float hue = static_cast<float>(rand() % 360) * (XM_PI / 180.0f);
           r = 0.6f + std::sin(hue) * 0.4f;
           g = 0.6f + std::sin(hue + 2.094f) * 0.4f;
           b = 0.6f + std::sin(hue + 4.188f) * 0.4f;
@@ -288,7 +289,7 @@ void GameJuiceSystem::TriggerShotEffect(core::GameContext &ctx,
       p.kind = ImpactParticleKind::ShotRing;
       mr->mesh = ctx.resource.LoadMesh("builtin/quad");
       mr->blendMode = BlendMode::Add;
-      mr->customFlags = {7.0f, 0.0f, 0.0f, 0.0f};
+      mr->customFlags = {game::particle::shape::kImpactHalo, game::particle::variant::kDefault, 0.0f, 0.0f};
       p.baseScale = 0.32f + power01 * 0.26f + quality * 0.08f;
       p.maxLifetime = 0.20f + quality * 0.07f;
       p.baseColor = ScaleColor(tint, 2.4f + quality * 0.8f, 0.92f);
@@ -300,7 +301,7 @@ void GameJuiceSystem::TriggerShotEffect(core::GameContext &ctx,
       p.kind = ImpactParticleKind::ShotSpark;
       mr->mesh = ctx.resource.LoadMesh("builtin/quad");
       mr->blendMode = BlendMode::Add;
-      mr->customFlags = {0.0f, 1.0f, 0.0f, 0.0f};
+      mr->customFlags = {game::particle::shape::kNone, game::particle::variant::kCrossStar, 0.0f, 0.0f};
       p.baseScale = 0.08f + power01 * 0.07f + Rand01() * 0.04f;
       p.maxLifetime = 0.42f + Rand01() * 0.22f + quality * 0.12f;
       p.baseColor = ScaleColor(tint, 2.0f + quality * 1.1f, 0.95f);
@@ -314,17 +315,17 @@ void GameJuiceSystem::TriggerShotEffect(core::GameContext &ctx,
       p.kind = ImpactParticleKind::ShotDust;
       mr->mesh = ctx.resource.LoadMesh("builtin/quad");
       mr->blendMode = BlendMode::Alpha;
-      float missFlag = 0.0f;
+      float missFlag = game::particle::variant::kDefault;
       float baseScale = 0.14f;
       float maxLifetime = 0.52f;
       XMFLOAT4 baseColor{0.86f, 0.78f, 0.54f, 0.72f};
       if (isMiss) {
-        missFlag = 1.0f;
+        missFlag = game::particle::variant::kDenseCore;
         baseScale = 0.22f;
         maxLifetime = 0.75f;
         baseColor = {0.72f, 0.46f, 0.30f, 0.9f};
       }
-      mr->customFlags = {1.0f, missFlag, 0.0f, 0.0f};
+      mr->customFlags = {game::particle::shape::kSoftCloud, missFlag, 0.0f, 0.0f};
       p.baseScale = baseScale + power01 * 0.08f + Rand01() * 0.06f;
       p.maxLifetime = maxLifetime + Rand01() * 0.24f;
       p.baseColor = baseColor;

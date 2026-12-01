@@ -27,7 +27,7 @@ constexpr TutorialLinkPlacement kLinkPlacements[] = {
 
 } // namespace
 
-bool TutorialCourseLayout::IsPresetPage(const std::string& pageName) const {
+bool TutorialCourseLayout::IsPresetPage(const std::string& pageName) {
     return pageName == "チュートリアル" || pageName == "フェアウェイ";
 }
 

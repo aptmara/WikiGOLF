@@ -69,9 +69,9 @@ public:
     static float ComputeMaxVertexHeight(
         const std::vector<graphics::Vertex>& vertices);
 
-    /** @brief 記事カテゴリとタイトルからバイオーム番号を決めます。*/
-    static int DetermineBiome(const std::vector<std::string>& categories,
-                              const std::string& pageTitle);
+    /** @brief 記事カテゴリとタイトルからバイオームを決めます。*/
+    static Biome DetermineBiome(const std::vector<std::string>& categories,
+                                const std::string& pageTitle);
 };
 
 } // namespace game::systems

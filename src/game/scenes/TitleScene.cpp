@@ -103,7 +103,9 @@ void TitleScene::OnEnter(core::GameContext &ctx) {
         game::systems::TerrainConfig tconf;
         tconf.worldWidth = 150.0f; tconf.worldDepth = 150.0f;
         tconf.resolutionX = 64; tconf.resolutionZ = 64;
-        tconf.baseHeight = 0.0f; tconf.heightScale = 2.5f; tconf.biome = 0;
+        tconf.baseHeight = 0.0f;
+        tconf.heightScale = 2.5f;
+        tconf.biome = game::systems::Biome::Grassland;
         auto tdata = game::systems::TerrainGenerator::GenerateTerrain("TitleSeed", {}, tconf);
 
         LOG_INFO("TitleScene", "Step 10: CreateDynamicMesh");

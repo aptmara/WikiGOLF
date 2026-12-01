@@ -11,6 +11,7 @@
 #include "../systems/AchievementEventBus.h"
 #include "../systems/PlayFabRules.h"
 #include "ModalSceneRender.h"
+#include "../utils/SoundCues.h"
 #include <algorithm>
 #include <thread>
 
@@ -287,7 +288,7 @@ void RankingScene::OnUpdate(core::GameContext &ctx) {
           return;
         }
         if (button.action == "ranking_close") {
-          if (ctx.audio) ctx.audio->PlaySE(ctx, "se_cancel.mp3", 0.5f);
+          if (ctx.audio) ctx.audio->PlaySE(ctx, "se_cancel.mp3", game::sound_volume::kCancel);
           ctx.sceneManager->PopScene();
         } else if (button.action == "ranking_strokes" && !m_enteringName) {
           m_view = View::Strokes;

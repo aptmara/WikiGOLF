@@ -42,25 +42,19 @@ void Input::Update() {
   m_backspacePressed = false;
 }
 
-namespace {
-// TextRenderer::kVirtualWidth/kVirtualHeight と同じ仮想解像度基準値。
-constexpr float kVirtualWidth = 1280.0f;
-constexpr float kVirtualHeight = 720.0f;
-} // namespace
-
 DirectX::XMINT2 Input::ClientToVirtual(int rawX, int rawY) const {
   if (m_windowWidth <= 0 || m_windowHeight <= 0) {
     return {rawX, rawY};
   }
   // 縦横同一倍率でスケールし、余白は中央寄せ（レターボックス/ピラーボックス）にする。
   // TextRenderer::ComputeVirtualToScreenTransform() の逆変換。
-  const float scale = (std::min)(m_windowWidth / kVirtualWidth,
-                                 m_windowHeight / kVirtualHeight);
+  const float scale = (std::min)(m_windowWidth / kVirtualScreenWidth,
+                                 m_windowHeight / kVirtualScreenHeight);
   if (scale <= 0.0f) {
     return {rawX, rawY};
   }
-  const float offsetX = (m_windowWidth - kVirtualWidth * scale) * 0.5f;
-  const float offsetY = (m_windowHeight - kVirtualHeight * scale) * 0.5f;
+  const float offsetX = (m_windowWidth - kVirtualScreenWidth * scale) * 0.5f;
+  const float offsetY = (m_windowHeight - kVirtualScreenHeight * scale) * 0.5f;
   return {static_cast<int>((rawX - offsetX) / scale),
           static_cast<int>((rawY - offsetY) / scale)};
 }

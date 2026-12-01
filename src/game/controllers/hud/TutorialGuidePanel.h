@@ -6,6 +6,7 @@
 
 #include "../../../ecs/Entity.h"
 #include "../../../ecs/EntityOwner.h"
+#include "../../utils/RectRules.h"
 #include "../../utils/TutorialGuideRules.h"
 #include <array>
 #include <cstdint>
@@ -78,8 +79,7 @@ private:
     float width = 0.0f;
     float height = 0.0f;
     bool Contains(float px, float py) const {
-      return width > 0.0f && px >= x && px < x + width && py >= y &&
-             py < y + height;
+      return game::utils::ContainsHalfOpen(x, y, width, height, px, py);
     }
   };
 

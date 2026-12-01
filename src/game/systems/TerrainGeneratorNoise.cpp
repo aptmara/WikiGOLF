@@ -15,6 +15,8 @@
 namespace game::systems {
 
 using namespace DirectX;
+using game::components::TerrainMaterial;
+using game::components::ToMaterialId;
 
 
 
@@ -106,30 +108,30 @@ float DistanceToSegment(float px, float pz, float ax, float az, float bx,
   return std::sqrt(dx * dx + dz * dz);
 }
 
-uint8_t HazardMaterialForBiome(int biome, float roll) {
+uint8_t HazardMaterialForBiome(Biome biome, float roll) {
   switch (biome) {
-  case 1:
+  case Biome::Desert:
     if (roll < 0.65f) {
-      return 2;
+      return ToMaterialId(TerrainMaterial::Bunker);
     }
-    return 7; // Bunker / Stone
-  case 2:
+    return ToMaterialId(TerrainMaterial::Stone);
+  case Biome::Ice:
     if (roll < 0.68f) {
-      return 4;
+      return ToMaterialId(TerrainMaterial::Ice);
     }
-    return 5; // Ice / Water(OB)
-  case 3:
+    return ToMaterialId(TerrainMaterial::Water); // 水は OB
+  case Biome::Rock:
     if (roll < 0.58f) {
-      return 7;
+      return ToMaterialId(TerrainMaterial::Stone);
     }
-    return 6; // Stone / Lava(OB)
-  default:
-    return 2; // Bunker
+    return ToMaterialId(TerrainMaterial::Lava); // 溶岩は OB
+  default: // 草原
+    return ToMaterialId(TerrainMaterial::Bunker);
   }
 }
 
 /**
- * @brief 地形チ（�（タを生成します、（
+ * @brief 地形データを生成します。
 */
 void TerrainGenerator::GenerateBaseHeightMap(
     TerrainData &data, const std::string &text,
@@ -140,7 +142,7 @@ void TerrainGenerator::GenerateBaseHeightMap(
 
   int resX = data.config.resolutionX;
   int resZ = data.config.resolutionZ;
-  int biome = data.config.biome;
+  const Biome biome = data.config.biome;
   float hScale = data.config.heightScale;
   uint32_t terrainSeed = rng();
 
@@ -162,7 +164,7 @@ void TerrainGenerator::GenerateBaseHeightMap(
 
   // 全体をデフォルトで初期化
   for (int i = 0; i < resX * resZ; ++i) {
-    data.materialMap[i] = 1;
+    data.materialMap[i] = ToMaterialId(TerrainMaterial::Rough);
     data.heightMap[i] = data.config.baseHeight;
   }
 
@@ -204,9 +206,9 @@ void TerrainGenerator::GenerateBaseHeightMap(
     float targetV = startV - t * 0.7f;
 
     float swerveAmount = 0.15f;
-    if (biome == 2)
+    if (biome == Biome::Ice)
       swerveAmount = 0.08f;
-    if (biome == 3)
+    if (biome == Biome::Rock)
       swerveAmount = 0.2f;
 
     float targetU = currentU + (dist(rng) - 0.5f) * 2.0f * swerveAmount;
@@ -357,37 +359,37 @@ void TerrainGenerator::GenerateBaseHeightMap(
       }
 
       if (wallFactor > 0.3f) {
-        if (biome == 1) {
-          data.materialMap[idx] = 2;
+        if (biome == Biome::Desert) {
+          data.materialMap[idx] = ToMaterialId(TerrainMaterial::Bunker);
           if (detailNoise > 0.48f) {
-            data.materialMap[idx] = 7;
+            data.materialMap[idx] = ToMaterialId(TerrainMaterial::Stone);
           }
         } else {
-          data.materialMap[idx] = 1;
+          data.materialMap[idx] = ToMaterialId(TerrainMaterial::Rough);
         }
       } else if (corridor < 0.45f) {
-        data.materialMap[idx] = 0;
+        data.materialMap[idx] = ToMaterialId(TerrainMaterial::Fairway);
       } else if (shortcut) {
-        data.materialMap[idx] = 0;
-        if (biome == 2 && materialNoise > 0.3f) {
-          data.materialMap[idx] = 4;
+        data.materialMap[idx] = ToMaterialId(TerrainMaterial::Fairway);
+        if (biome == Biome::Ice && materialNoise > 0.3f) {
+          data.materialMap[idx] = ToMaterialId(TerrainMaterial::Ice);
         }
       } else if (corridor < 0.88f) {
-        data.materialMap[idx] = 1;
+        data.materialMap[idx] = ToMaterialId(TerrainMaterial::Rough);
         if (materialNoise < 0.28f) {
-          data.materialMap[idx] = 0;
+          data.materialMap[idx] = ToMaterialId(TerrainMaterial::Fairway);
         }
       } else if (corridor < 1.45f) {
-        data.materialMap[idx] = 1;
-      } else if (biome == 1) {
+        data.materialMap[idx] = ToMaterialId(TerrainMaterial::Rough);
+      } else if (biome == Biome::Desert) {
         float sandEdge = 1.28f + materialNoise * 0.16f;
         if (corridor > sandEdge) {
-          data.materialMap[idx] = 2;
+          data.materialMap[idx] = ToMaterialId(TerrainMaterial::Bunker);
           if (detailNoise > 0.48f) {
-            data.materialMap[idx] = 7;
+            data.materialMap[idx] = ToMaterialId(TerrainMaterial::Stone);
           }
         } else {
-          data.materialMap[idx] = 1;
+          data.materialMap[idx] = ToMaterialId(TerrainMaterial::Rough);
         }
       } else {
         float hazardChance =
@@ -402,7 +404,7 @@ void TerrainGenerator::GenerateBaseHeightMap(
                              0.5f;
           data.materialMap[idx] = HazardMaterialForBiome(biome, hazardType);
         } else {
-          data.materialMap[idx] = 1;
+          data.materialMap[idx] = ToMaterialId(TerrainMaterial::Rough);
         }
       }
     }
@@ -410,7 +412,7 @@ void TerrainGenerator::GenerateBaseHeightMap(
 }
 
 /**
- * @brief ホ�（ル周辺に平らなプラチ（��フォームを作�（します、（
+ * @brief ホール周辺に平らなプラットフォームを作成します。
 */
 
 } // namespace game::systems

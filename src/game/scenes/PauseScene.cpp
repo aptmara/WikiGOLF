@@ -10,6 +10,8 @@
 #include "../components/UIButton.h"
 #include "../components/UIText.h"
 #include "TitleScene.h"
+#include "../utils/SoundCues.h"
+#include "../../core/ScreenConstants.h"
 
 namespace game::scenes {
 
@@ -32,8 +34,8 @@ void PauseScene::OnEnter(core::GameContext& ctx) {
   overlay.text = L"";
   overlay.x = 0.0f;
   overlay.y = 0.0f;
-  overlay.width = 1280.0f;
-  overlay.height = 720.0f;
+  overlay.width = core::kVirtualScreenWidth;
+  overlay.height = core::kVirtualScreenHeight;
   overlay.style.bgColor = {0.02f, 0.03f, 0.06f, 0.68f};
   overlay.visible = true;
   overlay.layer = static_cast<int>(kOverlayLayer);
@@ -103,7 +105,7 @@ void PauseScene::OnUpdate(core::GameContext& ctx) {
 
   if (ctx.input.GetKeyDown(VK_ESCAPE)) {
     if (ctx.audio) {
-      ctx.audio->PlaySE(ctx, "se_cancel.mp3", 0.45f);
+      ctx.audio->PlaySE(ctx, "se_cancel.mp3", game::sound_volume::kCancel);
     }
     ctx.sceneManager->PopScene();
     return;
@@ -114,7 +116,7 @@ void PauseScene::OnUpdate(core::GameContext& ctx) {
       m_returnToPreviousPage(ctx);
     }
     if (ctx.audio) {
-      ctx.audio->PlaySE(ctx, "se_warp.mp3", 0.75f);
+      ctx.audio->PlaySE(ctx, "se_warp.mp3", game::sound_volume::kWarp);
     }
     ctx.sceneManager->PopScene();
     return;
@@ -129,7 +131,7 @@ void PauseScene::OnUpdate(core::GameContext& ctx) {
 
         if (button.action == "resume") {
           if (ctx.audio) {
-            ctx.audio->PlaySE(ctx, "se_cancel.mp3", 0.45f);
+            ctx.audio->PlaySE(ctx, "se_cancel.mp3", game::sound_volume::kCancel);
           }
           ctx.sceneManager->PopScene();
           return;
@@ -140,7 +142,7 @@ void PauseScene::OnUpdate(core::GameContext& ctx) {
             m_returnToPreviousPage(ctx);
           }
           if (ctx.audio) {
-            ctx.audio->PlaySE(ctx, "se_warp.mp3", 0.75f);
+            ctx.audio->PlaySE(ctx, "se_warp.mp3", game::sound_volume::kWarp);
           }
           ctx.sceneManager->PopScene();
           return;
@@ -148,7 +150,7 @@ void PauseScene::OnUpdate(core::GameContext& ctx) {
 
         if (button.action == "goto_title") {
           if (ctx.audio) {
-            ctx.audio->PlaySE(ctx, "se_cancel.mp3", 0.55f);
+            ctx.audio->PlaySE(ctx, "se_cancel.mp3", game::sound_volume::kCancelToTitle);
           }
           ctx.sceneManager->ResetToScene(std::make_unique<TitleScene>());
         }

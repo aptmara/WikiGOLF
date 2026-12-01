@@ -408,6 +408,23 @@ struct Bisection {
   }
 };
 
+/** @brief 値を LEB128（7 ビットずつの可変長）で書いたときのバイト数を返します。*/
+std::size_t VarintSize(std::uint32_t value) {
+  if (value < (1u << 7)) {
+    return 1;
+  }
+  if (value < (1u << 14)) {
+    return 2;
+  }
+  if (value < (1u << 21)) {
+    return 3;
+  }
+  if (value < (1u << 28)) {
+    return 4;
+  }
+  return 5;
+}
+
 /** @brief 昇順の値列を LEB128 の差分（先頭は -1 からの差、以降は差-1）で書きます。*/
 std::size_t EncodeList(const std::uint32_t *values, std::size_t count,
                        std::uint8_t *out) {
@@ -540,7 +557,7 @@ int main(int argc, char **argv) {
       for (std::uint64_t k = in.Begin(r); k < in.End(r); ++k) {
         std::uint32_t gap = static_cast<std::uint32_t>(in.items[k] - prev - 1);
         prev = in.items[k];
-        bytes += gap < (1u << 7) ? 1 : gap < (1u << 14) ? 2 : gap < (1u << 21) ? 3 : gap < (1u << 28) ? 4 : 5;
+        bytes += VarintSize(gap);
       }
       inLen[r] = static_cast<std::uint32_t>(bytes);
     }

@@ -21,6 +21,7 @@
 #include "../utils/ShotGaugeRules.h"
 #include "../utils/UIConstants.h"
 #include "WikiGolfHUD.h"
+#include "../utils/SoundCues.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -73,7 +74,7 @@ ShotController::ShotEvent ShotController::ProcessShot(core::GameContext& ctx, bo
             shot->powerGaugePos = 0.0f;
             shot->powerGaugeDir = 1.0f;
             if (ctx.audio) {
-                ctx.audio->PlaySE(ctx, "se_shot_charge.mp3", 0.7f);
+                ctx.audio->PlaySE(ctx, "se_shot_charge.mp3", game::sound_volume::kShotChargeStart);
             }
             break;
         }
@@ -100,7 +101,7 @@ ShotController::ShotEvent ShotController::ProcessShot(core::GameContext& ctx, bo
                 shot->powerGaugeDir = 1.0f;
 
                 if (ctx.audio) {
-                    ctx.audio->PlaySE(ctx, "se_shot_charge.mp3", 0.7f);
+                    ctx.audio->PlaySE(ctx, "se_shot_charge.mp3", game::sound_volume::kShotChargeStart);
                 }
             }
         }
@@ -124,7 +125,7 @@ ShotController::ShotEvent ShotController::ProcessShot(core::GameContext& ctx, bo
             }
 
             if (ctx.audio) {
-                ctx.audio->PlaySE(ctx, "se_shot_charge.mp3", 0.5f);
+                ctx.audio->PlaySE(ctx, "se_shot_charge.mp3", game::sound_volume::kShotChargeImpactStage);
             }
             break;
         }
@@ -133,7 +134,7 @@ ShotController::ShotEvent ShotController::ProcessShot(core::GameContext& ctx, bo
         if (ctx.input.GetMouseButtonDown(1)) {
             shot->Reset();
             if (hud) hud->ResetShotUI(ctx);
-            if (ctx.audio) ctx.audio->PlaySE(ctx, "se_cancel.mp3", 0.6f);
+            if (ctx.audio) ctx.audio->PlaySE(ctx, "se_cancel.mp3", game::sound_volume::kCancel);
             break;
         }
 
@@ -190,7 +191,7 @@ ShotController::ShotEvent ShotController::ProcessShot(core::GameContext& ctx, bo
         if (ctx.input.GetMouseButtonDown(1)) {
             shot->Reset();
             if (hud) hud->ResetShotUI(ctx);
-            if (ctx.audio) ctx.audio->PlaySE(ctx, "se_cancel.mp3", 0.6f);
+            if (ctx.audio) ctx.audio->PlaySE(ctx, "se_cancel.mp3", game::sound_volume::kCancel);
             break;
         }
 
@@ -324,11 +325,11 @@ void ShotController::ExecuteShot(core::GameContext& ctx,
 
     if (ctx.audio) {
         if (power > 40.0f) {
-            ctx.audio->PlaySE(ctx, "se_shot_hard.mp3", 0.9f);
+            ctx.audio->PlaySE(ctx, "se_shot_hard.mp3", game::sound_volume::kShotHardHit);
         } else if (power < 15.0f) {
-            ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", 0.7f);
+            ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", game::sound_volume::kShotSoftHit);
         } else {
-            ctx.audio->PlaySE(ctx, "se_shot.mp3", 0.8f);
+            ctx.audio->PlaySE(ctx, "se_shot.mp3", game::sound_volume::kShotNormalHit);
         }
     }
 

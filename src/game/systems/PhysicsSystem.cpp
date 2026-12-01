@@ -1,10 +1,10 @@
 #include "PhysicsSystemInternals.h"
 /**
  * @file PhysicsSystem.cpp
- * @brief 物理��算システム���（�安定版�（�（
+ * @brief 物理計算システム（安定版）
  *
- * ゴルフゲーム向けの安定した物理��ミュレーションを提供、（
- * NaN防止、地形衝突、�（ール吸引を実装��（
+ * ゴルフゲーム向けの安定した物理シミュレーションを提供します。
+ * NaN防止、地形衝突、ホール吸引を実装しています。
 */
 
 #include "PhysicsSystem.h"
@@ -31,6 +31,9 @@
 
 namespace game::systems {
 
+using namespace DirectX;
+using namespace game::components;
+
 void PhysicsSystem(core::GameContext &ctx, float dt) {
   PROFILE_SCOPE("Physics.Update");
   // DTキャップ（ラグスパイク対策）
@@ -38,7 +41,7 @@ void PhysicsSystem(core::GameContext &ctx, float dt) {
       std::min(dt, game::physics::kMaxSimulationDeltaTime); // 最大30FPS分
 
   // 重力
-  const XMVECTOR gravity = XMVectorSet(0.0f, -9.8f, 0.0f, 0.0f);
+  const XMVECTOR gravity = XMVectorSet(0.0f, -game::physics::kGravity, 0.0f, 0.0f);
 
   // イベントリソースの準備
   auto *events = ctx.world.GetGlobal<CollisionEvents>();

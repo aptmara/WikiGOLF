@@ -28,10 +28,14 @@ using namespace DirectX;
 using namespace game::components;
 using namespace juice_detail;
 
+namespace {
+/** @brief 環境粒子の重力加速度[m/s^2]（演出用。物理シミュレーションの値とは独立） */
+constexpr float kParticleGravity = 9.8f;
+} // namespace
+
 void GameJuiceSystem::UpdateEnvironmentParticles(core::GameContext &ctx,
                                                  ecs::Entity targetEntity) {
   const auto *terrain = FindEffectTerrain(ctx);
-  const float gravity = 9.8f;
   const float effectDt =
       std::min(ctx.dt, game::physics::kMaxSimulationDeltaTime);
 
@@ -86,7 +90,7 @@ void GameJuiceSystem::UpdateEnvironmentParticles(core::GameContext &ctx,
         t->scale = {scale * (1.0f + progress * 0.45f),
                     scale * (0.62f + progress * 0.32f), scale};
       } else {
-        float particleGravity = gravity;
+        float particleGravity = kParticleGravity;
         float drag = 0.18f;
         if (p.kind == EnvironmentParticleKind::SandGrain) {
           particleGravity = 13.5f;

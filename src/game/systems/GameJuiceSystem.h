@@ -19,6 +19,36 @@ struct GameContext;
 
 namespace game::systems {
 
+/** @brief 環境粒子（転がり・着地の砂煙や欠片）の種類 */
+enum class EnvironmentParticleKind {
+  GrassClip,
+  SandDust,
+  SandGrain,
+  SandClump,
+  IceShard,
+  IceMist,
+  StoneChip,
+  StoneDust,
+  WaterDrop,
+  WaterMist,
+  Ember,
+  LavaSmoke,
+  GenericDebris
+};
+
+/** @brief 環境粒子1個ぶんの状態 */
+struct EnvironmentParticle {
+  ecs::Entity entity = UINT32_MAX;
+  DirectX::XMFLOAT3 velocity = {0, 0, 0};
+  DirectX::XMFLOAT3 angularVelocity = {0, 0, 0};
+  float lifetime = 0.0f;
+  float maxLifetime = 1.0f;
+  float baseScale = 0.1f;
+  float groundHeight = 0.0f;
+  DirectX::XMFLOAT4 baseColor = {1, 1, 1, 1};
+  EnvironmentParticleKind kind = EnvironmentParticleKind::GrassClip;
+};
+
 /**
  * @brief Game Juice（演出効果）システム
  *
@@ -225,33 +255,6 @@ private:
   static constexpr int kImpactParticleCount = 96; /**< 祝祭を含む粒子数です。*/
 
   // --- 環境エフェクト（転がり・スライド） ---
-  enum class EnvironmentParticleKind {
-    GrassClip,
-    SandDust,
-    SandGrain,
-    SandClump,
-    IceShard,
-    IceMist,
-    StoneChip,
-    StoneDust,
-    WaterDrop,
-    WaterMist,
-    Ember,
-    LavaSmoke,
-    GenericDebris
-  };
-
-  struct EnvironmentParticle {
-    ecs::Entity entity = UINT32_MAX;
-    DirectX::XMFLOAT3 velocity = {0, 0, 0};
-    DirectX::XMFLOAT3 angularVelocity = {0, 0, 0};
-    float lifetime = 0.0f;
-    float maxLifetime = 1.0f;
-    float baseScale = 0.1f;
-    float groundHeight = 0.0f;
-    DirectX::XMFLOAT4 baseColor = {1, 1, 1, 1};
-    EnvironmentParticleKind kind = EnvironmentParticleKind::GrassClip;
-  };
   std::vector<EnvironmentParticle> m_envParticles;
   int m_envWriteIndex = 0;
   float m_envEmitTimer = 0.0f;

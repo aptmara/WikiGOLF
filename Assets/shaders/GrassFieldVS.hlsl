@@ -331,7 +331,8 @@ VS_OUTPUT main(uint vertexId : SV_VertexID, uint instanceId : SV_InstanceID) {
     uint segments = (DrawVertsPerBlade - 1u) / 2u;
     bool isTip = localVertex == DrawVertsPerBlade - 1u;
     float along = isTip ? 1.0f : float(localVertex / 2u) / float(segments);
-    float side = isTip ? 0.0f : ((localVertex & 1u) == 0u ? -1.0f : 1.0f);
+    float sideSign = (localVertex & 1u) == 0u ? -1.0f : 1.0f;
+    float side = isTip ? 0.0f : sideSign;
 
     float time = GrassLight.w;
     BladeMotion motion = EvaluateMotion(blade, g_Wind, GrassWindOrigin.xy, g_Trample,

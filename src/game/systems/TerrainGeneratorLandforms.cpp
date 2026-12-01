@@ -13,14 +13,8 @@ namespace game::systems {
 namespace {
 
 using DirectX::XMFLOAT2;
-
-// 地形マテリアル ID（TerrainMaterialAssets と同じ並び）
-constexpr uint8_t kFairway = 0;
-constexpr uint8_t kSand = 2;
-constexpr uint8_t kGreen = 3;
-constexpr uint8_t kWater = 5;
-constexpr uint8_t kLava = 6;
-constexpr uint8_t kStone = 7;
+using game::components::TerrainMaterial;
+using game::components::ToMaterialId;
 
 // 章の境目を左右方向に曲げる最大量（メートル）
 constexpr float kBoundaryBend = 4.0f;
@@ -203,34 +197,34 @@ float SectionHeightAt(const Section &section, float wz) {
 }
 
 /** @brief 山の最大の高さ（メートル） */
-float MountainScale(int biome) {
+float MountainScale(Biome biome) {
   switch (biome) {
-  case 1: return 11.0f;
-  case 2: return 9.0f;
-  case 3: return 18.0f;
+  case Biome::Desert: return 11.0f;
+  case Biome::Ice: return 9.0f;
+  case Biome::Rock: return 18.0f;
   default: return 13.0f;
   }
 }
 
 /** @brief 山腹の傾き（tan）。ホールから離れるほどこの傾きで高くなる。 */
-float MountainFlank(int biome) {
+float MountainFlank(Biome biome) {
   switch (biome) {
-  case 2: return 0.42f;
-  case 3: return 0.56f;
+  case Biome::Ice: return 0.42f;
+  case Biome::Rock: return 0.56f;
   default: return 0.52f;
   }
 }
 
-float TierScale(int biome) {
+float TierScale(Biome biome) {
   switch (biome) {
-  case 1: return 0.85f; // 砂漠
-  case 2: return 0.55f; // 氷原は穏やかに
-  case 3: return 1.35f; // 岩場は起伏を大きく
+  case Biome::Desert: return 0.85f; // 砂漠
+  case Biome::Ice: return 0.55f; // 氷原は穏やかに
+  case Biome::Rock: return 1.35f; // 岩場は起伏を大きく
   default: return 1.0f;
   }
 }
 
-LandformTheme PickTheme(int biome, std::mt19937 &rng, LandformTheme previous) {
+LandformTheme PickTheme(Biome biome, std::mt19937 &rng, LandformTheme previous) {
   // バイオームごとに出やすいテーマを変える（重複可で重み付け）。
   static constexpr LandformTheme kMeadow[] = {
       LandformTheme::RollingHills, LandformTheme::RollingHills,
@@ -247,9 +241,9 @@ LandformTheme PickTheme(int biome, std::mt19937 &rng, LandformTheme previous) {
   const LandformTheme *table = kMeadow;
   size_t count = std::size(kMeadow);
   switch (biome) {
-  case 1: table = kDesert; count = std::size(kDesert); break;
-  case 2: table = kIce; count = std::size(kIce); break;
-  case 3: table = kRock; count = std::size(kRock); break;
+  case Biome::Desert: table = kDesert; count = std::size(kDesert); break;
+  case Biome::Ice: table = kIce; count = std::size(kIce); break;
+  case Biome::Rock: table = kRock; count = std::size(kRock); break;
   default: break;
   }
   std::uniform_int_distribution<size_t> pick(0, count - 1);
@@ -327,17 +321,20 @@ ThemeSample EvaluateTheme(const Section &section, float wx, float wz,
 }
 
 /** @brief バイオームの主な地面と、アクセントの地表（どちらも OB ではない）。 */
-uint8_t GroundMaterial(int biome) { return biome == 1 ? kSand : 1; }
-uint8_t AccentMaterial(int biome) {
+uint8_t GroundMaterial(Biome biome) {
+  return biome == Biome::Desert ? ToMaterialId(TerrainMaterial::Bunker)
+                                : ToMaterialId(TerrainMaterial::Rough);
+}
+uint8_t AccentMaterial(Biome biome) {
   switch (biome) {
-  case 1: return kStone;
-  case 2: return 4; // 氷
-  case 3: return kStone;
-  default: return kSand;
+  case Biome::Desert: return ToMaterialId(TerrainMaterial::Stone);
+  case Biome::Ice: return ToMaterialId(TerrainMaterial::Ice);
+  case Biome::Rock: return ToMaterialId(TerrainMaterial::Stone);
+  default: return ToMaterialId(TerrainMaterial::Bunker);
   }
 }
 
-PatternShape MakePatternShape(int biome, uint32_t seed) {
+PatternShape MakePatternShape(Biome biome, uint32_t seed) {
   std::mt19937 rng(seed ^ 0x9a7eu);
   std::uniform_real_distribution<float> dist01(0.0f, 1.0f);
   static constexpr SurfacePattern kPatterns[] = {
@@ -346,7 +343,7 @@ PatternShape MakePatternShape(int biome, uint32_t seed) {
   PatternShape shape;
   shape.pattern = kPatterns[static_cast<size_t>(dist01(rng) * 5.999f)];
   // 氷原は氷の上でボールが止まりにくいので、氷が広がる模様を避ける。
-  if (biome == 2 && shape.pattern == SurfacePattern::Wasteland) {
+  if (biome == Biome::Ice && shape.pattern == SurfacePattern::Wasteland) {
     shape.pattern = SurfacePattern::Islands;
   }
   shape.scale = 0.6f + dist01(rng) * 1.4f;
@@ -363,7 +360,7 @@ PatternShape MakePatternShape(int biome, uint32_t seed) {
  * @brief 章の模様から地表を決めます。
  * @return 変更しない場合は current をそのまま返す。
  */
-uint8_t EvaluatePattern(const PatternShape &shape, int biome, float wx, float wz,
+uint8_t EvaluatePattern(const PatternShape &shape, Biome biome, float wx, float wz,
                         float worldW, uint8_t current) {
   // 回転・伸長した座標
   const float u = (shape.cosAngle * wx - shape.sinAngle * wz) / (shape.scale * shape.stretch);
@@ -378,28 +375,29 @@ uint8_t EvaluatePattern(const PatternShape &shape, int biome, float wx, float wz
   case SurfacePattern::Corridor:
     return current;
   case SurfacePattern::Islands:
-    return noise(14.0f, 0x11u) > 0.15f + shape.threshold ? kFairway : ground;
+    return noise(14.0f, 0x11u) > 0.15f + shape.threshold ? ToMaterialId(TerrainMaterial::Fairway) : ground;
   case SurfacePattern::Stripes: {
     const float stripe = std::sin(u / 2.2f + noise(30.0f, 0x21u) * 1.5f);
-    return stripe > shape.threshold ? kFairway : 1;
+    return stripe > shape.threshold ? ToMaterialId(TerrainMaterial::Fairway)
+                                       : ToMaterialId(TerrainMaterial::Rough);
   }
   case SurfacePattern::Outcrops: {
     const float n = noise(10.0f, 0x31u);
     if (n > 0.38f + shape.threshold) return accent;
-    if (n < -0.35f) return kFairway;
+    if (n < -0.35f) return ToMaterialId(TerrainMaterial::Fairway);
     return current;
   }
   case SurfacePattern::Wasteland: {
     const float center =
         worldW * (0.5f + 0.32f * std::sin(wz / (38.0f * shape.scale) +
                                           static_cast<float>(shape.seed % 97u)));
-    if (std::abs(wx - center) < 5.0f + 3.0f * noise(20.0f, 0x41u)) return kFairway;
+    if (std::abs(wx - center) < 5.0f + 3.0f * noise(20.0f, 0x41u)) return ToMaterialId(TerrainMaterial::Fairway);
     return noise(12.0f, 0x42u) > 0.35f + shape.threshold ? accent : ground;
   }
   case SurfacePattern::Mosaic: {
     const float n = noise(9.0f, 0x51u);
-    if (n < -0.18f + shape.threshold) return 1;
-    if (n < 0.28f + shape.threshold) return kFairway;
+    if (n < -0.18f + shape.threshold) return ToMaterialId(TerrainMaterial::Rough);
+    if (n < 0.28f + shape.threshold) return ToMaterialId(TerrainMaterial::Fairway);
     return accent;
   }
   }
@@ -485,11 +483,10 @@ void ApplyLandforms(TerrainData &data, const std::string &seedText,
   const int resZ = data.config.resolutionZ;
   const float worldW = data.config.worldWidth;
   const float worldD = data.config.worldDepth;
-  if (resX < 2 || resZ < 2 || worldW <= 0.0f || worldD <= 0.0f ||
-      data.heightMap.size() < static_cast<size_t>(resX) * resZ) {
+  if (!HasValidTerrainGrid(data)) {
     return;
   }
-  const int biome = data.config.biome;
+  const Biome biome = data.config.biome;
   // 章の配置やテーマはコースを基準に決め、延長地形でも同じ章がコースの外へ続くようにする。
   const CourseFrame frame = CourseFrameOf(data.config);
   const float courseW = frame.width;
@@ -767,11 +764,11 @@ void ApplyLandforms(TerrainData &data, const std::string &seedText,
 
       // テーマに合わせた地表。ホール周辺の緑は触らない。
       uint8_t &material = data.materialMap[idx];
-      if (material == kGreen) continue;
+      if (material == ToMaterialId(TerrainMaterial::Green)) continue;
 
       // 章の地表の模様。境目では前後の章の模様をノイズで散らしながら入れ替える。
       // 水や溶岩（OB）はそのまま残す。
-      if (material != kWater && material != kLava) {
+      if (material != ToMaterialId(TerrainMaterial::Water) && material != ToMaterialId(TerrainMaterial::Lava)) {
         size_t patternSection = a;
         if (a != b) {
           const float scatter =
@@ -782,18 +779,19 @@ void ApplyLandforms(TerrainData &data, const std::string &seedText,
                                    courseW, material);
       }
       const bool summit = mountain > std::max(4.0f, mountainScale * 0.45f);
-      if (summit && biome == 2) {
-        material = 4; // 山頂の氷
-      } else if (summit && biome != 0) {
-        material = kStone;
+      if (summit && biome == Biome::Ice) {
+        material = ToMaterialId(TerrainMaterial::Ice); // 山頂の氷
+      } else if (summit && biome != Biome::Grassland) {
+        material = ToMaterialId(TerrainMaterial::Stone);
       } else if (dominant.basin && mountain < 0.5f) {
-        if (biome == 2) material = kWater;
-        else if (biome == 3) material = kLava;
-        else if (biome == 1) material = kSand;
-      } else if (dominant.rocky && (biome == 1 || biome == 3)) {
-        material = kStone;
-      } else if (dominant.sandy && biome == 1) {
-        material = kSand;
+        // 窪地の地表：氷原は水、岩場は溶岩、砂漠は砂（草原は変えない）。
+        if (biome == Biome::Ice) material = ToMaterialId(TerrainMaterial::Water);
+        else if (biome == Biome::Rock) material = ToMaterialId(TerrainMaterial::Lava);
+        else if (biome == Biome::Desert) material = ToMaterialId(TerrainMaterial::Bunker);
+      } else if (dominant.rocky && (biome == Biome::Desert || biome == Biome::Rock)) {
+        material = ToMaterialId(TerrainMaterial::Stone);
+      } else if (dominant.sandy && biome == Biome::Desert) {
+        material = ToMaterialId(TerrainMaterial::Bunker);
       }
     }
   }

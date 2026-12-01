@@ -5,6 +5,7 @@
 
 #include "GrassFieldBuilder.h"
 #include "GrassFieldRules.h"
+#include "../components/WikiComponents.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -14,10 +15,8 @@ namespace game::systems {
 
 namespace {
 
-/** @brief TerrainMaterial（WikiComponents.h）の値 */
-constexpr uint8_t kMaterialFairway = 0;
-constexpr uint8_t kMaterialRough = 1;
-constexpr uint8_t kMaterialGreen = 3;
+using game::components::TerrainMaterial;
+using game::components::ToMaterialId;
 
 constexpr float kInfiniteDistance = 1.0e9f;
 /**
@@ -266,17 +265,17 @@ BuildGrassField(const GrassFieldTerrainView &terrain,
       const uint8_t material =
           terrain.materials[static_cast<size_t>(gz) * terrain.resolutionX + gx];
       const size_t index = static_cast<size_t>(z) * resX + x;
-      const bool grass = material == kMaterialFairway ||
-                         material == kMaterialRough ||
-                         material == kMaterialGreen;
+      const bool grass = material == ToMaterialId(TerrainMaterial::Fairway) ||
+                         material == ToMaterialId(TerrainMaterial::Rough) ||
+                         material == ToMaterialId(TerrainMaterial::Green);
       if (options.everythingIsRough) {
         isRough[index] = 1;
         continue;
       }
-      isRough[index] = material == kMaterialRough ? 1 : 0;
+      isRough[index] = material == ToMaterialId(TerrainMaterial::Rough) ? 1 : 0;
       isTurf[index] =
-          (material == kMaterialFairway || material == kMaterialGreen) ? 1 : 0;
-      isGreen[index] = material == kMaterialGreen ? 1 : 0;
+          (material == ToMaterialId(TerrainMaterial::Fairway) || material == ToMaterialId(TerrainMaterial::Green)) ? 1 : 0;
+      isGreen[index] = material == ToMaterialId(TerrainMaterial::Green) ? 1 : 0;
       isBlocked[index] = grass ? 0 : 1;
     }
   }

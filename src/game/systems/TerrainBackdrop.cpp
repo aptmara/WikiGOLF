@@ -15,12 +15,8 @@
 namespace game::systems {
 namespace {
 
-constexpr uint8_t kFairway = 0;
-constexpr uint8_t kRough = 1;
-constexpr uint8_t kSand = 2;
-constexpr uint8_t kGreen = 3;
-constexpr uint8_t kIce = 4;
-constexpr uint8_t kStone = 7;
+using game::components::TerrainMaterial;
+using game::components::ToMaterialId;
 
 /** @brief コース格子の連続座標（範囲内に丸めたもの）。 */
 struct GridPosition {
@@ -101,11 +97,11 @@ struct BackdropStyle {
   float terrace;     // 段丘の段の高さ（0 で無効）
 };
 
-BackdropStyle StyleForBiome(int biome) {
+BackdropStyle StyleForBiome(Biome biome) {
   switch (biome) {
-  case 1: return {42.0f, 0.10f, 7.0f};  // 砂漠: 段になったメサ
-  case 2: return {48.0f, 0.22f, 0.0f};  // 氷原: 雪をかぶった峰
-  case 3: return {62.0f, 0.40f, 0.0f};  // 岩場: 切り立った岩山
+  case Biome::Desert: return {42.0f, 0.10f, 7.0f};  // 砂漠: 段になったメサ
+  case Biome::Ice: return {48.0f, 0.22f, 0.0f};  // 氷原: 雪をかぶった峰
+  case Biome::Rock: return {62.0f, 0.40f, 0.0f};  // 岩場: 切り立った岩山
   default: return {42.0f, 0.16f, 0.0f}; // 草原: 緑の山
   }
 }
@@ -117,24 +113,24 @@ struct MountainBand {
 };
 
 // 頂点ごとに何度も引くので、毎回 vector を作らず固定の表を返す。
-constexpr MountainBand kDesertBands[] = {{0.0f, kSand}, {0.7f, kStone}};
-constexpr MountainBand kIceBands[] = {{0.0f, kRough}, {0.2f, kStone}, {0.38f, kIce}};
-constexpr MountainBand kRockBands[] = {{0.0f, kRough}, {0.12f, kStone}};
-constexpr MountainBand kGrassBands[] = {{0.0f, kRough}, {0.62f, kStone}};
+constexpr MountainBand kDesertBands[] = {{0.0f, ToMaterialId(TerrainMaterial::Bunker)}, {0.7f, ToMaterialId(TerrainMaterial::Stone)}};
+constexpr MountainBand kIceBands[] = {{0.0f, ToMaterialId(TerrainMaterial::Rough)}, {0.2f, ToMaterialId(TerrainMaterial::Stone)}, {0.38f, ToMaterialId(TerrainMaterial::Ice)}};
+constexpr MountainBand kRockBands[] = {{0.0f, ToMaterialId(TerrainMaterial::Rough)}, {0.12f, ToMaterialId(TerrainMaterial::Stone)}};
+constexpr MountainBand kGrassBands[] = {{0.0f, ToMaterialId(TerrainMaterial::Rough)}, {0.62f, ToMaterialId(TerrainMaterial::Stone)}};
 
-std::span<const MountainBand> MountainBands(int biome) {
+std::span<const MountainBand> MountainBands(Biome biome) {
   switch (biome) {
-  case 1: return kDesertBands;
-  case 2: return kIceBands;
-  case 3: return kRockBands;
+  case Biome::Desert: return kDesertBands;
+  case Biome::Ice: return kIceBands;
+  case Biome::Rock: return kRockBands;
   default: return kGrassBands;
   }
 }
 
 /** @brief 山並みの地表マテリアル。境目はノイズで散らし、等高線状の直線にしない。 */
-uint8_t MountainMaterial(int biome, float relative, bool riser, float jitter) {
-  if (biome == 1 && riser) {
-    return kStone; // メサの崖は岩肌
+uint8_t MountainMaterial(Biome biome, float relative, bool riser, float jitter) {
+  if (biome == Biome::Desert && riser) {
+    return ToMaterialId(TerrainMaterial::Stone); // メサの崖は岩肌
   }
   const auto bands = MountainBands(biome);
   const float jittered = relative + jitter * 0.12f;
@@ -146,7 +142,7 @@ uint8_t MountainMaterial(int biome, float relative, bool riser, float jitter) {
 }
 
 /** @brief 山並みの地表の色。段の境目をなめらかに混ぜる。 */
-DirectX::XMFLOAT3 MountainColor(int biome, float relative, bool riser) {
+DirectX::XMFLOAT3 MountainColor(Biome biome, float relative, bool riser) {
   const auto bands = MountainBands(biome);
   DirectX::XMFLOAT3 color = TerrainMaterialMapColor(bands.front().material);
   for (size_t i = 1; i < bands.size(); ++i) {
@@ -155,8 +151,8 @@ DirectX::XMFLOAT3 MountainColor(int biome, float relative, bool riser) {
     const DirectX::XMFLOAT3 next = TerrainMaterialMapColor(bands[i].material);
     color = {Lerp(color.x, next.x, t), Lerp(color.y, next.y, t), Lerp(color.z, next.z, t)};
   }
-  if (biome == 1 && riser) {
-    const DirectX::XMFLOAT3 stone = TerrainMaterialMapColor(kStone);
+  if (biome == Biome::Desert && riser) {
+    const DirectX::XMFLOAT3 stone = TerrainMaterialMapColor(ToMaterialId(TerrainMaterial::Stone));
     color = {Lerp(color.x, stone.x, 0.7f), Lerp(color.y, stone.y, 0.7f),
              Lerp(color.z, stone.z, 0.7f)};
   }
@@ -215,8 +211,8 @@ TerrainBackdropSample SampleBackdrop(const TerrainData &data, float worldX,
       groundMaterial = CourseMaterial(*extension, worldX, worldZ);
     }
   }
-  if (groundMaterial == kGreen) {
-    groundMaterial = kFairway; // グリーンはコース内だけのもの
+  if (groundMaterial == ToMaterialId(TerrainMaterial::Green)) {
+    groundMaterial = ToMaterialId(TerrainMaterial::Fairway); // グリーンはコース内だけのもの
   }
 
   // 山並み。ノイズはワールド座標で取るので、四方と角で形がつながる。
@@ -254,7 +250,7 @@ TerrainBackdropSample SampleBackdrop(const TerrainData &data, float worldX,
   const auto bands = MountainBands(data.config.biome);
   const float firstBand = bands.size() > 1 ? bands[1].threshold : 1.0f;
   const bool mountainSurface =
-      (data.config.biome == 1 && riser) || relative + bandJitter * 0.12f >= firstBand;
+      (data.config.biome == Biome::Desert && riser) || relative + bandJitter * 0.12f >= firstBand;
   sample.material = mountainSurface
                         ? MountainMaterial(data.config.biome, relative, riser, bandJitter)
                         : groundMaterial;
@@ -282,8 +278,7 @@ std::vector<TerrainBackdropChunk> BuildTerrainBackdrop(const TerrainData &data,
   const int resZ = data.config.resolutionZ;
   const float worldW = data.config.worldWidth;
   const float worldD = data.config.worldDepth;
-  if (resX < 2 || resZ < 2 || worldW <= 0.0f || worldD <= 0.0f ||
-      data.heightMap.size() < static_cast<size_t>(resX) * resZ) {
+  if (!HasValidTerrainGrid(data)) {
     return chunks;
   }
   const float halfW = worldW * 0.5f;

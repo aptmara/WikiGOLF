@@ -15,6 +15,7 @@
 #include "../components/WikiComponents.h"
 #include "../scenes/HoleVisualRules.h"
 #include "../utils/ProceduralFlag.h"
+#include "../../core/ScreenConstants.h"
 #include <algorithm>
 #include <cmath>
 
@@ -26,7 +27,6 @@ constexpr int kLayerLine = 30;
 constexpr int kLayerCup = 31;
 constexpr int kLayerText = 32;
 
-constexpr float kVirtualWidth = 1280.0f;
 constexpr float kTextMargin = 40.0f;      ///< 画面の左右で文字を寄せる限界
 constexpr float kLineThickness = 3.0f;
 constexpr float kDashLength = 10.0f;      ///< 最短手数が未計算のときの点線
@@ -310,12 +310,12 @@ void GoalRouteEffect::CreateLabels(core::GameContext &ctx,
       utils::SelectRouteGoalTitleFontSize(content.goalTitle.size()), kInkColor,
       graphics::TextAlign::Center);
   const float goalCenter = utils::kRouteEndX + 20.0f;
-  const float rightLimit = kVirtualWidth - kTextMargin;
+  const float rightLimit = core::kVirtualScreenWidth - kTextMargin;
   float goalX = goalCenter - (rightLimit - goalCenter);
   float goalWidth = (rightLimit - goalCenter) * 2.0f;
   if (!FitsOnOneLine(ctx, content.goalTitle, goalStyle, goalWidth)) {
     goalStyle.align = graphics::TextAlign::Right;
-    goalX = kVirtualWidth * 0.35f;
+    goalX = core::kVirtualScreenWidth * 0.35f;
     goalWidth = rightLimit - goalX;
   }
   const float goalHeight = goalStyle.fontSize * 1.4f;

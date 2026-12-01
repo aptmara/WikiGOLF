@@ -139,7 +139,7 @@ void TerrainGenerator::GenerateVisualMaterialColors(TerrainData &data) {
 }
 
 /**
- * @brief 地形の法線を計算します、（
+ * @brief 地形の法線を計算します。
 */
 void TerrainGenerator::CalculateNormals(TerrainData &data) {
   int resX = data.config.resolutionX;
@@ -179,7 +179,7 @@ void TerrainGenerator::CalculateNormals(TerrainData &data) {
 }
 
 /**
- * @brief 地形メチ（��ュを生成します、（
+ * @brief 地形メッシュを生成します。
 */
 
 } // namespace game::systems

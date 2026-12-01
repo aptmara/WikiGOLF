@@ -8,6 +8,7 @@
 #include "../utils/TutorialGuideRules.h"
 #include "../../audio/AudioSystem.h"
 #include "../../ecs/World.h"
+#include "../utils/SoundCues.h"
 
 namespace game::controllers {
 
@@ -53,7 +54,7 @@ void TutorialOverlayController::TriggerStepClear(core::GameContext& ctx,
     m_stepClearTimer = 0.0f;
     m_panel.PlayStepClear(ctx);
     // 打球音と聞き分けられるよう、高めの音程で短く鳴らす。
-    if (ctx.audio) ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", 0.45f, 0.6f);
+    if (ctx.audio) ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", game::sound_volume::kTutorialStepClear, 0.6f);
 }
 
 } // namespace game::controllers

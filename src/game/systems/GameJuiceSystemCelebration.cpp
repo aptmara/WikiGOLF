@@ -5,6 +5,7 @@
 
 #include "GameJuiceSystem.h"
 #include "GameJuiceVisualRules.h"
+#include "ParticleShapes.h"
 #include "../utils/GameplayPhysicsConstants.h"
 #include "../../core/GameContext.h"
 #include "../../core/Logger.h"
@@ -67,7 +68,7 @@ void GameJuiceSystem::TriggerConfetti(core::GameContext &ctx,
       p.kind = ImpactParticleKind::Glint;
       mr->mesh = ctx.resource.LoadMesh("builtin/quad");
       mr->blendMode = BlendMode::Add;
-      mr->customFlags = {0.0f, 1.0f, 0.0f, 0.0f};
+      mr->customFlags = {game::particle::shape::kNone, game::particle::variant::kCrossStar, 0.0f, 0.0f};
       p.maxLifetime = 0.45f + Rand01() * 0.18f;
       p.baseScale = 0.55f + burstPower * 0.28f + Rand01() * 0.18f;
       p.baseColor = {2.8f, 2.35f, 1.05f, 0.95f};
@@ -78,7 +79,7 @@ void GameJuiceSystem::TriggerConfetti(core::GameContext &ctx,
       p.kind = ImpactParticleKind::Star;
       mr->mesh = ctx.resource.LoadMesh("builtin/quad");
       mr->blendMode = BlendMode::Add;
-      mr->customFlags = {0.0f, 1.0f, 0.0f, 0.0f};
+      mr->customFlags = {game::particle::shape::kNone, game::particle::variant::kCrossStar, 0.0f, 0.0f};
       p.maxLifetime = 1.05f + Rand01() * 0.75f;
       p.baseScale = 0.18f + burstPower * 0.08f + Rand01() * 0.12f;
       p.baseColor = ScaleColor(CupInSparkleColor(i), 1.65f + Rand01() * 0.75f,
@@ -90,7 +91,7 @@ void GameJuiceSystem::TriggerConfetti(core::GameContext &ctx,
       p.kind = ImpactParticleKind::Sparkle;
       mr->mesh = ctx.resource.LoadMesh("builtin/quad");
       mr->blendMode = BlendMode::Add;
-      mr->customFlags = {0.0f, 1.0f, 0.0f, 0.0f};
+      mr->customFlags = {game::particle::shape::kNone, game::particle::variant::kCrossStar, 0.0f, 0.0f};
       p.maxLifetime = 0.65f + Rand01() * 0.55f;
       p.baseScale = 0.08f + burstPower * 0.035f + Rand01() * 0.055f;
       p.baseColor = {2.4f, 2.1f, 0.85f, 0.9f};
@@ -101,7 +102,7 @@ void GameJuiceSystem::TriggerConfetti(core::GameContext &ctx,
       p.kind = ImpactParticleKind::Confetti;
       mr->mesh = ctx.resource.LoadMesh("builtin/cube");
       mr->blendMode = BlendMode::Alpha;
-      mr->customFlags = {0.0f, 0.0f, 0.0f, 0.0f};
+      mr->customFlags = {game::particle::shape::kNone, game::particle::variant::kDefault, 0.0f, 0.0f};
       p.maxLifetime = 1.1f + Rand01() * 0.55f;
       p.baseScale = 0.08f + burstPower * 0.05f + Rand01() * 0.04f;
       p.baseColor = ScaleColor(CupInSparkleColor(i + 3), 1.05f, 1.0f);
@@ -193,7 +194,7 @@ void GameJuiceSystem::TriggerRippleEffect(core::GameContext &ctx,
     if (auto *mr = ctx.world.Get<MeshRenderer>(r.entity)) {
       mr->isVisible = true;
       mr->color = r.baseColor;
-      mr->customFlags = {5.0f, layerRatio, 0.0f, 0.0f};
+      mr->customFlags = {game::particle::shape::kGroundRing, layerRatio, 0.0f, 0.0f};
     }
   }
 }

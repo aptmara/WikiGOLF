@@ -152,7 +152,7 @@ float TerrainLayoutRules::ComputeMaxVertexHeight(
     return maxHeight;
 }
 
-int TerrainLayoutRules::DetermineBiome(
+Biome TerrainLayoutRules::DetermineBiome(
     const std::vector<std::string>& categories,
     const std::string& pageTitle) {
     for (const auto& category : categories) {
@@ -161,7 +161,7 @@ int TerrainLayoutRules::DetermineBiome(
             category.find("事件") != std::string::npos ||
             category.find("政治") != std::string::npos ||
             category.find("古代") != std::string::npos) {
-            return 1;
+            return Biome::Desert;
         }
         if (category.find("科学") != std::string::npos ||
             category.find("技術") != std::string::npos ||
@@ -169,7 +169,7 @@ int TerrainLayoutRules::DetermineBiome(
             category.find("物理") != std::string::npos ||
             category.find("コンピュータ") != std::string::npos ||
             category.find("宇宙") != std::string::npos) {
-            return 2;
+            return Biome::Ice;
         }
         if (category.find("地理") != std::string::npos ||
             category.find("地形") != std::string::npos ||
@@ -177,12 +177,12 @@ int TerrainLayoutRules::DetermineBiome(
             category.find("植物") != std::string::npos ||
             category.find("動物") != std::string::npos ||
             category.find("山") != std::string::npos) {
-            return 3;
+            return Biome::Rock;
         }
     }
 
     std::hash<std::string> hasher;
-    return static_cast<int>(hasher(pageTitle) % 4);
+    return static_cast<Biome>(hasher(pageTitle) % 4);
 }
 
 } // namespace game::systems
