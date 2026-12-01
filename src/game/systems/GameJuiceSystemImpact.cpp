@@ -42,8 +42,8 @@ void GameJuiceSystem::CreateImpactParticleEntities(core::GameContext &ctx) {
 
     auto &mr = ctx.world.Add<MeshRenderer>(e);
     mr.mesh = ctx.resource.LoadMesh("builtin/quad");
-    mr.shader = ctx.resource.LoadShader("Particle", L"shaders/ParticleVS.hlsl",
-                                        L"shaders/ParticlePS.hlsl");
+    mr.shader = ctx.resource.LoadShader("Particle", L"Assets/shaders/ParticleVS.hlsl",
+                                        L"Assets/shaders/ParticlePS.hlsl");
     mr.color = {1.0f, 0.8f, 0.2f, 1.0f}; // 黄金色
     mr.isVisible = false;
     mr.isTransparent = true;

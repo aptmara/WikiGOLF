@@ -18,8 +18,8 @@ void PreloadGameplayResources(core::GameContext& ctx) {
     ctx.resource.LoadMesh("builtin/quad");
     ctx.resource.LoadShader("Basic", L"Assets/shaders/BasicVS.hlsl",
                             L"Assets/shaders/BasicPS.hlsl");
-    ctx.resource.LoadShader("Particle", L"shaders/ParticleVS.hlsl",
-                            L"shaders/ParticlePS.hlsl");
+    ctx.resource.LoadShader("Particle", L"Assets/shaders/ParticleVS.hlsl",
+                            L"Assets/shaders/ParticlePS.hlsl");
     ctx.resource.LoadShader("Terrain", L"Assets/shaders/TerrainVS.hlsl",
                             L"Assets/shaders/TerrainPS.hlsl");
 }

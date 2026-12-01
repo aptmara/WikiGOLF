@@ -101,8 +101,8 @@ void GameJuiceSystem::SpawnSurfaceMark(core::GameContext &ctx,
     if (isEnergyMark) {
       renderer->mesh = ctx.resource.LoadMesh("builtin/cylinder");
       renderer->shader = ctx.resource.LoadShader(
-          "Particle", L"shaders/ParticleVS.hlsl",
-          L"shaders/ParticlePS.hlsl");
+          "Particle", L"Assets/shaders/ParticleVS.hlsl",
+          L"Assets/shaders/ParticlePS.hlsl");
       renderer->blendMode = BlendMode::Add;
       renderer->customFlags = {game::particle::shape::kGroundRing, 0.68f, 0.0f, 0.0f};
     } else {
@@ -222,8 +222,8 @@ void GameJuiceSystem::UpdateSurfaceEffects(core::GameContext &ctx,
     if (useEnergyRing) {
       collarRenderer->mesh = ctx.resource.LoadMesh("builtin/cylinder");
       collarRenderer->shader = ctx.resource.LoadShader(
-          "Particle", L"shaders/ParticleVS.hlsl",
-          L"shaders/ParticlePS.hlsl");
+          "Particle", L"Assets/shaders/ParticleVS.hlsl",
+          L"Assets/shaders/ParticlePS.hlsl");
       collarRenderer->blendMode = BlendMode::Add;
       collarRenderer->customFlags = {game::particle::shape::kGroundRing, 0.35f, 0.0f, 0.0f};
     } else {
@@ -311,8 +311,8 @@ void GameJuiceSystem::CreateRippleEntities(core::GameContext &ctx) {
 
     auto &mr = ctx.world.Add<MeshRenderer>(e);
     mr.mesh = ctx.resource.LoadMesh("builtin/cylinder");
-    mr.shader = ctx.resource.LoadShader("Particle", L"shaders/ParticleVS.hlsl",
-                                        L"shaders/ParticlePS.hlsl");
+    mr.shader = ctx.resource.LoadShader("Particle", L"Assets/shaders/ParticleVS.hlsl",
+                                        L"Assets/shaders/ParticlePS.hlsl");
     mr.isVisible = false;
     mr.isTransparent = true;
     mr.blendMode = BlendMode::Add;

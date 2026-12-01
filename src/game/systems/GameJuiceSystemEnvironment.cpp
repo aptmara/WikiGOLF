@@ -53,8 +53,8 @@ struct EnvParticleTarget {
 };
 
 EnvShaders LoadEnvShaders(core::GameContext &ctx) {
-  return {ctx.resource.LoadShader("Particle", L"shaders/ParticleVS.hlsl",
-                                  L"shaders/ParticlePS.hlsl"),
+  return {ctx.resource.LoadShader("Particle", L"Assets/shaders/ParticleVS.hlsl",
+                                  L"Assets/shaders/ParticlePS.hlsl"),
           ctx.resource.LoadShader("Basic", L"Assets/shaders/BasicVS.hlsl",
                                   L"Assets/shaders/BasicPS.hlsl")};
 }
@@ -717,8 +717,8 @@ void GameJuiceSystem::CreateEnvironmentParticleEntities(
     auto &mr = ctx.world.Add<MeshRenderer>(e);
     // 初期は全てcube、Emit時にmeshを切り替える（リソースロード済み前提）
     mr.mesh = ctx.resource.LoadMesh("builtin/cube");
-    mr.shader = ctx.resource.LoadShader("Particle", L"shaders/ParticleVS.hlsl",
-                                        L"shaders/ParticlePS.hlsl");
+    mr.shader = ctx.resource.LoadShader("Particle", L"Assets/shaders/ParticleVS.hlsl",
+                                        L"Assets/shaders/ParticlePS.hlsl");
     mr.isVisible = false;
     mr.isTransparent = true;
 

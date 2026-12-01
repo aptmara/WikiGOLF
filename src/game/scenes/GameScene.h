@@ -38,7 +38,7 @@ public:
 
                 auto& renderer = ctx.world.Add<components::MeshRenderer>(cube);
                 renderer.mesh = ctx.resource.LoadMesh("builtin/cube");
-                renderer.shader = ctx.resource.LoadShader("Basic", L"shaders/BasicVS.hlsl", L"shaders/BasicPS.hlsl");
+                renderer.shader = ctx.resource.LoadShader("Basic", L"Assets/shaders/BasicVS.hlsl", L"Assets/shaders/BasicPS.hlsl");
             }
         }
 

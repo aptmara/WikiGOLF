@@ -46,8 +46,8 @@ void GameJuiceSystem::CreateTrailEntities(core::GameContext &ctx) {
 
     auto &mr = ctx.world.Add<MeshRenderer>(e);
     mr.mesh = ctx.resource.LoadMesh("builtin/quad");
-    mr.shader = ctx.resource.LoadShader("Trail", L"shaders/TrailVS.hlsl",
-                                        L"shaders/ParticlePS.hlsl");
+    mr.shader = ctx.resource.LoadShader("Trail", L"Assets/shaders/TrailVS.hlsl",
+                                        L"Assets/shaders/ParticlePS.hlsl");
     mr.isTransparent = true;
     mr.blendMode = BlendMode::Add;
     mr.customFlags = {game::particle::shape::kTrail, game::particle::variant::kDefault, 0.0f, 0.0f};
