@@ -9,6 +9,8 @@
 
 namespace game::systems {
 
+using namespace game::components;
+
 int64_t MakeGridKey(int x, int z) {
   return (static_cast<int64_t>(x) << 32) ^
          (static_cast<uint32_t>(z) & 0xffffffffu);

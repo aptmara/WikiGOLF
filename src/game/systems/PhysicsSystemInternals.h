@@ -20,7 +20,6 @@
 
 namespace game::systems {
 
-using namespace game::components;
 
 /**
  * @brief 地形から取得した物理情報です。
@@ -37,9 +36,9 @@ struct TerrainSample {
 */
 struct BodyInfo {
   ecs::Entity entity = UINT32_MAX;
-  Transform *t = nullptr;
-  RigidBody *rb = nullptr;
-  Collider *c = nullptr;
+  game::components::Transform *t = nullptr;
+  game::components::RigidBody *rb = nullptr;
+  game::components::Collider *c = nullptr;
 };
 
 /**
@@ -192,13 +191,13 @@ struct PhysicsUpdateContext {
   DirectX::XMVECTOR gravity = DirectX::XMVectorZero();
   TerrainData *terrainData = nullptr;
   ecs::Entity terrainEntity = ecs::NULL_ENTITY;
-  GolfGameState *golfState = nullptr;
+  game::components::GolfGameState *golfState = nullptr;
   ecs::Entity ballEntity = ecs::NULL_ENTITY;
   const HoleSpatialGrid &holeGrid;
   const StaticBodySpatialGrid &staticBodyGrid;
   float maxHoleQueryRange = 0.5f;
   std::vector<BodyInfo> &dynamicBodies;
-  CollisionEvents &events;
+  game::components::CollisionEvents &events;
   PhysicsPerfStats &perfStats;
   uint32_t &jitterCursor;
   float &rollingAudioTimer;

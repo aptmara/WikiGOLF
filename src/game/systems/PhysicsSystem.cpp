@@ -32,6 +32,7 @@
 namespace game::systems {
 
 using namespace DirectX;
+using namespace game::components;
 
 void PhysicsSystem(core::GameContext &ctx, float dt) {
   PROFILE_SCOPE("Physics.Update");
