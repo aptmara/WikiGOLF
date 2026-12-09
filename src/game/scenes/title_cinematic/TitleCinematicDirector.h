@@ -1,0 +1,161 @@
+#pragma once
+/**
+ * @file TitleCinematicDirector.h
+ * @brief タイトル画面導入の5幕3Dシネマティック演出ディレクター
+ */
+
+#include "TitleArticlePageMesh.h"
+#include "TitleArticleTextureBuilder.h"
+#include "TitleCinematicMath.h"
+#include "TitleCinematicTerrain.h"
+#include "../../../ecs/Entity.h"
+#include "../../../ecs/EntityOwner.h"
+#include "../../../graphics/SkeletalModel.h"
+#include "../../../resources/ResourceManager.h"
+#include <DirectXMath.h>
+#include <array>
+#include <vector>
+
+namespace core {
+struct GameContext;
+}
+
+namespace game::scenes::title_cinematic {
+
+/** @brief TitleScene からディレクターへ共有する既存エンティティ参照 */
+struct TitleCinematicRefs {
+  ecs::Entity cameraEntity = 0;
+  ecs::Entity skyboxEntity = 0;
+  ecs::Entity globeEntity = 0;
+  ecs::Entity teeLoEntity = 0;
+  ecs::Entity shadowFocusEntity = 0;
+  TitleTerrainLayout terrainLayout;
+  std::vector<ecs::Entity> fadeTexts;
+  std::vector<ecs::Entity> fadeImages;
+  std::vector<ecs::Entity> menuButtons;
+};
+
+/** @brief タイトル導入の5幕3D演出を統括するクラス */
+class TitleCinematicDirector {
+public:
+  static constexpr float kDuration = 17.50f;
+
+  /** @brief シーン内の3D演出用リソース・エンティティ・軌道を初期化します。 */
+  void Initialize(core::GameContext &ctx, const TitleCinematicRefs &refs);
+
+  /** @brief タイムラインを dt 秒進めて全エンティティを更新します。 */
+  bool Update(core::GameContext &ctx, float dt);
+
+  /** @brief 演出を最終フレーム状態まで即座に進めて完了させます。 */
+  void SkipToEnd(core::GameContext &ctx);
+
+  /** @brief 生成した演出用エンティティをすべて破棄します。 */
+  void Shutdown(core::GameContext &ctx);
+
+  float GetElapsedTime() const { return m_time; }
+  bool IsFinished() const { return m_finished; }
+
+private:
+  struct PageActor {
+    ecs::Entity entity = 0;
+    TitleArticlePageMesh mesh;
+    TitleArticleTexture texture;
+    DirectX::XMFLOAT3 restCenter{0.0f, 0.0f, 0.0f};
+    DirectX::XMFLOAT3 hitWorldPos{0.0f, 0.0f, 0.0f};
+    float yaw = 0.0f;
+    float hitTime = 0.0f;
+    float width = 4.6f;
+    float height = 5.75f;
+    float flipDirection = 1.0f;
+  };
+
+  struct RibbonStrip {
+    ecs::Entity entity = 0;
+    resources::MeshHandle mesh;
+    std::vector<graphics::Vertex> vertices;
+    size_t segmentCount = 0;
+  };
+
+  struct PaperShard {
+    ecs::Entity entity = 0;
+    int pageIndex = 0;
+    float spawnTime = 0.0f;
+    DirectX::XMFLOAT3 origin{0.0f, 0.0f, 0.0f};
+    DirectX::XMFLOAT3 velocity{0.0f, 0.0f, 0.0f};
+    DirectX::XMFLOAT3 spinAxis{0.0f, 1.0f, 0.0f};
+    float spinSpeed = 6.0f;
+    float scale = 0.28f;
+  };
+
+  struct SparkBurst {
+    ecs::Entity halo = 0;
+    std::vector<ecs::Entity> sparks;
+    DirectX::XMFLOAT3 center{0.0f, 0.0f, 0.0f};
+    float triggerTime = 0.0f;
+    DirectX::XMFLOAT4 color{1.0f, 1.0f, 1.0f, 1.0f};
+  };
+
+  void BuildTimelines(core::GameContext &ctx);
+  void CreateGolfer(core::GameContext &ctx);
+  void CreateArticlePages(core::GameContext &ctx);
+  void CreateRibbonsAndPond(core::GameContext &ctx);
+  void CreateShardsAndParticles(core::GameContext &ctx);
+
+  void UpdateCamera(core::GameContext &ctx, float t);
+  void UpdateGolfer(core::GameContext &ctx, float t, float dt);
+  void UpdateGrassWindAndImpulses(core::GameContext &ctx, float prevT, float t,
+                                  float dt, const DirectX::XMFLOAT3 &camPos,
+                                  const DirectX::XMFLOAT3 &camFwd,
+                                  const DirectX::XMFLOAT3 &ballPos,
+                                  bool ballActive);
+  void UpdateArticlePages(core::GameContext &ctx, float t);
+  void UpdateBallAndRibbons(core::GameContext &ctx, float t,
+                            const DirectX::XMFLOAT3 &camPos,
+                            DirectX::XMFLOAT3 &outBallPos, bool &outBallActive);
+  void UpdateShardsAndParticles(core::GameContext &ctx, float t,
+                                const DirectX::XMFLOAT3 &camPos);
+  void UpdateAudioCues(core::GameContext &ctx, float prevT, float t);
+  void ApplyUiReveal(core::GameContext &ctx, float reveal);
+  RibbonStrip CreateRibbonStrip(core::GameContext &ctx, size_t segmentCount,
+                                resources::ShaderHandle shader);
+  void UpdateRibbonGeometry(core::GameContext &ctx, RibbonStrip &ribbon,
+                            const std::vector<DirectX::XMFLOAT3> &points,
+                            const DirectX::XMFLOAT3 &camPos, float headWidth,
+                            float tailWidth, const DirectX::XMFLOAT4 &headColor,
+                            const DirectX::XMFLOAT4 &tailColor);
+
+  ecs::EntityOwner m_owner;
+  TitleCinematicRefs m_refs;
+  float m_time = 0.0f;
+  float m_sceneClock = 0.0f;
+  bool m_finished = false;
+
+  TimedSpline3D m_camPosSpline;
+  TimedSpline3D m_camLookSpline;
+  TimedSpline3D m_ballSpline;
+
+  ecs::Entity m_shotBallEntity = 0;
+  float m_shotBallScale = 1.0f;
+  ecs::Entity m_shotTeeEntity = 0;
+  ecs::Entity m_pondEntity = 0;
+
+  ecs::Entity m_golferEntity = 0;
+  graphics::SkeletalModel m_golferModel;
+  resources::MeshHandle m_golferMesh;
+  std::vector<graphics::Vertex> m_golferScratch;
+  bool m_golferValid = false;
+  DirectX::XMFLOAT3 m_golferPos{0.0f, 0.0f, 0.0f};
+  float m_golferYaw = 0.0f;
+
+  std::array<PageActor, 3> m_pages;
+  RibbonStrip m_ballRibbon;
+  std::array<RibbonStrip, 2> m_linkArches;
+
+  std::vector<PaperShard> m_shards;
+  std::vector<ecs::Entity> m_grassParticles;
+  std::vector<ecs::Entity> m_motes;
+  std::vector<ecs::Entity> m_waterDrops;
+  std::array<SparkBurst, 5> m_bursts;
+};
+
+} // namespace game::scenes::title_cinematic

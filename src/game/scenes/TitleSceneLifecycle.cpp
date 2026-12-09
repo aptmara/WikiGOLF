@@ -6,6 +6,7 @@
 #include "ResultScene.h"
 #include "TitleScene.h"
 #include "TitleSceneSupport.h"
+#include "title_cinematic/TitleCinematicDirector.h"
 #include "../../audio/AudioSystem.h"
 #include "../../core/GameContext.h"
 #include "../../core/Input.h"
@@ -47,6 +48,11 @@ namespace game::scenes {
 
 using namespace DirectX;
 
+TitleScene::TitleScene() = default;
+TitleScene::TitleScene(std::wstring startupNotice)
+    : m_startupNotice(std::move(startupNotice)) {}
+TitleScene::~TitleScene() = default;
+
 /**
  * @brief シーンの描画処理を行います。
 */
@@ -80,6 +86,10 @@ void TitleScene::OnExit(core::GameContext &ctx) {
   if (m_videoPlayer) {
     m_videoPlayer->Stop();
     m_videoPlayer.reset();
+  }
+  if (m_cinematicDirector) {
+    m_cinematicDirector->Shutdown(ctx);
+    m_cinematicDirector.reset();
   }
   DestroyAllEntities(ctx);
   game::systems::ClearGrassField(ctx);

@@ -18,6 +18,10 @@
 
 namespace game::scenes {
 
+namespace title_cinematic {
+class TitleCinematicDirector;
+}
+
 /**
  * @brief ゲームのタイトル画面シーンクラス
  *
@@ -33,10 +37,10 @@ namespace game::scenes {
 */
 class TitleScene : public core::Scene {
 public:
-  TitleScene() = default;
+  TitleScene();
+  ~TitleScene() override;
   /** @param startupNotice メニュー表示時にポップアップで知らせる文章 */
-  explicit TitleScene(std::wstring startupNotice)
-      : m_startupNotice(std::move(startupNotice)) {}
+  explicit TitleScene(std::wstring startupNotice);
 
   const char *GetName() const override { return "TitleScene"; }
 
@@ -90,21 +94,8 @@ private:
   std::unique_ptr<graphics::VideoPlayer> m_videoPlayer;
   std::future<void> m_startupLoadTask;
   bool m_startupLoadCompleted = false;
-  float m_flyoverTime = 0.0f;
   float m_postFlyoverTime = 0.0f;
-  std::vector<ecs::Entity> m_flyoverTexts;
-  std::vector<ecs::Entity> m_flyoverImages;
-  std::vector<ecs::Entity> m_flyoverButtons;
-  ecs::Entity m_flyoverBall = 0;
-  std::vector<ecs::Entity> m_flyoverPages[3];
-  std::vector<float> m_flyoverPageY[3];
-  ecs::Entity m_flyoverLinks[2] = {};
-  std::vector<ecs::Entity> m_flyoverTrail;
-  std::vector<ecs::Entity> m_flyoverSparks[3];
-  std::vector<ecs::Entity> m_flyoverMotes;
-  std::vector<ecs::Entity> m_globeFragments;
-  ecs::Entity m_flyoverHalos[3] = {};
-  float m_flyoverBallScale = 1.0f;
+  std::unique_ptr<title_cinematic::TitleCinematicDirector> m_cinematicDirector;
   void UpdateFlyover(core::GameContext &ctx, float dt);
 
   struct StartConnectionState {
