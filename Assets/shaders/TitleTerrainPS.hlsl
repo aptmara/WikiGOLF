@@ -101,9 +101,9 @@ SceneOutput main(PS_INPUT input) {
     float3 roughAlbedo = float3(0.20f, 0.39f, 0.12f) *
                          (0.90f + broadNoise * 0.14f + (fineNoise - 0.5f) * 0.10f +
                           (microNoise - 0.5f) * 0.10f + hillCrest * 0.10f) *
-                         (1.0f + bgStripe * 0.042f * bgWingMask);
+                         (1.0f + bgStripe * 0.058f * bgWingMask);
     float3 fairwayAlbedo = float3(0.25f, 0.46f, 0.15f) *
-                           (1.0f + stripe * 0.045f + (fineNoise - 0.5f) * 0.06f +
+                           (1.0f + stripe * 0.078f + (fineNoise - 0.5f) * 0.06f +
                             (microNoise - 0.5f) * 0.05f);
     float3 grassAlbedo = lerp(roughAlbedo, fairwayAlbedo, fairwayMask) * texContrast;
 
@@ -125,7 +125,7 @@ SceneOutput main(PS_INPUT input) {
     float distCollarMask = smoothstep(1.36f, 1.10f, nDist) * (1.0f - distGreenMask);
     float valleyStripe = (sin(worldXZ.x * 2.6f) * 0.55f +
                           sin((worldXZ.x * 0.707f + worldXZ.y * 0.707f) * 2.6f) * 0.45f) *
-                         0.042f;
+                         0.072f;
     float3 distGreenAlbedo = float3(0.26f, 0.49f, 0.16f) *
                              (1.0f + valleyStripe + (fineNoise - 0.5f) * 0.04f) * texContrast;
     float3 distCollarAlbedo = float3(0.20f, 0.40f, 0.13f) *
@@ -176,8 +176,11 @@ SceneOutput main(PS_INPUT input) {
     lit += float3(0.36f, 0.46f, 0.20f) * rim * (1.0f - bunkerW) * 0.20f;
 
     float dist = distance(CameraPos.xyz, input.WorldPos);
-    float fog = smoothstep(24.0f, 118.0f, dist) * 0.44f * CameraPos.w;
-    lit = lerp(lit, float3(0.66f, 0.84f, 0.97f), fog);
+    float fog = smoothstep(22.0f, 108.0f, dist) * 0.50f * CameraPos.w;
+    float3 fogColor = lerp(float3(0.66f, 0.84f, 0.97f),
+                           float3(0.76f, 0.90f, 0.98f),
+                           smoothstep(42.0f, 95.0f, dist));
+    lit = lerp(lit, fogColor, fog);
 
     return MakeSceneOutput(float4(lit, 1.0f), kCameraOnlyVelocity);
 }

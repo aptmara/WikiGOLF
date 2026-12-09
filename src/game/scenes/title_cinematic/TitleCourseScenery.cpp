@@ -629,7 +629,7 @@ void PopulateTitleCourseScenery(core::GameContext &ctx,
     float x;
     float z;
   };
-  constexpr std::array<TreeSpot, 40> kSpots = {{
+  constexpr std::array<TreeSpot, 54> kSpots = {{
       {-16.5f, -54.0f}, {-21.0f, -49.0f}, {-14.5f, -45.0f}, {-24.0f, -42.0f},
       {-18.0f, -37.0f},
       {14.0f, -55.0f},  {18.5f, -48.0f},  {13.5f, -43.0f},  {22.0f, -39.0f},
@@ -645,6 +645,10 @@ void PopulateTitleCourseScenery(core::GameContext &ctx,
       {34.0f, 38.0f},
       {-26.0f, 46.0f},  {-36.0f, 50.0f},  {-44.0f, 44.0f},
       {25.0f, 45.0f},   {35.0f, 50.0f},   {43.0f, 44.0f},
+      {-19.5f, 64.0f},  {-25.0f, 58.0f},  {-31.5f, 65.0f},  {-38.0f, 59.0f},
+      {-44.5f, 66.0f},  {-51.0f, 58.0f},  {-22.0f, 70.0f},
+      {21.0f, 63.0f},   {26.5f, 57.0f},   {32.5f, 65.0f},   {39.0f, 58.0f},
+      {46.0f, 66.0f},   {52.0f, 57.0f},   {24.0f, 70.0f},
   }};
 
   for (size_t i = 0; i < kSpots.size(); ++i) {
@@ -659,7 +663,8 @@ void PopulateTitleCourseScenery(core::GameContext &ctx,
     const float h2 = std::fmod(std::sin(idxF * 78.233f) * 29731.137f, 1.0f);
     const float u2 = h2 < 0.0f ? (h2 + 1.0f) : h2;
 
-    const float scale = 0.85f + 0.60f * u1;
+    const float distScale = (spot.z >= 52.0f) ? 1.25f : 1.0f;
+    const float scale = (0.85f + 0.60f * u1) * distScale;
     const float yaw = u2 * 2.0f * kPi;
     const float groundY =
         SampleGroundHeight(ctx, spot.x, spot.z, layout.terrainOffsetY);
@@ -677,7 +682,7 @@ void PopulateTitleCourseScenery(core::GameContext &ctx,
     mr.color = {0.90f + 0.18f * u1, 0.94f + 0.12f * u2, 0.88f + 0.16f * u1,
                 1.0f};
     mr.customFlags = {1.0f, 0.0f, 0.0f, 0.0f};
-    mr.castShadow = true;
+    mr.castShadow = (spot.z < 52.0f);
     mr.isTransparent = false;
     mr.boundsScale = 2.5f;
     mr.keepsVisibleAtDistance = true;

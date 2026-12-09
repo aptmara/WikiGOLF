@@ -2039,7 +2039,7 @@ void TitleCinematicDirector::UpdateBallAndRibbons(
             XMQuaternionRotationAxis(toCam, (t - 13.15f) * 0.16f);
         XMStoreFloat4(&rayTr->rotation, XMQuaternionMultiply(billQ, spinQ));
       }
-      rayMr->color = {1.0f, 0.94f, 0.80f, rayEnv * 0.62f};
+      rayMr->color = {1.0f, 0.94f, 0.80f, rayEnv * 0.48f};
     }
   }
 
@@ -2342,7 +2342,7 @@ void TitleCinematicDirector::UpdateShardsAndParticles(
     const float phase =
         std::fmod(t * (0.75f + 0.14f * (i % 5)) + hashA, 1.0f);
     mr->isVisible = true;
-    mr->color.w = grassActive * std::sin(phase * kPi) * 0.78f;
+    mr->color.w = grassActive * std::sin(phase * kPi) * 0.68f;
     const float sideSign = (i % 2 == 0) ? 1.0f : -1.0f;
     const float px = camPos.x + sideSign * (0.28f + 1.15f * hashB + 0.55f * phase);
     const float pz =
@@ -2354,8 +2354,8 @@ void TitleCinematicDirector::UpdateShardsAndParticles(
         t * (4.0f + (i % 3)) + seed, t * 2.5f + hashB * 6.0f, seed * 0.9f);
     XMStoreFloat4(&tr->rotation,
                   XMQuaternionMultiply(XMLoadFloat4(&camRot), rollRot));
-    const float size = 0.032f + 0.012f * (i % 4);
-    tr->scale = {size * 0.55f, size * 1.15f, size};
+    const float size = 0.026f + 0.011f * (i % 4);
+    tr->scale = {size * 0.30f, size * 1.45f, size};
   }
 
   const float moteEnv = Smooth(0.2f, 1.2f, t) * (1.0f - Smooth(14.5f, 16.5f, t));

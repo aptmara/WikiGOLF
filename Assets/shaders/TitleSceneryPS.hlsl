@@ -114,8 +114,11 @@ SceneOutput main(PS_INPUT input, bool isFront : SV_IsFrontFace) {
     lit += rimColor * rim;
 
     float dist = distance(CameraPos.xyz, input.worldPos);
-    float fog = smoothstep(24.0f, 118.0f, dist) * 0.44f * CameraPos.w;
-    lit = lerp(lit, float3(0.66f, 0.84f, 0.97f), fog);
+    float fog = smoothstep(22.0f, 108.0f, dist) * 0.50f * CameraPos.w;
+    float3 fogColor = lerp(float3(0.66f, 0.84f, 0.97f),
+                           float3(0.76f, 0.90f, 0.98f),
+                           smoothstep(42.0f, 95.0f, dist));
+    lit = lerp(lit, fogColor, fog);
 
     return MakeSceneOutput(float4(min(lit, 1.25f), input.color.a), kCameraOnlyVelocity);
 }
