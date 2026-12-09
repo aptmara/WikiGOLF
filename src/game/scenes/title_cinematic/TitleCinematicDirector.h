@@ -114,14 +114,23 @@ private:
     std::vector<graphics::Vertex> vertices;
   };
 
+  struct SoaringBird {
+    ecs::Entity entity = 0;
+    resources::MeshHandle mesh;
+    std::vector<graphics::Vertex> vertices;
+    float phase = 0.0f;
+  };
+
   void BuildTimelines(core::GameContext &ctx);
   void CreateGolfer(core::GameContext &ctx);
   void CreateArticlePages(core::GameContext &ctx);
   void CreateRibbonsAndPond(core::GameContext &ctx);
   void CreateShardsAndParticles(core::GameContext &ctx);
+  void CreateBirds(core::GameContext &ctx);
 
   void UpdateCamera(core::GameContext &ctx, float t);
   void UpdateGolfer(core::GameContext &ctx, float t, float dt);
+  void UpdateBirds(core::GameContext &ctx, float clock, float timelineT);
   void UpdateGrassWindAndImpulses(core::GameContext &ctx, float prevT, float t,
                                   float dt, const DirectX::XMFLOAT3 &camPos,
                                   const DirectX::XMFLOAT3 &camFwd,
@@ -202,6 +211,7 @@ private:
   resources::MeshHandle m_birthSunburstMesh;
   std::array<ecs::Entity, 2> m_cupRings{};
   std::array<SparkBurst, 5> m_bursts;
+  std::array<SoaringBird, 5> m_birds;
 };
 
 } // namespace game::scenes::title_cinematic

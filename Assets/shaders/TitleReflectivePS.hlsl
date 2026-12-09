@@ -36,8 +36,8 @@ struct PS_INPUT {
 };
 
 float3 FilmicSoftKnee(float3 color) {
-    float3 knee = max(color - 0.72f, 0.0f);
-    return min(color, 0.72f) + (knee / (1.0f + knee * 1.45f)) * 0.42f;
+    float3 knee = max(color - 0.84f, 0.0f);
+    return min(color, 0.84f) + (knee / (1.0f + knee * 1.65f)) * 0.36f;
 }
 
 SceneOutput main(PS_INPUT input) {
@@ -57,7 +57,7 @@ SceneOutput main(PS_INPUT input) {
             float3 B = normalize(input.bitangent);
             float3 nSample = g_NormalTex.Sample(g_Sampler, input.texCoord).xyz * 2.0f - 1.0f;
             float dimpleSlope = saturate(length(nSample.xy));
-            dimpleAo = 1.0f - dimpleSlope * 0.22f;
+            dimpleAo = 1.0f - dimpleSlope * 0.24f;
             float3 perturbed = normalize(T * nSample.x + B * nSample.y + N * nSample.z);
             N = perturbed;
         }
@@ -68,12 +68,13 @@ SceneOutput main(PS_INPUT input) {
     float3 V = normalize(CameraPos.xyz - input.worldPos);
     float shadow = SampleShadow(input.shadowPosition, N, LightDir.xyz, ShadowParams.x);
 
-    float3 skyAmbient = float3(0.44f, 0.52f, 0.64f);
-    float3 turfBounce = float3(0.18f, 0.30f, 0.16f);
+    float3 skyAmbient = float3(0.58f, 0.65f, 0.76f);
+    float3 turfBounce = float3(0.28f, 0.40f, 0.24f);
     float3 ambient = lerp(turfBounce, skyAmbient, N.y * 0.5f + 0.5f);
 
     float diff = saturate((dot(N, L) + 0.06f) / 1.06f) * shadow;
-    float3 lit = albedo * (ambient * 0.56f + float3(1.0f, 0.98f, 0.94f) * diff * 0.56f);
+    float frontFill = saturate(dot(N, normalize(V + float3(0.0f, 0.25f, 0.0f)))) * 0.22f;
+    float3 lit = albedo * (ambient * 0.62f + float3(1.0f, 0.98f, 0.94f) * (diff * 0.64f + frontFill));
 
     float fresnel = 0.04f + 0.44f * pow(1.0f - saturate(dot(N, V)), 3.6f);
     float3 envRefl = g_EnvMap.Sample(g_Sampler, reflect(-V, N)).rgb;

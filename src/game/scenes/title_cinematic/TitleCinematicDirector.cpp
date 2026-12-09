@@ -133,6 +133,7 @@ void TitleCinematicDirector::Initialize(core::GameContext &ctx,
   CreateArticlePages(ctx);
   CreateRibbonsAndPond(ctx);
   CreateShardsAndParticles(ctx);
+  CreateBirds(ctx);
 
   ctx.input.SetMouseCursorVisible(false);
   auto &capture = TitleFrameCapture::Instance();
@@ -790,6 +791,139 @@ void TitleCinematicDirector::CreateShardsAndParticles(core::GameContext &ctx) {
                                    {1.35f, 1.18f, 0.62f, 0.0f});
 }
 
+void TitleCinematicDirector::CreateBirds(core::GameContext &ctx) {
+  auto sceneryShader = ctx.resource.LoadShader(
+      "TitleScenery", L"Assets/shaders/TitleReflectiveVS.hlsl",
+      L"Assets/shaders/TitleSceneryPS.hlsl");
+  constexpr XMFLOAT3 kBasePos[12] = {
+      {0.0f, 0.02f, 0.38f},   {0.0f, 0.05f, 0.04f},   {0.0f, 0.03f, -0.20f},
+      {0.0f, 0.02f, -0.34f},  {-0.13f, 0.03f, -0.45f}, {0.13f, 0.03f, -0.45f},
+      {-0.34f, 0.05f, 0.14f}, {-0.28f, 0.03f, -0.12f}, {-0.74f, 0.06f, -0.08f},
+      {0.34f, 0.05f, 0.14f},  {0.28f, 0.03f, -0.12f},  {0.74f, 0.06f, -0.08f},
+  };
+  constexpr XMFLOAT4 kWhite{0.96f, 0.97f, 0.99f, 1.0f};
+  constexpr XMFLOAT4 kTipBlue{0.62f, 0.72f, 0.84f, 1.0f};
+  const std::vector<uint32_t> indices = {
+      0, 6, 1, 1, 6, 7, 1, 7, 2, 6, 8, 7,
+      0, 1, 9, 1, 10, 9, 1, 2, 10, 9, 10, 11,
+      2, 4, 3, 2, 3, 5,
+  };
+
+  for (size_t i = 0; i < m_birds.size(); ++i) {
+    auto &bird = m_birds[i];
+    bird.phase = static_cast<float>(i) * 1.37f;
+    bird.vertices.resize(12);
+    for (size_t v = 0; v < 12; ++v) {
+      auto &vert = bird.vertices[v];
+      vert.position = kBasePos[v];
+      vert.normal = {0.0f, 1.0f, 0.0f};
+      vert.texCoord = {0.5f, 0.5f};
+      vert.tangent = {1.0f, 0.0f, 0.0f};
+      vert.bitangent = {0.0f, 0.0f, 1.0f};
+      const bool isTipOrTail = (v >= 3 && v <= 5) || v == 8 || v == 11;
+      vert.color = isTipOrTail ? kTipBlue : kWhite;
+    }
+    bird.mesh = ctx.resource.CreateDynamicSkinnedMesh(bird.vertices, indices);
+    bird.entity = m_owner.Create(ctx.world);
+    auto &tr = ctx.world.Add<components::Transform>(bird.entity);
+    tr.scale = {1.25f, 1.25f, 1.25f};
+    auto &mr = ctx.world.Add<components::MeshRenderer>(bird.entity);
+    mr.mesh = bird.mesh;
+    mr.shader = sceneryShader;
+    mr.color = {1.0f, 1.0f, 1.0f, 1.0f};
+    mr.customFlags = {0.0f, 0.0f, 0.0f, 0.0f};
+    mr.twoSided = true;
+    mr.castShadow = false;
+    mr.isTransparent = false;
+    mr.boundsScale = 4.0f;
+    mr.keepsVisibleAtDistance = true;
+    mr.isVisible = true;
+  }
+}
+
+void TitleCinematicDirector::UpdateBirds(core::GameContext &ctx, float clock,
+                                         float timelineT) {
+  const float phaseBlend = Smooth(4.2f, 11.0f, timelineT);
+  const auto evalPos = [&](size_t idx, float clk, float tlT) -> XMFLOAT3 {
+    const float phase = m_birds[idx].phase;
+    XMFLOAT3 act1{};
+    if (idx < 3) {
+      const float fi = static_cast<float>(idx);
+      act1 = {-10.5f + tlT * 3.4f + (fi - 1.0f) * 2.4f,
+              8.0f + fi * 0.85f + 0.42f * std::sin(clk * 1.1f + phase),
+              -22.0f + fi * 3.2f};
+    } else {
+      const float fi = static_cast<float>(idx - 3);
+      act1 = {11.0f + tlT * 2.2f + fi * 3.0f,
+              9.6f + fi * 0.8f + 0.35f * std::sin(clk + phase),
+              -17.5f + fi * 3.0f};
+    }
+
+    const bool isLeft = (idx % 2 == 0);
+    const XMFLOAT3 center =
+        isLeft ? XMFLOAT3{-23.0f, 10.2f, 36.0f} : XMFLOAT3{25.0f, 11.0f, 39.0f};
+    const float rx = isLeft ? 7.5f : 8.5f;
+    const float rz = 5.5f;
+    const float speed = isLeft ? 0.28f : -0.25f;
+    const float ang = clk * speed + phase + (isLeft ? 0.0f : 1.8f);
+    const XMFLOAT3 orbit{
+        center.x + rx * std::cos(ang),
+        center.y + 0.55f * static_cast<float>(idx / 2) +
+            0.48f * std::sin(ang * 2.0f + phase),
+        center.z + rz * std::sin(ang)};
+
+    const float b = Smooth(4.2f, 11.0f, tlT);
+    return {act1.x + (orbit.x - act1.x) * b, act1.y + (orbit.y - act1.y) * b,
+            act1.z + (orbit.z - act1.z) * b};
+  };
+
+  for (size_t i = 0; i < m_birds.size(); ++i) {
+    auto &bird = m_birds[i];
+    auto *tr = ctx.world.Get<components::Transform>(bird.entity);
+    auto *mr = ctx.world.Get<components::MeshRenderer>(bird.entity);
+    if (!tr || !mr) {
+      continue;
+    }
+
+    const float fi = static_cast<float>(i);
+    const float flapRate = 4.0f + fi * 0.35f;
+    const float glide = 0.55f + 0.45f * std::sin(clock * 0.65f + bird.phase);
+    const float flap = std::sin(clock * flapRate + bird.phase) * glide;
+    const float tipFlap =
+        std::sin(clock * flapRate + bird.phase - 0.55f) * glide;
+
+    const float elbowY = 0.05f + flap * 0.16f;
+    const float tipY = 0.06f + tipFlap * 0.34f;
+    bird.vertices[6].position.y = elbowY;
+    bird.vertices[7].position.y = elbowY - 0.015f;
+    bird.vertices[8].position.y = tipY;
+    bird.vertices[9].position.y = elbowY;
+    bird.vertices[10].position.y = elbowY - 0.015f;
+    bird.vertices[11].position.y = tipY;
+    if (auto *mesh = ctx.resource.GetMesh(bird.mesh)) {
+      mesh->UpdateVertices(ctx.graphics.GetContext(), bird.vertices);
+    }
+
+    const XMFLOAT3 pos = evalPos(i, clock, timelineT);
+    const float dtStep = 0.08f;
+    const XMFLOAT3 posAhead = evalPos(
+        i, clock + dtStep, std::min(kDuration, timelineT + (phaseBlend > 0.01f && phaseBlend < 0.99f ? dtStep : 0.0f)));
+    const float vx = posAhead.x - pos.x;
+    const float vy = posAhead.y - pos.y;
+    const float vz = posAhead.z - pos.z;
+    const float yaw =
+        (vx * vx + vz * vz) > 1.0e-6f ? std::atan2(vx, vz) : 0.0f;
+    const float pitch = -std::atan2(vy, std::max(std::sqrt(vx * vx + vz * vz), 0.1f)) * 0.6f;
+    const float bank = ((i % 2 == 0) ? -0.22f : 0.22f) * phaseBlend;
+    tr->position = pos;
+    const float sc = 1.15f + 0.20f * phaseBlend + 0.06f * static_cast<float>(i % 3);
+    tr->scale = {sc, sc, sc};
+    XMStoreFloat4(&tr->rotation,
+                  XMQuaternionRotationRollPitchYaw(pitch, yaw, bank));
+    mr->isVisible = true;
+  }
+}
+
 bool TitleCinematicDirector::Update(core::GameContext &ctx, float dt) {
   if (m_finished) {
     return true;
@@ -816,6 +950,7 @@ bool TitleCinematicDirector::Update(core::GameContext &ctx, float dt) {
 
   UpdateCamera(ctx, m_time);
   UpdateGolfer(ctx, m_time, dt);
+  UpdateBirds(ctx, m_sceneClock, m_time);
 
   XMFLOAT3 ballPos{};
   XMFLOAT3 ballVel{};
@@ -1159,7 +1294,7 @@ void TitleCinematicDirector::UpdateBallAndRibbons(
     const float startT = m_pages[a].hitTime;
     const float grow = Smooth(startT, startT + 0.58f, t);
     const float nextHit = m_pages[a + 1].hitTime;
-    const float fade = 1.0f - Smooth(nextHit - 0.38f, nextHit + 0.08f, t);
+    const float fade = 1.0f - Smooth(nextHit - 1.15f, nextHit - 0.45f, t);
     const float alpha = grow * fade;
     if (auto *mr =
             ctx.world.Get<components::MeshRenderer>(m_linkArches[a].entity)) {
@@ -2079,7 +2214,7 @@ void TitleCinematicDirector::UpdatePostProcess(core::GameContext &ctx, float t) 
   const float baseBloom = 0.22f * (1.0f - endMix) + 0.18f * endMix;
   const float bloom =
       baseBloom + 0.20f * impactPulse * (1.0f - endMix) + 0.065f * climaxBell;
-  const float bloomThresh = 0.86f * (1.0f - endMix) + 0.92f * endMix;
+  const float bloomThresh = 0.86f * (1.0f - endMix) + 0.96f * endMix;
   const float bloomSpread = (1.35f + 0.35f * impactPulse) * (1.0f - endMix) + 1.15f * endMix;
 
   ctx.postProcess->SetColorGrading(tint, 1.0f, sat, contrast);
@@ -2094,7 +2229,7 @@ void TitleCinematicDirector::ResetTitlePostProcess(core::GameContext &ctx) {
   }
   ctx.postProcess->SetColorGrading({1.0f, 1.0f, 1.0f}, 1.0f, 1.04f, 1.02f);
   ctx.postProcess->SetVignette(0.18f, 0.75f, 0.48f);
-  ctx.postProcess->SetBloom(0.18f, 0.92f, 1.15f);
+  ctx.postProcess->SetBloom(0.18f, 0.96f, 1.15f);
   ctx.postProcess->SetCinematicEffects(0.0f, 0.0f);
 }
 
@@ -2427,6 +2562,7 @@ void TitleCinematicDirector::SkipToEnd(core::GameContext &ctx) {
     }
   }
 
+  UpdateBirds(ctx, m_sceneClock, kDuration);
   ResetTitlePostProcess(ctx);
   ApplyUiReveal(ctx, 1.0f);
   for (const auto e : m_refs.menuButtons) {
@@ -2441,6 +2577,7 @@ void TitleCinematicDirector::SkipToEnd(core::GameContext &ctx) {
 void TitleCinematicDirector::UpdateMenuIdle(core::GameContext &ctx,
                                             float dt) {
   m_sceneClock += dt;
+  UpdateBirds(ctx, m_sceneClock, kDuration);
 
   components::TitleGrassGust gust;
   gust.active = true;
@@ -2508,6 +2645,11 @@ void TitleCinematicDirector::Shutdown(core::GameContext &ctx) {
   m_archPulses.clear();
   m_waterRings.fill(0);
   m_cupRings.fill(0);
+  for (auto &bird : m_birds) {
+    bird.entity = 0;
+    bird.mesh = resources::MeshHandle{};
+    bird.vertices.clear();
+  }
   m_finished = false;
   m_clubTrailSamples.clear();
 }

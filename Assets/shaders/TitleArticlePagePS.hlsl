@@ -48,23 +48,23 @@ float JigsawEdgeDir(float2 edgeId) {
 
 float JigsawKnob(float t) {
     float s = sin(t * 3.14159265f);
-    float d = (t - 0.5f) / 0.19f;
-    return s * s * exp(-d * d) * 0.25f;
+    float d = (t - 0.5f) / 0.21f;
+    return s * s * exp(-d * d) * 0.23f;
 }
 
 void EvalJigsawGrid(float2 uv, out float2 pieceId, out float seamDist) {
-    float2 p = uv * float2(10.0f, 6.0f);
+    float2 p = uv * float2(6.0f, 8.0f);
     float2 cell0 = floor(p);
     float2 f = frac(p);
 
     float tabL = (cell0.x > 0.5f) ? JigsawEdgeDir(cell0) * JigsawKnob(f.y) : 0.0f;
-    float tabR = (cell0.x < 8.5f)
+    float tabR = (cell0.x < 4.5f)
                      ? JigsawEdgeDir(cell0 + float2(1.0f, 0.0f)) * JigsawKnob(f.y)
                      : 0.0f;
     float tabB = (cell0.y > 0.5f)
                      ? JigsawEdgeDir(cell0 + float2(37.0f, 19.0f)) * JigsawKnob(f.x)
                      : 0.0f;
-    float tabT = (cell0.y < 4.5f)
+    float tabT = (cell0.y < 6.5f)
                      ? JigsawEdgeDir(cell0 + float2(37.0f, 20.0f)) * JigsawKnob(f.x)
                      : 0.0f;
 
