@@ -149,7 +149,7 @@ void TitleCinematicDirector::BuildTimelines(core::GameContext &ctx) {
   const float teeGroundY = SampleGroundY(ctx, teeX, teeZ);
   const XMFLOAT3 ballTeePos{teeX, teeGroundY + 0.24f, teeZ};
 
-  const XMFLOAT3 hit0{-0.5f, 3.25f, -31.8f};
+  const XMFLOAT3 hit0{-0.4f, 2.95f, -30.6f};
   const XMFLOAT3 skipPos{1.1f, m_refs.terrainLayout.pondWaterLevelY + 0.08f, -26.5f};
   const XMFLOAT3 hit1{2.6f, 3.45f, -19.8f};
   const XMFLOAT3 hit2{0.2f, 4.55f, -10.2f};
@@ -157,10 +157,13 @@ void TitleCinematicDirector::BuildTimelines(core::GameContext &ctx) {
 
   m_pages[0].hitWorldPos = hit0;
   m_pages[0].hitTime = 5.80f;
-  m_pages[0].width = 4.6f;
-  m_pages[0].height = 5.75f;
+  m_pages[0].width = 4.4f;
+  m_pages[0].height = 5.5f;
   m_pages[0].yaw = -0.32f;
   m_pages[0].flipDirection = 1.0f;
+  m_pages[0].appearStart = -1.0f;
+  m_pages[0].appearDuration = 1.0f;
+  m_pages[0].impactTriggered = false;
 
   m_pages[1].hitWorldPos = hit1;
   m_pages[1].hitTime = 8.65f;
@@ -168,6 +171,9 @@ void TitleCinematicDirector::BuildTimelines(core::GameContext &ctx) {
   m_pages[1].height = 6.25f;
   m_pages[1].yaw = 0.28f;
   m_pages[1].flipDirection = -1.0f;
+  m_pages[1].appearStart = 5.80f;
+  m_pages[1].appearDuration = 1.15f;
+  m_pages[1].impactTriggered = false;
 
   m_pages[2].hitWorldPos = hit2;
   m_pages[2].hitTime = 10.60f;
@@ -175,13 +181,16 @@ void TitleCinematicDirector::BuildTimelines(core::GameContext &ctx) {
   m_pages[2].height = 6.75f;
   m_pages[2].yaw = -0.18f;
   m_pages[2].flipDirection = 1.0f;
+  m_pages[2].appearStart = 8.65f;
+  m_pages[2].appearDuration = 1.05f;
+  m_pages[2].impactTriggered = false;
 
   m_ballSpline.Clear();
   m_ballSpline.AddKey(kShotImpactTime, ballTeePos);
   m_ballSpline.AddKey(4.32f, {teeX + 0.14f, teeGroundY + 0.58f, teeZ + 0.65f});
-  m_ballSpline.AddKey(5.05f, {-1.4f, 2.40f, -35.8f});
+  m_ballSpline.AddKey(5.05f, {-1.35f, 2.25f, -35.4f});
   m_ballSpline.AddKey(5.80f, hit0);
-  m_ballSpline.AddKey(6.55f, {0.3f, 1.55f, -29.2f});
+  m_ballSpline.AddKey(6.55f, {0.35f, 1.50f, -28.6f});
   m_ballSpline.AddKey(kWaterSkipTime, skipPos);
   m_ballSpline.AddKey(7.90f, {1.9f, 1.95f, -23.0f});
   m_ballSpline.AddKey(8.65f, hit1);
@@ -201,8 +210,8 @@ void TitleCinematicDirector::BuildTimelines(core::GameContext &ctx) {
     const float y = SampleGroundY(ctx, x, z) + 0.21f + 0.08f * u;
     m_camPosSpline.AddKey(t, {x, y, z});
   }
-  m_camPosSpline.AddKey(3.85f, {teeX - 2.35f, teeGroundY + 0.85f, teeZ - 2.6f});
-  m_camPosSpline.AddKey(4.55f, {teeX - 1.95f, teeGroundY + 0.95f, teeZ - 1.0f});
+  m_camPosSpline.AddKey(3.85f, {teeX - 2.45f, teeGroundY + 0.92f, teeZ - 2.95f});
+  m_camPosSpline.AddKey(4.55f, {teeX - 2.10f, teeGroundY + 1.05f, teeZ - 1.35f});
   m_camPosSpline.AddKey(5.55f, {-3.7f, 2.05f, -37.5f});
   m_camPosSpline.AddKey(6.35f, {-3.4f, 1.80f, -32.2f});
   m_camPosSpline.AddKey(7.15f, {-1.6f, m_refs.terrainLayout.pondWaterLevelY + 0.58f, -29.8f});
@@ -324,6 +333,8 @@ void TitleCinematicDirector::CreateArticlePages(core::GameContext &ctx) {
 
     page.mesh.Initialize(ctx, page.width, page.height, 1.71f,
                          page.flipDirection);
+    page.mesh.ResetCloth();
+    page.impactTriggered = false;
     page.entity = m_owner.Create(ctx.world);
     auto &tr = ctx.world.Add<components::Transform>(page.entity);
     tr.position = page.restCenter;
@@ -335,12 +346,13 @@ void TitleCinematicDirector::CreateArticlePages(core::GameContext &ctx) {
     mr.shader = pageShader;
     mr.textureSRV = page.texture.srv;
     mr.hasTexture = static_cast<bool>(page.texture.srv);
+    mr.customFlags = {0.0f, 0.0f, 0.0f, 0.0f};
     mr.twoSided = true;
     mr.castShadow = false;
     mr.isTransparent = false;
     mr.boundsScale = 24.0f;
     mr.keepsVisibleAtDistance = true;
-    mr.isVisible = true;
+    mr.isVisible = page.appearStart < 0.0f;
   }
 }
 
@@ -430,12 +442,12 @@ void TitleCinematicDirector::CreateShardsAndParticles(core::GameContext &ctx) {
         p == 0 ? XMFLOAT3{0.2f, 0.1f, 1.0f}
                : (p == 1 ? XMFLOAT3{0.3f, 0.2f, 1.0f}
                          : XMFLOAT3{-0.1f, 0.3f, 1.0f});
-    for (int j = 0; j < 24; ++j) {
+    for (int j = 0; j < 32; ++j) {
       const float angle = static_cast<float>(j) * 2.399963f;
-      const float radial = 0.55f + 0.30f * static_cast<float>(j % 4);
+      const float radial = 0.45f + 0.28f * static_cast<float>(j % 4);
       const float fwdPush = (j % 2 == 0)
-                                ? (-0.30f + 0.12f * static_cast<float>(j % 3))
-                                : (0.35f + 0.15f * static_cast<float>(j % 3));
+                                ? (-0.28f + 0.10f * static_cast<float>(j % 3))
+                                : (0.30f + 0.14f * static_cast<float>(j % 3));
       const XMFLOAT3 offset{std::cos(angle) * radial, std::sin(angle) * radial,
                             fwdPush};
       const XMFLOAT3 cardPos{page.hitWorldPos.x + offset.x,
@@ -447,18 +459,37 @@ void TitleCinematicDirector::CreateShardsAndParticles(core::GameContext &ctx) {
                              1.0f, cardPos, {0.0f, 0.5f, 0.0f}, 0.22f, 0.85f,
                              outBallVel, outShardVel);
 
+      const float du =
+          0.16f + 0.12f * std::fmod(static_cast<float>(j) * 0.381966f, 1.0f);
+      const float dv =
+          0.14f + 0.10f * std::fmod(static_cast<float>(j) * 0.723606f + 0.19f, 1.0f);
+      const float u0 =
+          (1.0f - du) *
+          std::fmod(static_cast<float>(j + p * 7) * 0.6180339f, 1.0f);
+      const float v0 =
+          (1.0f - dv) *
+          std::fmod(static_cast<float>(j * 3 + p * 5) * 0.4142135f, 1.0f);
+
       PaperShard shard;
       shard.pageIndex = p;
       shard.spawnTime = page.hitTime;
       shard.origin = cardPos;
-      const float radialSpeed = 4.2f + static_cast<float>(j % 6) * 0.85f;
-      shard.velocity = {outShardVel.x * 0.25f + std::cos(angle) * radialSpeed,
-                        outShardVel.y * 0.25f + 2.3f + (j % 4) * 0.75f,
-                        outShardVel.z * 0.22f + 2.6f + std::sin(angle) * 1.6f};
+      shard.position = cardPos;
+      const float radialSpeed = 4.0f + static_cast<float>(j % 6) * 0.82f;
+      shard.initialVelocity = {
+          outShardVel.x * 0.28f + std::cos(angle) * radialSpeed,
+          outShardVel.y * 0.28f + 2.4f + (j % 4) * 0.70f,
+          outShardVel.z * 0.24f + 2.4f + std::sin(angle) * 1.50f};
+      shard.velocity = shard.initialVelocity;
       shard.spinAxis = {std::sin(angle), std::cos(angle * 0.7f),
                         std::cos(angle * 1.3f)};
+      shard.uvRect = {u0, v0, du, dv};
       shard.spinSpeed = 5.4f + static_cast<float>(j % 5) * 1.9f;
-      shard.scale = 0.28f + 0.06f * static_cast<float>(j % 4);
+      shard.angle = 0.0f;
+      shard.mass = 0.22f;
+      shard.scale = 0.24f + 0.05f * static_cast<float>(j % 4);
+      shard.radius = shard.scale * 0.65f;
+      shard.active = false;
       shard.entity = m_owner.Create(ctx.world);
       ctx.world.Add<components::Transform>(shard.entity);
       auto &mr = ctx.world.Add<components::MeshRenderer>(shard.entity);
@@ -466,6 +497,8 @@ void TitleCinematicDirector::CreateShardsAndParticles(core::GameContext &ctx) {
       mr.shader = pageShader;
       mr.textureSRV = page.texture.srv;
       mr.hasTexture = static_cast<bool>(page.texture.srv);
+      mr.customFlags = {1.0f, 0.0f, 0.0f, 0.0f};
+      mr.articleOverlayUv = shard.uvRect;
       mr.twoSided = true;
       mr.castShadow = false;
       mr.isTransparent = false;
@@ -636,13 +669,15 @@ bool TitleCinematicDirector::Update(core::GameContext &ctx, float dt) {
   UpdateGolfer(ctx, m_time, dt);
 
   XMFLOAT3 ballPos{};
+  XMFLOAT3 ballVel{};
   bool ballActive = false;
   const auto *camTr = ctx.world.Get<components::Transform>(m_refs.cameraEntity);
   const XMFLOAT3 camPos = camTr ? camTr->position : XMFLOAT3{0.0f, 4.2f, -12.0f};
-  UpdateBallAndRibbons(ctx, m_time, camPos, ballPos, ballActive);
+  UpdateBallAndRibbons(ctx, m_time, camPos, ballPos, ballVel, ballActive);
 
-  UpdateArticlePages(ctx, m_time);
-  UpdateShardsAndParticles(ctx, m_time, camPos);
+  UpdateArticlePages(ctx, prevT, m_time, dt);
+  UpdateShardsAndParticles(ctx, prevT, m_time, dt, camPos, ballPos, ballVel,
+                           ballActive);
   UpdatePostProcess(ctx, m_time);
   UpdateAudioCues(ctx, prevT, m_time);
 
@@ -807,7 +842,7 @@ void TitleCinematicDirector::UpdateGolfer(core::GameContext &ctx, float t,
 
 void TitleCinematicDirector::UpdateBallAndRibbons(
     core::GameContext &ctx, float t, const XMFLOAT3 &camPos,
-    XMFLOAT3 &outBallPos, bool &outBallActive) {
+    XMFLOAT3 &outBallPos, XMFLOAT3 &outBallVel, bool &outBallActive) {
   outBallActive = t >= kShotImpactTime && t <= 12.98f;
   if (auto *pondMr = ctx.world.Get<components::MeshRenderer>(m_pondEntity)) {
     const float skipAge = (t >= kWaterSkipTime) ? (t - kWaterSkipTime) : -1.0f;
@@ -822,8 +857,13 @@ void TitleCinematicDirector::UpdateBallAndRibbons(
   const float teeZ = m_refs.terrainLayout.teePositionXZ.y;
   const float teeGroundY = SampleGroundY(ctx, teeX, teeZ);
   outBallPos = {teeX, teeGroundY + 0.24f, teeZ};
+  outBallVel = {0.0f, 0.0f, 0.0f};
   if (t >= kShotImpactTime) {
-    outBallPos = m_ballSpline.Evaluate(std::min(t, 12.95f)).position;
+    const auto ballSample = m_ballSpline.Evaluate(std::min(t, 12.95f));
+    outBallPos = ballSample.position;
+    if (outBallActive) {
+      outBallVel = ballSample.tangent;
+    }
   }
 
   if (auto *ballMr = ctx.world.Get<components::MeshRenderer>(m_shotBallEntity)) {
@@ -946,7 +986,8 @@ void TitleCinematicDirector::UpdateBallAndRibbons(
 }
 
 void TitleCinematicDirector::UpdateArticlePages(core::GameContext &ctx,
-                                                float t) {
+                                                float prevT, float t,
+                                                float dt) {
   for (size_t i = 0; i < m_pages.size(); ++i) {
     auto &page = m_pages[i];
     auto *tr = ctx.world.Get<components::Transform>(page.entity);
@@ -955,16 +996,34 @@ void TitleCinematicDirector::UpdateArticlePages(core::GameContext &ctx,
       continue;
     }
 
-    const float impactAge = t - page.hitTime;
+    if (!page.impactTriggered && prevT < page.hitTime && t >= page.hitTime) {
+      page.impactTriggered = true;
+      page.mesh.TriggerImpact(page.texture.linkCenterUv, 5.4f, 0.16f);
+    }
+
+    const float unfold =
+        (page.appearStart < 0.0f)
+            ? 1.0f
+            : Smooth(page.appearStart, page.appearStart + page.appearDuration, t);
+    if (unfold <= 0.005f) {
+      mr->isVisible = false;
+      continue;
+    }
+
+    const float emergeGlow =
+        (page.appearStart >= 0.0f && unfold < 1.0f) ? std::sin(unfold * kPi)
+                                                    : 0.0f;
     const float nearLinkGlow =
         0.72f * std::exp(-std::pow((t - page.hitTime) / 0.55f, 2.0f));
+    mr->customFlags = {0.0f, emergeGlow, 0.0f, 0.0f};
 
     if (i < 2) {
-      const float curl = Smooth(page.hitTime + 0.18f, page.hitTime + 1.85f, t) * 1.45f;
+      const float curl =
+          Smooth(page.hitTime + 0.18f, page.hitTime + 1.85f, t) * 1.45f;
       const float retireFade = 1.0f - Smooth(11.3f, 12.6f, t);
       const float retireShrink = 1.0f - 0.85f * Smooth(11.3f, 12.6f, t);
       mr->isVisible = retireFade > 0.01f;
-      mr->color = {1.0f, 1.0f, 1.0f, retireFade};
+      mr->color = {1.0f, 1.0f, 1.0f, retireFade * unfold};
       mr->articleOverlayUv = {nearLinkGlow, page.texture.linkCenterUv.x,
                               page.texture.linkCenterUv.y, 0.0f};
       tr->position = page.restCenter;
@@ -972,14 +1031,13 @@ void TitleCinematicDirector::UpdateArticlePages(core::GameContext &ctx,
       XMStoreFloat4(&tr->rotation,
                     XMQuaternionRotationRollPitchYaw(0.0f, page.yaw, 0.0f));
       if (mr->isVisible) {
-        page.mesh.Update(ctx, m_sceneClock, 0.65f, impactAge,
-                         page.texture.linkCenterUv, 0.0f, curl);
+        page.mesh.Update(ctx, dt, m_sceneClock, 0.65f, 0.0f, curl, unfold);
       }
     } else {
       const float morph = Smooth(11.00f, 13.55f, t);
       const float handoffFade = 1.0f - Smooth(13.45f, 13.90f, t);
       mr->isVisible = handoffFade > 0.01f;
-      mr->color = {1.0f, 1.0f, 1.0f, handoffFade};
+      mr->color = {1.0f, 1.0f, 1.0f, handoffFade * unfold};
       mr->articleOverlayUv = {nearLinkGlow, page.texture.linkCenterUv.x,
                               page.texture.linkCenterUv.y, morph};
 
@@ -997,25 +1055,113 @@ void TitleCinematicDirector::UpdateArticlePages(core::GameContext &ctx,
       XMStoreFloat4(&tr->rotation,
                     XMQuaternionRotationRollPitchYaw(0.0f, curYaw, 0.0f));
       if (mr->isVisible) {
-        page.mesh.Update(ctx, m_sceneClock, 0.65f, impactAge,
-                         page.texture.linkCenterUv, morph, 0.0f);
+        page.mesh.Update(ctx, dt, m_sceneClock, 0.65f, morph, 0.0f, unfold);
       }
     }
   }
 }
 
-void TitleCinematicDirector::UpdateShardsAndParticles(core::GameContext &ctx,
-                                                      float t,
-                                                      const XMFLOAT3 &camPos) {
+void TitleCinematicDirector::UpdateShardsAndParticles(
+    core::GameContext &ctx, float prevT, float t, float dt,
+    const XMFLOAT3 &camPos, const XMFLOAT3 &ballPos, const XMFLOAT3 &ballVel,
+    bool ballActive) {
   const auto *camTr = ctx.world.Get<components::Transform>(m_refs.cameraEntity);
   const XMFLOAT4 camRot =
       camTr ? camTr->rotation : XMFLOAT4{0.0f, 0.0f, 0.0f, 1.0f};
 
+  const float gather = Smooth(11.15f, 13.50f, t);
+  const float puzzleMorph = Smooth(9.80f, 12.60f, t);
+  const float dragFactor = std::exp(-1.15f * std::max(dt, 0.0f));
+
+  for (size_t i = 0; i < m_shards.size(); ++i) {
+    auto &shard = m_shards[i];
+    if (t < shard.spawnTime || t >= 13.85f) {
+      shard.active = false;
+      continue;
+    }
+    if (!shard.active && prevT < shard.spawnTime && t >= shard.spawnTime) {
+      shard.active = true;
+      shard.position = shard.origin;
+      shard.velocity = shard.initialVelocity;
+      shard.angle = 0.0f;
+    } else if (!shard.active) {
+      shard.active = true;
+      const float age = t - shard.spawnTime;
+      const float drag = (1.0f - std::exp(-age * 1.15f)) / 1.15f;
+      shard.position = {
+          shard.origin.x + shard.initialVelocity.x * drag,
+          shard.origin.y + shard.initialVelocity.y * drag - 0.32f * age * age,
+          shard.origin.z + shard.initialVelocity.z * drag};
+      shard.velocity = {shard.initialVelocity.x * std::exp(-age * 1.15f),
+                        shard.initialVelocity.y * std::exp(-age * 1.15f) - 1.2f * age,
+                        shard.initialVelocity.z * std::exp(-age * 1.15f)};
+      shard.angle = age * shard.spinSpeed;
+      continue;
+    }
+
+    if (dt > 0.0f) {
+      const float flutter =
+          0.65f * std::sin(t * 4.2f + static_cast<float>(i));
+      shard.velocity.x *= dragFactor;
+      shard.velocity.y = shard.velocity.y * dragFactor - 1.45f * dt + flutter * dt;
+      shard.velocity.z *= dragFactor;
+      shard.position.x += shard.velocity.x * dt;
+      shard.position.y += shard.velocity.y * dt;
+      shard.position.z += shard.velocity.z * dt;
+      shard.angle += shard.spinSpeed * dt;
+    }
+  }
+
+  if (dt > 0.0f && gather < 0.75f) {
+    for (size_t i = 0; i < m_shards.size(); ++i) {
+      auto &a = m_shards[i];
+      if (!a.active) {
+        continue;
+      }
+      for (size_t j = i + 1; j < m_shards.size(); ++j) {
+        auto &b = m_shards[j];
+        if (!b.active) {
+          continue;
+        }
+        const float dx = b.position.x - a.position.x;
+        const float dy = b.position.y - a.position.y;
+        const float dz = b.position.z - a.position.z;
+        const float minDist = (a.radius + b.radius) * 1.45f;
+        if (dx * dx + dy * dy + dz * dz < minDist * minDist) {
+          XMFLOAT3 outVa{}, outVb{};
+          SolveMomentumCollision(a.position, a.velocity, a.mass, b.position,
+                                 b.velocity, b.mass, 0.78f, outVa, outVb);
+          a.velocity = outVa;
+          b.velocity = outVb;
+        }
+      }
+    }
+
+    if (ballActive) {
+      for (auto &shard : m_shards) {
+        if (!shard.active) {
+          continue;
+        }
+        const float dx = shard.position.x - ballPos.x;
+        const float dy = shard.position.y - ballPos.y;
+        const float dz = shard.position.z - ballPos.z;
+        if (dx * dx + dy * dy + dz * dz < 1.55f * 1.55f) {
+          XMFLOAT3 outBall{}, outShard{};
+          SolveMomentumCollision(ballPos, ballVel, 1.0f, shard.position,
+                                 shard.velocity, shard.mass, 0.85f, outBall,
+                                 outShard);
+          shard.velocity = {
+              shard.velocity.x + (outShard.x - shard.velocity.x) * 0.45f,
+              shard.velocity.y + (outShard.y - shard.velocity.y) * 0.45f,
+              shard.velocity.z + (outShard.z - shard.velocity.z) * 0.45f};
+        }
+      }
+    }
+  }
+
   for (size_t i = 0; i < m_shards.size(); ++i) {
     const auto &shard = m_shards[i];
-    const float age = t - shard.spawnTime;
-    const float gather = Smooth(11.20f, 13.55f, t);
-    const bool visible = age >= 0.0f && t < 13.85f;
+    const bool visible = shard.active && t >= shard.spawnTime && t < 13.85f;
     auto *mr = ctx.world.Get<components::MeshRenderer>(shard.entity);
     auto *tr = ctx.world.Get<components::Transform>(shard.entity);
     if (!mr || !tr) {
@@ -1025,26 +1171,26 @@ void TitleCinematicDirector::UpdateShardsAndParticles(core::GameContext &ctx,
     if (!visible) {
       continue;
     }
-    const float drag = (1.0f - std::exp(-age * 1.25f)) / 1.25f;
-    XMFLOAT3 freePos{shard.origin.x + shard.velocity.x * drag,
-                     shard.origin.y + shard.velocity.y * drag - 1.15f * age * age * 0.25f,
-                     shard.origin.z + shard.velocity.z * drag};
     const float helixDir = (i % 2 == 0) ? 1.0f : -1.0f;
     const float swirlAngle =
         static_cast<float>(i) * 2.399963f + helixDir * gather * 11.5f;
-    const float swirlR = (1.0f - gather) * 3.8f + 0.35f * std::sin(gather * kPi);
-    XMFLOAT3 gatherPos{std::cos(swirlAngle) * swirlR,
-                       2.70f + std::sin(gather * kPi + static_cast<float>(i) * 0.4f) *
-                                   (1.0f - gather) * 1.8f,
-                       std::sin(swirlAngle) * swirlR};
-    tr->position = {freePos.x + (gatherPos.x - freePos.x) * gather,
-                    freePos.y + (gatherPos.y - freePos.y) * gather,
-                    freePos.z + (gatherPos.z - freePos.z) * gather};
+    const float swirlR =
+        (1.0f - gather) * 3.8f + 0.35f * std::sin(gather * kPi);
+    const XMFLOAT3 gatherPos{
+        std::cos(swirlAngle) * swirlR,
+        2.70f + std::sin(gather * kPi + static_cast<float>(i) * 0.4f) *
+                    (1.0f - gather) * 1.8f,
+        std::sin(swirlAngle) * swirlR};
+    tr->position = {shard.position.x + (gatherPos.x - shard.position.x) * gather,
+                    shard.position.y + (gatherPos.y - shard.position.y) * gather,
+                    shard.position.z + (gatherPos.z - shard.position.z) * gather};
     const float s = shard.scale * (1.0f - 0.65f * gather);
     tr->scale = {s, s * 1.28f, 1.0f};
     const XMVECTOR axis = XMVector3Normalize(XMLoadFloat3(&shard.spinAxis));
     XMStoreFloat4(&tr->rotation,
-                  XMQuaternionRotationAxis(axis, age * shard.spinSpeed));
+                  XMQuaternionRotationAxis(axis, shard.angle));
+    mr->customFlags = {1.0f, puzzleMorph, 0.0f, 0.0f};
+    mr->articleOverlayUv = shard.uvRect;
     mr->color = {1.0f, 1.0f, 1.0f, 1.0f - Smooth(13.35f, 13.85f, t)};
   }
 
@@ -1543,11 +1689,14 @@ void TitleCinematicDirector::SkipToEnd(core::GameContext &ctx) {
   }
 
   for (auto &page : m_pages) {
+    page.mesh.ResetCloth();
+    page.impactTriggered = false;
     if (auto *mr = ctx.world.Get<components::MeshRenderer>(page.entity)) {
       mr->isVisible = false;
     }
   }
   for (auto &shard : m_shards) {
+    shard.active = false;
     if (auto *mr = ctx.world.Get<components::MeshRenderer>(shard.entity)) {
       mr->isVisible = false;
     }

@@ -329,4 +329,135 @@ inline void EvaluatePageToSphereMorph(float u, float v, float width,
   XMStoreFloat3(&outNormal, n);
 }
 
+/** @brief 2Dばね格子による離散波動布シミュレーション */
+class ClothWaveGrid2D {
+public:
+  /**
+   * @brief 格子解像度を指定して状態を初期化します。
+   * @param cols 横方向の分割数
+   * @param rows 縦方向の分割数
+   */
+  void Initialize(int cols, int rows) {
+    m_cols = std::max(cols, 2);
+    m_rows = std::max(rows, 2);
+    const size_t count =
+        static_cast<size_t>(m_cols + 1) * static_cast<size_t>(m_rows + 1);
+    m_disp.assign(count, 0.0f);
+    m_vel.assign(count, 0.0f);
+    m_nextDisp.assign(count, 0.0f);
+  }
+
+  /** @brief 全頂点の変位と速度を静止状態へ戻します。 */
+  void Reset() {
+    std::fill(m_disp.begin(), m_disp.end(), 0.0f);
+    std::fill(m_vel.begin(), m_vel.end(), 0.0f);
+  }
+
+  /**
+   * @brief 指定UV座標の周囲にガウス分布の速度インパルスを与えます。
+   * @param uvX 中心U座標 [0, 1]
+   * @param uvY 中心V座標 [0, 1]
+   * @param strength インパルス強度
+   * @param radius 影響半径（UV空間）
+   */
+  void ApplyImpactImpulse(float uvX, float uvY, float strength, float radius) {
+    if (m_disp.empty()) {
+      return;
+    }
+    const float invTwoSigSq =
+        1.0f / std::max(2.0f * radius * radius, 1.0e-5f);
+    const int stride = m_cols + 1;
+    for (int r = 0; r <= m_rows; ++r) {
+      const float v = static_cast<float>(r) / static_cast<float>(m_rows);
+      const float dv = v - uvY;
+      for (int c = 0; c <= m_cols; ++c) {
+        const float u = static_cast<float>(c) / static_cast<float>(m_cols);
+        const float du = u - uvX;
+        const float distSq = du * du + dv * dv;
+        const size_t idx = static_cast<size_t>(r) * stride + c;
+        m_vel[idx] = std::clamp(
+            m_vel[idx] + strength * std::exp(-distSq * invTwoSigSq),
+            -8.0f, 8.0f);
+      }
+    }
+  }
+
+  /**
+   * @brief 半陰的オイラー積分と最大1/120秒サブステップで布の波動を進めます。
+   * @param dt 経過時間（秒）
+   * @param time 経過時刻（風外力の位相用）
+   * @param windStrength 風外力の強さ
+   */
+  void Step(float dt, float time, float windStrength) {
+    if (m_disp.empty() || dt <= 0.0f) {
+      return;
+    }
+    constexpr float kPi = 3.14159265358979323846f;
+    constexpr float kWave = 46.0f;
+    constexpr float kDamp = 2.65f;
+    constexpr float kMaxStep = 1.0f / 120.0f;
+
+    const float clampedDt = std::min(dt, 0.1f);
+    const int subSteps =
+        std::max(1, static_cast<int>(std::ceil(clampedDt / kMaxStep)));
+    const float subDt = clampedDt / static_cast<float>(subSteps);
+    const int stride = m_cols + 1;
+
+    for (int step = 0; step < subSteps; ++step) {
+      const float stepTime = time + static_cast<float>(step) * subDt;
+      for (int r = 0; r <= m_rows; ++r) {
+        const float v = static_cast<float>(r) / static_cast<float>(m_rows);
+        const float sinV = std::sin(v * kPi);
+        const int rU = std::max(0, r - 1);
+        const int rD = std::min(m_rows, r + 1);
+        for (int c = 0; c <= m_cols; ++c) {
+          const float u = static_cast<float>(c) / static_cast<float>(m_cols);
+          const float sinU = std::sin(u * kPi);
+          const int cL = std::max(0, c - 1);
+          const int cR = std::min(m_cols, c + 1);
+          const size_t idx = static_cast<size_t>(r) * stride + c;
+
+          const float uC = m_disp[idx];
+          const float lap =
+              m_disp[static_cast<size_t>(r) * stride + cL] +
+              m_disp[static_cast<size_t>(r) * stride + cR] +
+              m_disp[static_cast<size_t>(rU) * stride + c] +
+              m_disp[static_cast<size_t>(rD) * stride + c] - 4.0f * uC;
+          const float edgeWeight = 1.0f - sinU * sinV;
+          const float anchorK = 6.0f + 52.0f * edgeWeight * edgeWeight;
+          const float windForce =
+              (std::sin(u * 4.2f + stepTime * 2.7f) * 0.65f +
+               std::cos(v * 3.6f - stepTime * 2.1f) * 0.35f) *
+              windStrength * 1.15f * (1.0f - edgeWeight * 0.7f);
+
+          const float acc = kWave * lap - anchorK * uC - kDamp * m_vel[idx] +
+                            windForce;
+          const float vNext =
+              std::clamp(m_vel[idx] + acc * subDt, -8.0f, 8.0f);
+          m_vel[idx] = vNext;
+          m_nextDisp[idx] = std::clamp(uC + vNext * subDt, -0.36f, 0.36f);
+        }
+      }
+      m_disp.swap(m_nextDisp);
+    }
+  }
+
+  /** @brief 指定格子点の現在のZ変位（m）を返します。 */
+  float GetDisplacement(int col, int row) const {
+    if (m_disp.empty()) {
+      return 0.0f;
+    }
+    const int c = std::clamp(col, 0, m_cols);
+    const int r = std::clamp(row, 0, m_rows);
+    return m_disp[static_cast<size_t>(r) * (m_cols + 1) + c];
+  }
+
+private:
+  int m_cols = 0;
+  int m_rows = 0;
+  std::vector<float> m_disp;
+  std::vector<float> m_vel;
+  std::vector<float> m_nextDisp;
+};
+
 } // namespace game::scenes::title_cinematic

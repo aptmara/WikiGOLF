@@ -1,9 +1,10 @@
 #pragma once
 /**
  * @file TitleArticlePageMesh.h
- * @brief 布物理・ページめくり・球面モーフィングを行う動的3D記事ページメッシュ
+ * @brief バネ布波動物理・巻物展開・ページめくり・球面モーフィングを行う動的3D記事ページメッシュ
  */
 
+#include "TitleCinematicMath.h"
 #include "../../../graphics/Mesh.h"
 #include "../../../resources/ResourceManager.h"
 #include <DirectXMath.h>
@@ -34,12 +35,23 @@ public:
                                    float height, float sphereRadius,
                                    float flipDirection);
 
+  /** @brief 布シミュレーションの変位と速度を初期化します。 */
+  void ResetCloth();
+
   /**
-   * @brief 風波・貫通波紋・ページめくり・球面モーフィングを評価して頂点を更新します。
+   * @brief 指定UV位置へボール貫通時の衝撃インパルスを与えます。
+   * @param impactUv 衝撃中心UV座標
+   * @param strength インパルス強度
+   * @param radius 影響半径（UV空間）
    */
-  void Update(core::GameContext &ctx, float time, float windStrength,
-              float impactAge, const DirectX::XMFLOAT2 &impactUv,
-              float morphAlpha, float curlAmount);
+  void TriggerImpact(const DirectX::XMFLOAT2 &impactUv, float strength = 5.4f,
+                     float radius = 0.16f);
+
+  /**
+   * @brief バネ布物理・巻物展開・ページめくり・球面モーフィングを評価して頂点を更新します。
+   */
+  void Update(core::GameContext &ctx, float dt, float time, float windStrength,
+              float morphAlpha, float curlAmount, float unfoldAlpha);
 
   /** @brief リンクUV位置が指定ワールド座標に一致するページ中心座標を算出します。 */
   static DirectX::XMFLOAT3 ComputeCenterForLinkPoint(
@@ -54,6 +66,7 @@ private:
   resources::MeshHandle m_meshHandle;
   std::vector<graphics::Vertex> m_vertices;
   std::vector<DirectX::XMFLOAT3> m_morphNormals;
+  ClothWaveGrid2D m_cloth;
   float m_width = 4.6f;
   float m_height = 5.75f;
   float m_sphereRadius = 1.71f;

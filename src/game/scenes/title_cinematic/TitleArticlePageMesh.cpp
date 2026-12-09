@@ -4,7 +4,6 @@
  */
 
 #include "TitleArticlePageMesh.h"
-#include "TitleCinematicMath.h"
 #include "../../../core/GameContext.h"
 #include "../../../graphics/GraphicsDevice.h"
 #include <algorithm>
@@ -62,22 +61,39 @@ TitleArticlePageMesh::Initialize(core::GameContext &ctx, float width,
     }
   }
 
+  m_cloth.Initialize(kCols, kRows);
   m_meshHandle = ctx.resource.CreateDynamicSkinnedMesh(m_vertices, indices);
   return m_meshHandle;
 }
 
-void TitleArticlePageMesh::Update(core::GameContext &ctx, float time,
-                                  float windStrength, float impactAge,
-                                  const DirectX::XMFLOAT2 &impactUv,
-                                  float morphAlpha, float curlAmount) {
+void TitleArticlePageMesh::ResetCloth() { m_cloth.Reset(); }
+
+void TitleArticlePageMesh::TriggerImpact(const DirectX::XMFLOAT2 &impactUv,
+                                         float strength, float radius) {
+  m_cloth.ApplyImpactImpulse(impactUv.x, impactUv.y, strength, radius);
+}
+
+void TitleArticlePageMesh::Update(core::GameContext &ctx, float dt, float time,
+                                  float windStrength, float morphAlpha,
+                                  float curlAmount, float unfoldAlpha) {
   using namespace DirectX;
+  if (dt > 0.0f) {
+    m_cloth.Step(dt, time, windStrength);
+  }
   const int stride = kCols + 1;
   const float planeWeight =
       1.0f - std::clamp(morphAlpha * 1.35f, 0.0f, 1.0f);
-  const float aspect = m_height / std::max(m_width, 0.01f);
+  const float unfold = std::clamp(unfoldAlpha, 0.0f, 1.0f);
+  const float ease = unfold * unfold * (3.0f - 2.0f * unfold);
+  const float scaleX = 0.18f + 0.82f * ease;
+  const float scaleY = 0.08f + 0.92f * ease;
 
   for (int r = 0; r <= kRows; ++r) {
     const float v = static_cast<float>(r) / static_cast<float>(kRows);
+    const float scrollCurl =
+        (unfold < 0.999f)
+            ? (1.0f - ease) * std::sin((v - 0.5f) * kPi) * 0.55f
+            : 0.0f;
     for (int c = 0; c <= kCols; ++c) {
       const float u = static_cast<float>(c) / static_cast<float>(kCols);
       const size_t idx = static_cast<size_t>(r) * stride + c;
@@ -86,23 +102,14 @@ void TitleArticlePageMesh::Update(core::GameContext &ctx, float time,
       EvaluatePageToSphereMorph(u, v, m_width, m_height, m_sphereRadius,
                                 morphAlpha, 0.42f, pos, morphNorm);
 
-      if (planeWeight > 0.001f) {
-        const float pin =
-            (0.35f + 0.65f * std::sin(u * kPi)) * (1.0f - v * 0.35f);
-        const float wave = std::sin(u * 4.4f + time * 2.9f) * 0.14f +
-                           std::cos(v * 3.8f - time * 2.2f) * 0.09f;
-        pos.z += wave * (0.4f + 0.8f * windStrength) * pin * planeWeight;
+      if (unfold < 0.999f) {
+        pos.x *= scaleX;
+        pos.y *= scaleY;
+        pos.z += scrollCurl * planeWeight;
+      }
 
-        if (impactAge >= 0.0f) {
-          const float du = u - impactUv.x;
-          const float dv = (v - impactUv.y) * aspect;
-          const float dist = std::sqrt(du * du + dv * dv);
-          const float env = std::min(impactAge / 0.04f, 1.0f) *
-                            std::exp(-impactAge * 2.2f) *
-                            std::exp(-dist * 2.6f);
-          pos.z += std::sin(dist * 18.0f - impactAge * 20.0f) * 0.62f * env *
-                   planeWeight;
-        }
+      if (planeWeight > 0.001f) {
+        pos.z += m_cloth.GetDisplacement(c, r) * planeWeight * ease;
 
         if (curlAmount > 0.001f) {
           const float hinge = m_flipDirection > 0.0f ? (1.0f - u) : u;

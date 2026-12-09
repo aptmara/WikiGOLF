@@ -139,6 +139,43 @@ int main() {
           "sphere front center faces camera (-Z)");
   }
 
+  {
+    ClothWaveGrid2D cloth;
+    cloth.Initialize(24, 32);
+    cloth.ApplyImpactImpulse(0.5f, 0.5f, 5.0f, 0.16f);
+
+    for (int i = 0; i < 6; ++i) {
+      cloth.Step(1.0f / 60.0f, static_cast<float>(i) / 60.0f, 0.0f);
+    }
+    const float centerEarly = cloth.GetDisplacement(12, 16);
+    const float ringEarly = cloth.GetDisplacement(16, 16);
+    Check(centerEarly > 0.05f, "cloth center bulges forward after impact");
+
+    float peakNeighbor = ringEarly;
+    for (int i = 6; i < 18; ++i) {
+      cloth.Step(1.0f / 60.0f, static_cast<float>(i) / 60.0f, 0.0f);
+      peakNeighbor = std::max(peakNeighbor, cloth.GetDisplacement(16, 16));
+    }
+    Check(peakNeighbor > ringEarly, "cloth wave propagates to neighboring nodes");
+
+    for (int i = 18; i < 140; ++i) {
+      cloth.Step(1.0f / 60.0f, static_cast<float>(i) / 60.0f, 0.0f);
+    }
+    float maxAbsDisp = 0.0f;
+    bool allFinite = true;
+    for (int r = 0; r <= 32; ++r) {
+      for (int c = 0; c <= 24; ++c) {
+        const float d = cloth.GetDisplacement(c, r);
+        allFinite = allFinite && std::isfinite(d);
+        maxAbsDisp = std::max(maxAbsDisp, std::abs(d));
+      }
+    }
+    Check(allFinite && maxAbsDisp <= 0.361f,
+          "cloth simulation remains finite and within soft clamp bounds");
+    Check(std::abs(cloth.GetDisplacement(12, 16)) < centerEarly,
+          "cloth energy damps down over time without wind");
+  }
+
   if (failures == 0) {
     std::cout << "title cinematic math: all tests passed\n";
   }

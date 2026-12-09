@@ -100,28 +100,56 @@ void DrawAbstractBars(ID2D1DeviceContext *d2d, ID2D1SolidColorBrush *brush,
 }
 
 void DrawSportsArtwork(ID2D1DeviceContext *d2d, ID2D1SolidColorBrush *brush) {
-  const D2D1_RECT_F card = D2D1::RectF(500.0f, 300.0f, 944.0f, 690.0f);
-  brush->SetColor(D2D1::ColorF(0.92f, 0.96f, 1.0f, 1.0f));
+  const D2D1_RECT_F card = D2D1::RectF(476.0f, 296.0f, 948.0f, 694.0f);
+  brush->SetColor(D2D1::ColorF(0.91f, 0.96f, 1.00f, 1.0f));
   d2d->FillRoundedRectangle(D2D1::RoundedRect(card, 22.0f, 22.0f), brush);
-  brush->SetColor(D2D1::ColorF(0.68f, 0.80f, 0.94f, 1.0f));
+  brush->SetColor(D2D1::ColorF(0.58f, 0.76f, 0.94f, 1.0f));
   d2d->DrawRoundedRectangle(D2D1::RoundedRect(card, 22.0f, 22.0f), brush, 3.0f);
 
-  const D2D1_POINT_2F center = D2D1::Point2F(722.0f, 510.0f);
-  brush->SetColor(D2D1::ColorF(0.16f, 0.60f, 0.36f, 0.88f));
-  d2d->FillEllipse(D2D1::Ellipse(center, 165.0f, 110.0f), brush);
-  brush->SetColor(D2D1::ColorF(0.96f, 0.98f, 1.0f, 0.85f));
-  d2d->DrawEllipse(D2D1::Ellipse(center, 165.0f, 110.0f), brush, 6.0f);
-  d2d->DrawEllipse(D2D1::Ellipse(center, 128.0f, 78.0f), brush, 3.0f);
+  const D2D1_POINT_2F center = D2D1::Point2F(704.0f, 520.0f);
+  brush->SetColor(D2D1::ColorF(0.84f, 0.42f, 0.24f, 0.85f));
+  d2d->FillEllipse(D2D1::Ellipse(center, 182.0f, 122.0f), brush);
+  brush->SetColor(D2D1::ColorF(0.98f, 0.98f, 0.99f, 0.88f));
+  d2d->DrawEllipse(D2D1::Ellipse(center, 182.0f, 122.0f), brush, 4.0f);
+  d2d->DrawEllipse(D2D1::Ellipse(center, 162.0f, 106.0f), brush, 2.5f);
+  d2d->DrawEllipse(D2D1::Ellipse(center, 142.0f, 90.0f), brush, 2.5f);
 
-  brush->SetColor(D2D1::ColorF(0.12f, 0.45f, 0.92f, 0.90f));
-  d2d->DrawLine(D2D1::Point2F(540.0f, 620.0f), D2D1::Point2F(790.0f, 385.0f),
-                brush, 10.0f);
-  brush->SetColor(D2D1::ColorF(0.95f, 0.74f, 0.16f, 1.0f));
-  d2d->FillEllipse(D2D1::Ellipse(D2D1::Point2F(798.0f, 378.0f), 26.0f, 26.0f),
-                   brush);
+  brush->SetColor(D2D1::ColorF(0.16f, 0.60f, 0.34f, 0.95f));
+  d2d->FillEllipse(D2D1::Ellipse(center, 124.0f, 74.0f), brush);
+  brush->SetColor(D2D1::ColorF(0.98f, 0.99f, 1.0f, 0.90f));
+  d2d->DrawEllipse(D2D1::Ellipse(center, 124.0f, 74.0f), brush, 4.0f);
+
+  brush->SetColor(D2D1::ColorF(0.24f, 0.28f, 0.34f, 1.0f));
+  d2d->DrawLine(D2D1::Point2F(786.0f, 526.0f), D2D1::Point2F(786.0f, 430.0f),
+                brush, 5.0f);
+  brush->SetColor(D2D1::ColorF(0.92f, 0.26f, 0.18f, 1.0f));
+  d2d->FillRectangle(D2D1::RectF(788.0f, 432.0f, 832.0f, 462.0f), brush);
+
+  D2D1_POINT_2F prevPt = D2D1::Point2F(528.0f, 616.0f);
+  for (int s = 1; s <= 14; ++s) {
+    const float u = static_cast<float>(s) / 14.0f;
+    const float x = 528.0f + (786.0f - 528.0f) * u;
+    const float y = 616.0f + (524.0f - 616.0f) * u -
+                    std::sin(u * 3.14159265f) * 155.0f;
+    const D2D1_POINT_2F nextPt = D2D1::Point2F(x, y);
+    brush->SetColor(D2D1::ColorF(0.96f, 0.78f, 0.22f, 0.95f));
+    d2d->DrawLine(prevPt, nextPt, brush, 7.0f);
+    prevPt = nextPt;
+  }
+
+  const D2D1_POINT_2F peak = D2D1::Point2F(657.0f, 415.0f);
+  brush->SetColor(D2D1::ColorF(0.98f, 0.86f, 0.34f, 0.35f));
+  d2d->FillEllipse(D2D1::Ellipse(peak, 28.0f, 28.0f), brush);
   brush->SetColor(D2D1::ColorF(1.0f, 1.0f, 1.0f, 1.0f));
-  d2d->FillEllipse(D2D1::Ellipse(D2D1::Point2F(790.0f, 370.0f), 9.0f, 9.0f),
-                   brush);
+  d2d->FillEllipse(D2D1::Ellipse(peak, 13.0f, 13.0f), brush);
+
+  const D2D1_POINT_2F starCenter = D2D1::Point2F(888.0f, 354.0f);
+  brush->SetColor(D2D1::ColorF(0.94f, 0.74f, 0.18f, 0.92f));
+  d2d->DrawLine(D2D1::Point2F(starCenter.x - 24.0f, starCenter.y),
+                D2D1::Point2F(starCenter.x + 24.0f, starCenter.y), brush, 5.0f);
+  d2d->DrawLine(D2D1::Point2F(starCenter.x, starCenter.y - 24.0f),
+                D2D1::Point2F(starCenter.x, starCenter.y + 24.0f), brush, 5.0f);
+  d2d->FillEllipse(D2D1::Ellipse(starCenter, 9.0f, 9.0f), brush);
 }
 
 void DrawOlympicArtwork(ID2D1DeviceContext *d2d, ID2D1SolidColorBrush *brush) {
@@ -270,7 +298,7 @@ std::vector<TitleArticleTexture> BuildTitleArticleTextures(core::GameContext &ct
   for (int i = 0; i < 3; ++i) {
     d2d->SetTarget(targetBmp.Get());
     d2d->BeginDraw();
-    d2d->Clear(D2D1::ColorF(0.975f, 0.980f, 0.990f, 1.0f));
+    d2d->Clear(D2D1::ColorF(0.985f, 0.982f, 0.968f, 1.0f));
 
     brush->SetColor(D2D1::ColorF(0.08f, 0.14f, 0.22f, 0.055f));
     d2d->DrawText(L"W", 1, watermarkFormat.Get(),
@@ -335,6 +363,10 @@ std::vector<TitleArticleTexture> BuildTitleArticleTextures(core::GameContext &ct
 
     const D2D1_RECT_F underline = D2D1::RectF(260.0f, 970.0f, 764.0f, 976.0f);
     d2d->FillRectangle(underline, brush.Get());
+
+    brush->SetColor(D2D1::ColorF(0.76f, 0.80f, 0.86f, 0.65f));
+    d2d->FillRectangle(D2D1::RectF(92.0f, 1052.0f, 932.0f, 1055.0f),
+                       brush.Get());
 
     for (int c = 0; c < 3; ++c) {
       const float cx = 112.0f + c * 280.0f;

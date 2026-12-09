@@ -67,6 +67,9 @@ private:
     float width = 4.6f;
     float height = 5.75f;
     float flipDirection = 1.0f;
+    float appearStart = -1.0f;
+    float appearDuration = 1.0f;
+    bool impactTriggered = false;
   };
 
   struct RibbonStrip {
@@ -81,10 +84,17 @@ private:
     int pageIndex = 0;
     float spawnTime = 0.0f;
     DirectX::XMFLOAT3 origin{0.0f, 0.0f, 0.0f};
+    DirectX::XMFLOAT3 position{0.0f, 0.0f, 0.0f};
+    DirectX::XMFLOAT3 initialVelocity{0.0f, 0.0f, 0.0f};
     DirectX::XMFLOAT3 velocity{0.0f, 0.0f, 0.0f};
     DirectX::XMFLOAT3 spinAxis{0.0f, 1.0f, 0.0f};
+    DirectX::XMFLOAT4 uvRect{0.0f, 0.0f, 0.25f, 0.22f};
     float spinSpeed = 6.0f;
+    float angle = 0.0f;
+    float mass = 0.22f;
+    float radius = 0.18f;
     float scale = 0.28f;
+    bool active = false;
   };
 
   struct SparkBurst {
@@ -108,12 +118,17 @@ private:
                                   const DirectX::XMFLOAT3 &camFwd,
                                   const DirectX::XMFLOAT3 &ballPos,
                                   bool ballActive);
-  void UpdateArticlePages(core::GameContext &ctx, float t);
+  void UpdateArticlePages(core::GameContext &ctx, float prevT, float t, float dt);
   void UpdateBallAndRibbons(core::GameContext &ctx, float t,
                             const DirectX::XMFLOAT3 &camPos,
-                            DirectX::XMFLOAT3 &outBallPos, bool &outBallActive);
-  void UpdateShardsAndParticles(core::GameContext &ctx, float t,
-                                const DirectX::XMFLOAT3 &camPos);
+                            DirectX::XMFLOAT3 &outBallPos,
+                            DirectX::XMFLOAT3 &outBallVel,
+                            bool &outBallActive);
+  void UpdateShardsAndParticles(core::GameContext &ctx, float prevT, float t,
+                                float dt, const DirectX::XMFLOAT3 &camPos,
+                                const DirectX::XMFLOAT3 &ballPos,
+                                const DirectX::XMFLOAT3 &ballVel,
+                                bool ballActive);
   void UpdatePostProcess(core::GameContext &ctx, float t);
   void ResetTitlePostProcess(core::GameContext &ctx);
   void UpdateAudioCues(core::GameContext &ctx, float prevT, float t);

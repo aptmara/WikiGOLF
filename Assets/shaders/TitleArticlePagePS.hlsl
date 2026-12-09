@@ -1,6 +1,6 @@
 /**
  * @file TitleArticlePagePS.hlsl
- * @brief タイトル演出の動的3D記事ページ用ピクセルシェーダー
+ * @brief タイトル演出の動的3D記事ページ・クリアポータル・パズル紙片用ピクセルシェーダー
  */
 
 Texture2D g_PageTex : register(t0);
@@ -17,12 +17,13 @@ cbuffer ConstantBuffer : register(b0) {
     float4 CameraPos;
     matrix ShadowViewProjection;
     float4 ShadowParams;
-    float4 ArticleOverlayUv; /**< x: リンク発光, y: リンクU, z: リンクV, w: モーフ度 */
+    float4 ArticleOverlayUv; /**< 本体: (発光, U, V, モーフ), 紙片: (uMin, vMin, uSpan, vSpan) */
 };
 
 #include "ShadowSampling.hlsli"
 #include "TemporalVelocity.hlsli"
 
+/** @brief ピクセルシェーダー入力 */
 struct PS_INPUT {
     float4 position : SV_POSITION;
     float3 worldPos : TEXCOORD0;
@@ -37,60 +38,109 @@ float PaperGrain(float2 uv) {
     return frac(sin(dot(p, float2(12.9898f, 78.233f))) * 43758.5453f);
 }
 
+/**
+ * @brief 3D記事ページ本体およびパズル紙片を描画します。
+ * @param input ピクセル入力情報
+ * @param isFront 表面フラグ
+ * @return シェーディング済みカラーとカメラ速度
+ */
 SceneOutput main(PS_INPUT input, bool isFront : SV_IsFrontFace) {
     float2 uv = saturate(input.texCoord);
+    float3 geomN = normalize(input.normal);
+    float3 N = isFront ? geomN : -geomN;
+    float3 L = normalize(-LightDir.xyz);
+    float3 V = normalize(CameraPos.xyz - input.worldPos);
+    float fresnel = pow(1.0f - saturate(dot(N, V)), 3.2f);
+    float3 envColor = g_EnvMap.Sample(g_Sampler, reflect(-V, N)).rgb;
+    float shadow = SampleShadow(input.shadowPosition, N, LightDir.xyz, ShadowParams.x);
+
+    float3 ambient = float3(0.56f, 0.58f, 0.62f);
+    float3 lightColor = float3(1.0f, 0.98f, 0.94f);
+    float wrapDiff = saturate((dot(N, L) + 0.42f) / 1.42f);
+    float backSSS = saturate((dot(-N, L) + 0.30f) / 1.30f) * 0.34f;
+
+    if (MaterialFlags.z > 0.5f) {
+        float2 p = uv * 2.0f - 1.0f;
+        float tornSdf = max(abs(p.x), abs(p.y)) - 0.88f +
+                        0.07f * sin(p.y * 9.0f + ArticleOverlayUv.x * 23.0f) +
+                        0.05f * cos(p.x * 11.0f + ArticleOverlayUv.y * 19.0f);
+        float box = max(abs(p.x), abs(p.y)) - 0.64f;
+        float tabR = length(p - float2(0.70f, 0.0f)) - 0.22f;
+        float tabT = length(p - float2(0.0f, 0.70f)) - 0.22f;
+        float slotL = -(length(p - float2(-0.64f, 0.0f)) - 0.19f);
+        float slotB = -(length(p - float2(0.0f, -0.64f)) - 0.19f);
+        float puzzleSdf = max(min(box, min(tabR, tabT)), max(slotL, slotB));
+        float puzzleMorph = saturate(MaterialFlags.w);
+        float sdf = lerp(tornSdf, puzzleSdf, puzzleMorph);
+        clip(-sdf);
+
+        float2 sampleUv = saturate(ArticleOverlayUv.xy + uv * ArticleOverlayUv.zw);
+        float3 texFront = g_PageTex.Sample(g_Sampler, sampleUv).rgb;
+        float3 texBack = lerp(float3(0.95f, 0.94f, 0.89f), texFront, 0.18f);
+        float3 baseTex = isFront ? texFront : texBack;
+        float grain = (PaperGrain(sampleUv) - 0.5f) * 0.020f;
+        float3 albedo = saturate(baseTex * input.color.rgb + grain);
+
+        float3 lit = albedo * (ambient + lightColor * (wrapDiff * 0.56f * shadow + backSSS));
+        lit += envColor * fresnel * 0.22f;
+
+        float edgeGlow = 1.0f - smoothstep(0.0f, 0.12f, -sdf);
+        float3 edgeTint = lerp(float3(0.32f, 0.78f, 1.32f),
+                               float3(1.18f, 0.96f, 0.42f), puzzleMorph);
+        lit += edgeTint * edgeGlow * (0.48f + puzzleMorph * 0.35f);
+
+        return MakeSceneOutput(float4(min(lit, 1.45f), input.color.a), kCameraOnlyVelocity);
+    }
+
     float3 texFront = g_PageTex.Sample(g_Sampler, uv).rgb;
-    float3 texBack = lerp(float3(0.95f, 0.94f, 0.89f), texFront, 0.16f);
+    float3 texBack = lerp(float3(0.95f, 0.94f, 0.89f), texFront, 0.18f);
     float3 baseTex = isFront ? texFront : texBack;
 
-    float grain = (PaperGrain(uv) - 0.5f) * 0.025f;
+    float grain = (PaperGrain(uv) - 0.5f) * 0.022f;
     float3 albedo = saturate(baseTex * input.color.rgb + grain);
 
     float borderX = min(uv.x, 1.0f - uv.x);
     float borderY = min(uv.y, 1.0f - uv.y);
     float border = 1.0f - smoothstep(0.012f, 0.018f, min(borderX, borderY));
-    albedo = lerp(albedo, float3(0.86f, 0.72f, 0.30f), border * 0.85f);
+    albedo = lerp(albedo, float3(0.88f, 0.74f, 0.32f), border * 0.88f);
 
-    float3 geomN = normalize(input.normal);
-    float3 N = isFront ? geomN : -geomN;
-    float3 L = normalize(-LightDir.xyz);
-    float3 V = normalize(CameraPos.xyz - input.worldPos);
-
-    float diff = max(dot(N, L), 0.0f);
-    float backDiff = max(dot(-N, L), 0.0f);
-    float shadow = SampleShadow(input.shadowPosition, N, LightDir.xyz, ShadowParams.x);
-    float3 ambient = float3(0.46f, 0.48f, 0.52f);
-    float3 lightColor = float3(1.0f, 0.98f, 0.94f);
-    float3 translucency = float3(1.0f, 0.96f, 0.88f) * (backDiff * 0.28f * shadow);
-
-    float fresnel = pow(1.0f - saturate(dot(N, V)), 3.2f);
-    float3 R = reflect(-V, N);
-    float3 envColor = g_EnvMap.Sample(g_Sampler, R).rgb;
-
-    float3 lit = albedo * (ambient + lightColor * (diff * 0.68f * shadow) + translucency);
-    lit += envColor * fresnel * 0.18f;
+    float3 lit = albedo * (ambient + lightColor * (wrapDiff * 0.58f * shadow + backSSS));
+    lit += envColor * (fresnel * 0.16f + border * 0.40f);
 
     float linkGlow = max(ArticleOverlayUv.x, 0.0f);
     if (linkGlow > 0.001f) {
         float2 delta = (uv - ArticleOverlayUv.yz) * float2(1.0f, 1.25f);
         float d = length(delta);
-        float core = exp(-d * d * 24.0f);
-        float ring = exp(-pow((d - 0.14f - linkGlow * 0.06f) / 0.035f, 2.0f));
-        float3 portalColor = lerp(float3(0.25f, 0.68f, 1.35f),
-                                  float3(1.25f, 1.05f, 0.48f), saturate(linkGlow * 0.6f));
-        lit += portalColor * (core * 0.65f + ring * 0.95f) * min(linkGlow, 1.8f);
+        float ring1 = exp(-pow((d - (0.085f + linkGlow * 0.14f)) / 0.022f, 2.0f));
+        float ring2 = exp(-pow((d - (0.042f + linkGlow * 0.065f)) / 0.015f, 2.0f)) * 0.65f;
+        float softAura = exp(-d * d * 20.0f) * 0.14f;
+        float3 portalColor = lerp(float3(0.22f, 0.74f, 1.35f),
+                                  float3(1.24f, 0.96f, 0.38f),
+                                  saturate(ring2 + linkGlow * 0.45f));
+        lit += portalColor * (softAura + ring1 * 0.95f + ring2 * 0.85f) * min(linkGlow, 1.5f);
+    }
+
+    float emergeGlow = saturate(MaterialFlags.w);
+    if (emergeGlow > 0.001f) {
+        float edgeBand = 1.0f - smoothstep(0.0f, 0.14f, min(uv.y, 1.0f - uv.y));
+        float scanBand = exp(-pow((uv.y - (1.0f - emergeGlow)) / 0.12f, 2.0f));
+        float3 summonCol = lerp(float3(0.28f, 0.78f, 1.32f),
+                                float3(1.22f, 0.98f, 0.42f), edgeBand);
+        lit += summonCol * (edgeBand * 0.55f + scanBand * 0.42f) * emergeGlow;
     }
 
     float morph = saturate(ArticleOverlayUv.w);
     if (morph > 0.001f) {
-        float lonLine = 1.0f - smoothstep(0.0f, 0.045f, abs(frac(uv.x * 12.0f) - 0.5f));
-        float latLine = 1.0f - smoothstep(0.0f, 0.055f, abs(frac(uv.y * 6.0f) - 0.5f));
+        float jigU = sin(uv.y * 37.7f) * 0.015f;
+        float jigV = cos(uv.x * 37.7f) * 0.015f;
+        float lonLine = 1.0f - smoothstep(0.0f, 0.018f, abs(frac((uv.x + jigU) * 10.0f) - 0.5f));
+        float latLine = 1.0f - smoothstep(0.0f, 0.018f, abs(frac((uv.y + jigV) * 6.0f) - 0.5f));
         float grid = max(lonLine, latLine);
-        float3 morphGlow = lerp(float3(0.32f, 0.78f, 1.35f),
-                                float3(1.25f, 1.05f, 0.45f), 0.55f);
-        lit = lerp(lit, albedo * 0.85f + float3(0.88f, 0.93f, 0.98f) * 0.15f, morph * 0.45f);
-        lit += morphGlow * (grid * 0.90f + fresnel * 0.85f) * morph;
+        float3 morphGlow = lerp(float3(0.32f, 0.78f, 1.32f),
+                                float3(1.24f, 1.02f, 0.42f), 0.62f);
+        lit = lerp(lit, albedo * 0.88f + float3(0.90f, 0.95f, 1.0f) * 0.12f, morph * 0.38f);
+        lit += morphGlow * (grid * 0.82f + fresnel * 0.72f) * morph;
     }
 
-    return MakeSceneOutput(float4(min(lit, 2.0f), input.color.a), kCameraOnlyVelocity);
+    return MakeSceneOutput(float4(min(lit, 1.42f), input.color.a), kCameraOnlyVelocity);
 }
