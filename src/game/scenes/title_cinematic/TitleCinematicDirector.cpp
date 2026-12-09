@@ -261,15 +261,19 @@ void TitleCinematicDirector::BuildTimelines(core::GameContext &ctx) {
   m_camLookSpline.AddKey(15.60f, {0.0f, 2.50f, 0.0f});
   m_camLookSpline.AddKey(kDuration, {0.0f, 2.50f, 0.0f});
 
+  auto sceneryShader = ctx.resource.LoadShader(
+      "TitleScenery", L"Assets/shaders/TitleReflectiveVS.hlsl",
+      L"Assets/shaders/TitleSceneryPS.hlsl");
   m_shotTeeEntity = m_owner.Create(ctx.world);
   auto &teeTr = ctx.world.Add<components::Transform>(m_shotTeeEntity);
-  teeTr.position = {teeX, teeGroundY + 0.11f, teeZ};
-  teeTr.scale = {0.036f, 0.22f, 0.036f};
+  teeTr.position = {teeX, teeGroundY + 0.062f, teeZ};
+  teeTr.scale = {0.13f, 0.22f, 0.13f};
   auto &teeMr = ctx.world.Add<components::MeshRenderer>(m_shotTeeEntity);
-  teeMr.mesh = ctx.resource.LoadMesh("builtin/cylinder");
-  teeMr.shader = ctx.resource.LoadShader(
-      "Basic", L"Assets/shaders/BasicVS.hlsl", L"Assets/shaders/BasicPS.hlsl");
-  teeMr.color = {0.94f, 0.88f, 0.72f, 1.0f};
+  teeMr.mesh = GetOrCreateHeroTeeMesh(ctx);
+  teeMr.shader = sceneryShader;
+  teeMr.color = {1.0f, 1.0f, 1.0f, 1.0f};
+  teeMr.customFlags = {0.0f, 1.0f, 0.0f, 0.0f};
+  teeMr.castShadow = true;
   teeMr.isVisible = true;
 
   m_shotBallEntity = m_owner.Create(ctx.world);
@@ -289,8 +293,6 @@ void TitleCinematicDirector::BuildTimelines(core::GameContext &ctx) {
   }
 
   const float faceYaw = std::atan2(hit0.x - teeX, hit0.z - teeZ);
-  auto basicMarkerShader = ctx.resource.LoadShader(
-      "Basic", L"Assets/shaders/BasicVS.hlsl", L"Assets/shaders/BasicPS.hlsl");
   auto sphereMesh = ctx.resource.LoadMesh("builtin/sphere");
   auto cylMesh = ctx.resource.LoadMesh("builtin/cylinder");
   for (int m = 0; m < 2; ++m) {
@@ -309,8 +311,10 @@ void TitleCinematicDirector::BuildTimelines(core::GameContext &ctx) {
     pegTr.scale = {0.025f, 0.16f, 0.025f};
     auto &pegMr = ctx.world.Add<components::MeshRenderer>(peg);
     pegMr.mesh = cylMesh;
-    pegMr.shader = basicMarkerShader;
-    pegMr.color = {0.92f, 0.78f, 0.28f, 1.0f};
+    pegMr.shader = sceneryShader;
+    pegMr.color = {0.88f, 0.72f, 0.26f, 1.0f};
+    pegMr.customFlags = {0.0f, 1.0f, 0.0f, 0.0f};
+    pegMr.castShadow = true;
     pegMr.isVisible = true;
     m_teeMarkers[m * 2] = peg;
 
@@ -320,8 +324,10 @@ void TitleCinematicDirector::BuildTimelines(core::GameContext &ctx) {
     headTr.scale = {0.10f, 0.10f, 0.10f};
     auto &headMr = ctx.world.Add<components::MeshRenderer>(head);
     headMr.mesh = sphereMesh;
-    headMr.shader = basicMarkerShader;
-    headMr.color = {0.96f, 0.96f, 0.92f, 1.0f};
+    headMr.shader = sceneryShader;
+    headMr.color = {0.98f, 0.97f, 0.93f, 1.0f};
+    headMr.customFlags = {0.0f, 1.0f, 0.0f, 0.0f};
+    headMr.castShadow = true;
     headMr.isVisible = true;
     m_teeMarkers[m * 2 + 1] = head;
   }
@@ -1264,16 +1270,16 @@ void TitleCinematicDirector::CreateAzaleaPetals(core::GameContext &ctx) {
   m_azaleaPetalMesh = ctx.resource.FindMesh(kPetalMeshName);
   if (!m_azaleaPetalMesh.IsValid()) {
     std::vector<graphics::Vertex> verts(4);
-    verts[0].position = {0.0f, -0.0475f, 0.0f};
+    verts[0].position = {0.0f, -0.0675f, 0.0f};
     verts[0].color = {0.96f, 0.72f, 0.80f, 1.0f};
     verts[0].texCoord = {0.5f, 0.0f};
-    verts[1].position = {-0.029f, 0.0f, 0.012f};
+    verts[1].position = {-0.041f, 0.0f, 0.016f};
     verts[1].color = {0.99f, 0.84f, 0.89f, 1.0f};
     verts[1].texCoord = {0.0f, 0.5f};
-    verts[2].position = {0.029f, 0.0f, 0.012f};
+    verts[2].position = {0.041f, 0.0f, 0.016f};
     verts[2].color = {0.99f, 0.84f, 0.89f, 1.0f};
     verts[2].texCoord = {1.0f, 0.5f};
-    verts[3].position = {0.0f, 0.0475f, 0.0f};
+    verts[3].position = {0.0f, 0.0675f, 0.0f};
     verts[3].color = {1.00f, 0.94f, 0.96f, 1.0f};
     verts[3].texCoord = {0.5f, 1.0f};
     for (auto &v : verts) {
@@ -1337,18 +1343,19 @@ void TitleCinematicDirector::UpdateAzaleaPetals(core::GameContext &ctx,
         1.0f);
     float px = -10.5f + cycle * 21.0f;
     float py = 1.05f + 2.85f * u1 + 0.38f * std::sin(clock * 1.15f + seed * 1.7f);
-    float pz = -2.2f + 10.2f * u2 + 0.45f * std::cos(clock * 0.85f + seed);
+    float pz = (i < 8 ? (-4.2f + 5.7f * u2) : (-2.2f + 10.2f * u2)) +
+               0.45f * std::cos(clock * 0.85f + seed);
 
-    if (py > 4.20f && std::abs(px) < 5.0f) {
-      py = 4.15f;
+    if (py > 4.00f && std::abs(px) < 5.2f) {
+      py = 3.95f;
     }
     const float gdx = px;
     const float gdy = py - 2.70f;
     const float gdz = pz;
     const float globeDistSq = gdx * gdx + gdy * gdy + gdz * gdz;
-    if (globeDistSq < 2.45f * 2.45f) {
+    if (globeDistSq < 2.55f * 2.55f) {
       const float gDist = std::sqrt(std::max(globeDistSq, 1.0e-4f));
-      const float push = 2.45f / gDist;
+      const float push = 2.55f / gDist;
       px = gdx * push;
       py = 2.70f + gdy * push;
       pz = gdz * push;
@@ -1357,7 +1364,7 @@ void TitleCinematicDirector::UpdateAzaleaPetals(core::GameContext &ctx,
     const float cdy = py - camPos.y;
     const float cdz = pz - camPos.z;
     const float distToCam = std::sqrt(cdx * cdx + cdy * cdy + cdz * cdz);
-    if (distToCam < 4.80f) {
+    if (distToCam < 5.00f) {
       mr->isVisible = false;
       continue;
     }
@@ -1779,6 +1786,8 @@ void TitleCinematicDirector::UpdateBallAndRibbons(
 
   const float windAlpha =
       Smooth(0.15f, 0.65f, t) * (1.0f - Smooth(2.65f, 3.40f, t));
+  const float convAlpha =
+      Smooth(10.95f, 11.45f, t) * (1.0f - Smooth(12.95f, 13.48f, t));
   constexpr float kLateralBase[3] = {0.56f, 1.18f, 1.95f};
   constexpr float kHeightBase[3] = {0.14f, 0.42f, 0.72f};
   constexpr float kHeightRise[3] = {0.26f, 0.40f, 0.52f};
@@ -1789,8 +1798,11 @@ void TitleCinematicDirector::UpdateBallAndRibbons(
     if (!mr) {
       continue;
     }
-    mr->isVisible = windAlpha > 0.01f && t < 3.45f;
-    if (mr->isVisible) {
+    const bool showAct1Wind = windAlpha > 0.01f && t < 3.45f;
+    const bool showAct4Conv =
+        !showAct1Wind && k < 3 && convAlpha > 0.01f && t >= 10.95f && t < 13.52f;
+    mr->isVisible = showAct1Wind || showAct4Conv;
+    if (showAct1Wind) {
       const size_t layer = k / 2;
       const float sideSign = (k % 2 == 0) ? 1.0f : -1.0f;
       const float phaseOffset = kPhaseOffset[layer];
@@ -1836,6 +1848,34 @@ void TitleCinematicDirector::UpdateBallAndRibbons(
                        : XMFLOAT4{0.65f, 0.92f, 1.10f, 0.0f};
       UpdateRibbonGeometry(ctx, m_windRibbons[k], pts, camPos, kHeadWidth[layer],
                            0.012f, headCol, tailCol);
+    } else if (showAct4Conv) {
+      const auto *pageTr =
+          ctx.world.Get<components::Transform>(m_pages[k].entity);
+      const XMFLOAT3 pStart =
+          pageTr ? pageTr->position : XMFLOAT3{0.0f, 2.70f, 0.0f};
+      const XMFLOAT3 pEnd{0.0f, 2.70f, 0.0f};
+      const float tightScale = 1.0f - 0.55f * Smooth(11.6f, 13.2f, t);
+      std::vector<XMFLOAT3> pts;
+      pts.reserve(m_windRibbons[k].segmentCount + 1);
+      for (size_t i = 0; i <= m_windRibbons[k].segmentCount; ++i) {
+        const float u = static_cast<float>(i) /
+                        static_cast<float>(m_windRibbons[k].segmentCount);
+        const float env = std::sin(u * kPi);
+        const float spiralAngle =
+            u * 2.4f * kPi + t * 3.8f +
+            static_cast<float>(k) * (2.0f * kPi / 3.0f);
+        const float spiralR = 0.85f * env * tightScale;
+        const float px =
+            pStart.x + (pEnd.x - pStart.x) * u + std::cos(spiralAngle) * spiralR;
+        const float py = pStart.y + (pEnd.y - pStart.y) * u +
+                         std::sin(spiralAngle * 0.7f) * spiralR * 0.55f;
+        const float pz =
+            pStart.z + (pEnd.z - pStart.z) * u + std::sin(spiralAngle) * spiralR;
+        pts.push_back({px, py, pz});
+      }
+      UpdateRibbonGeometry(ctx, m_windRibbons[k], pts, camPos, 0.065f, 0.135f,
+                           {0.42f, 0.94f, 1.48f, convAlpha * 0.72f},
+                           {1.42f, 1.16f, 0.48f, convAlpha * 0.86f});
     }
   }
 
@@ -2265,6 +2305,15 @@ void TitleCinematicDirector::UpdateShardsAndParticles(
       continue;
     }
     const float camSafeScale = Smooth(minCamDist, fadeCamDist, distToCam);
+    const float pondShardVis =
+        (shard.pageIndex == 0)
+            ? (1.0f - Smooth(6.40f, 6.80f, t) *
+                          (1.0f - Smooth(10.50f, 11.05f, t)))
+            : 1.0f;
+    if (pondShardVis <= 0.02f) {
+      mr->isVisible = false;
+      continue;
+    }
     const float s = shard.scale * (1.0f - 0.65f * gather) * camSafeScale;
     tr->scale = {s, s * 1.28f, 1.0f};
     const XMVECTOR axis = XMVector3Normalize(XMLoadFloat3(&shard.spinAxis));
@@ -2272,7 +2321,8 @@ void TitleCinematicDirector::UpdateShardsAndParticles(
                   XMQuaternionRotationAxis(axis, shard.angle));
     mr->customFlags = {1.0f, puzzleMorph, 0.0f, 0.0f};
     mr->articleOverlayUv = shard.uvRect;
-    mr->color = {1.0f, 1.0f, 1.0f, 1.0f - Smooth(13.35f, 13.85f, t)};
+    mr->color = {1.0f, 1.0f, 1.0f,
+                 (1.0f - Smooth(13.35f, 13.85f, t)) * pondShardVis};
   }
 
   const float grassActive = 1.0f - Smooth(2.9f, 3.6f, t);

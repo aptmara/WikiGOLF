@@ -200,6 +200,8 @@ SceneOutput main(PS_INPUT input, bool isFront : SV_IsFrontFace) {
         lit = lerp(lit, albedo * 0.90f + float3(0.92f, 0.96f, 1.0f) * 0.10f, morph * 0.24f);
         lit += morphGlow * (grid * 0.62f + fresnel * 0.34f * faceWeight) * morph;
     }
+    lit += float3(1.18f, 0.96f, 0.42f) * border *
+           (0.12f + morph * 0.28f + min(linkGlow, 1.2f) * 0.22f) * faceWeight;
 
     if (reveal < 0.999f) {
         float pieceRand = JigsawHash(jigsawId);

@@ -543,6 +543,36 @@ resources::MeshHandle GetOrCreateAzaleaMesh(core::GameContext &ctx) {
   return ctx.resource.CreateDynamicMesh(kName, verts, indices);
 }
 
+resources::MeshHandle GetOrCreateMeadowFlowerMesh(core::GameContext &ctx) {
+  constexpr const char *kName = "TitleMeadowFlower";
+  if (const auto cached = ctx.resource.FindMesh(kName); cached.IsValid()) {
+    return cached;
+  }
+
+  std::vector<graphics::Vertex> verts;
+  std::vector<uint32_t> indices;
+
+  AppendTaperedSegment(verts, indices, {0.0f, -0.08f, 0.0f},
+                       {0.0f, 0.12f, 0.0f}, 0.008f, 0.006f, 4,
+                       {0.10f, 0.28f, 0.08f}, {0.20f, 0.46f, 0.14f}, false,
+                       true);
+  AppendOrganicBlob(verts, indices, {0.0f, 0.125f, 0.0f}, 0.028f, 0.014f,
+                    0.028f, 4, 8, 1.3f, {0.90f, 0.68f, 0.12f},
+                    {0.96f, 0.80f, 0.22f}, {0.99f, 0.88f, 0.32f});
+  for (int p = 0; p < 5; ++p) {
+    const float ang = static_cast<float>(p) * (2.0f * kPi / 5.0f);
+    const XMFLOAT3 petalCenter{std::cos(ang) * 0.052f, 0.132f,
+                               std::sin(ang) * 0.052f};
+    AppendOrganicBlob(verts, indices, petalCenter, 0.036f, 0.011f, 0.036f, 4,
+                      8, 2.5f + static_cast<float>(p) * 1.1f,
+                      {0.92f, 0.92f, 0.88f}, {0.97f, 0.97f, 0.94f},
+                      {1.00f, 1.00f, 0.98f});
+  }
+
+  FinalizeNormals(verts);
+  return ctx.resource.CreateDynamicMesh(kName, verts, indices);
+}
+
 } // namespace
 
 resources::MeshHandle GetOrCreateHeroTeeMesh(core::GameContext &ctx) {
@@ -591,6 +621,7 @@ void PopulateTitleCourseScenery(core::GameContext &ctx,
   const auto oakMesh = GetOrCreateOakMesh(ctx);
   const auto reedMesh = GetOrCreateReedClusterMesh(ctx);
   const auto azaleaMesh = GetOrCreateAzaleaMesh(ctx);
+  const auto flowerMesh = GetOrCreateMeadowFlowerMesh(ctx);
   const auto cylinderMesh = ctx.resource.LoadMesh("builtin/cylinder");
   const auto sphereMesh = ctx.resource.LoadMesh("builtin/sphere");
 
@@ -688,9 +719,10 @@ void PopulateTitleCourseScenery(core::GameContext &ctx,
     holeMr.isVisible = true;
   }
 
-  constexpr std::array<XMFLOAT2, 8> kAzaleaCoords = {{
+  constexpr std::array<XMFLOAT2, 12> kAzaleaCoords = {{
       {-12.4f, 16.0f}, {-15.8f, 19.5f}, {-11.5f, 22.8f}, {-18.2f, 25.2f},
       {12.2f, 15.2f},  {15.4f, 18.8f},  {11.8f, 22.2f},  {17.6f, 24.8f},
+      {-12.8f, -50.5f}, {12.5f, -49.0f}, {-12.2f, -41.5f}, {12.8f, -41.0f},
   }};
   for (size_t i = 0; i < kAzaleaCoords.size(); ++i) {
     const auto &ap = kAzaleaCoords[i];
@@ -764,16 +796,23 @@ void PopulateTitleCourseScenery(core::GameContext &ctx,
         SampleGroundHeight(ctx, fx, fz, layout.terrainOffsetY);
     const auto fl = owner.Create(ctx.world);
     auto &flTr = ctx.world.Add<components::Transform>(fl);
-    flTr.position = {fx, groundY + 0.12f + 0.06f * u, fz};
-    flTr.scale = {0.072f, 0.052f, 0.072f};
+    const float flScale = 0.95f + 0.40f * u;
+    flTr.position = {fx, groundY - 0.01f, fz};
+    flTr.scale = {flScale, flScale, flScale};
+    XMStoreFloat4(&flTr.rotation,
+                  XMQuaternionRotationRollPitchYaw(
+                      (u - 0.5f) * 0.25f,
+                      static_cast<float>(idx) * 2.399f,
+                      (u - 0.5f) * 0.20f));
     auto &flMr = ctx.world.Add<components::MeshRenderer>(fl);
-    flMr.mesh = sphereMesh;
+    flMr.mesh = flowerMesh;
     flMr.shader = sceneryShader;
-    flMr.color = (idx % 2 == 0) ? XMFLOAT4{0.98f, 0.97f, 0.90f, 1.0f}
-                                : XMFLOAT4{0.98f, 0.84f, 0.28f, 1.0f};
+    flMr.color = (idx % 2 == 0) ? XMFLOAT4{1.00f, 0.99f, 0.95f, 1.0f}
+                                : XMFLOAT4{1.00f, 0.92f, 0.52f, 1.0f};
     flMr.customFlags = {0.0f, 0.0f, 0.0f, 0.0f};
     flMr.castShadow = false;
     flMr.isTransparent = false;
+    flMr.boundsScale = 2.0f;
     flMr.keepsVisibleAtDistance = true;
     flMr.isVisible = true;
   };
