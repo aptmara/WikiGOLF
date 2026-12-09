@@ -105,6 +105,12 @@ private:
     DirectX::XMFLOAT4 color{1.0f, 1.0f, 1.0f, 1.0f};
   };
 
+  struct WaterCrown {
+    ecs::Entity entity = 0;
+    resources::MeshHandle mesh;
+    std::vector<graphics::Vertex> vertices;
+  };
+
   void BuildTimelines(core::GameContext &ctx);
   void CreateGolfer(core::GameContext &ctx);
   void CreateArticlePages(core::GameContext &ctx);
@@ -140,6 +146,11 @@ private:
                             const DirectX::XMFLOAT3 &camPos, float headWidth,
                             float tailWidth, const DirectX::XMFLOAT4 &headColor,
                             const DirectX::XMFLOAT4 &tailColor);
+  WaterCrown CreateWaterCrown(core::GameContext &ctx,
+                              resources::ShaderHandle shader);
+  void UpdateWaterCrown(core::GameContext &ctx, WaterCrown &crown,
+                        const DirectX::XMFLOAT3 &origin, float age,
+                        float scale);
 
   ecs::EntityOwner m_owner;
   TitleCinematicRefs m_refs;
@@ -155,6 +166,7 @@ private:
   float m_shotBallScale = 1.0f;
   ecs::Entity m_shotTeeEntity = 0;
   ecs::Entity m_pondEntity = 0;
+  std::array<ecs::Entity, 4> m_teeMarkers{};
 
   ecs::Entity m_golferEntity = 0;
   graphics::SkeletalModel m_golferModel;
@@ -166,6 +178,8 @@ private:
 
   std::array<PageActor, 3> m_pages;
   RibbonStrip m_ballRibbon;
+  RibbonStrip m_clubRibbon;
+  std::vector<std::pair<float, DirectX::XMFLOAT3>> m_clubTrailSamples;
   std::array<RibbonStrip, 2> m_linkArches;
   std::array<RibbonStrip, 4> m_windRibbons;
 
@@ -175,7 +189,8 @@ private:
   std::vector<ecs::Entity> m_motes;
   std::vector<ecs::Entity> m_waterDrops;
   std::vector<ecs::Entity> m_archPulses;
-  std::array<ecs::Entity, 2> m_waterRings{};
+  std::array<ecs::Entity, 4> m_waterRings{};
+  std::array<WaterCrown, 2> m_waterCrowns;
   std::array<ecs::Entity, 2> m_cupRings{};
   std::array<SparkBurst, 5> m_bursts;
 };

@@ -35,7 +35,8 @@ using namespace DirectX;
 
 constexpr float kPi = 3.14159265358979323846f;
 constexpr float kShotImpactTime = 4.15f;
-constexpr float kWaterSkipTime = 7.20f;
+constexpr float kWaterSkip1Time = 6.82f;
+constexpr float kWaterSkip2Time = 7.46f;
 constexpr float kGlobeAppearTime = 13.45f;
 
 float Smooth(float a, float b, float value) {
@@ -110,6 +111,7 @@ void TitleCinematicDirector::Initialize(core::GameContext &ctx,
   m_time = 0.0f;
   m_sceneClock = 0.0f;
   m_finished = false;
+  m_clubTrailSamples.clear();
 
   if (auto *mr = ctx.world.Get<components::MeshRenderer>(m_refs.globeEntity)) {
     mr->isVisible = false;
@@ -150,7 +152,10 @@ void TitleCinematicDirector::BuildTimelines(core::GameContext &ctx) {
   const XMFLOAT3 ballTeePos{teeX, teeGroundY + 0.24f, teeZ};
 
   const XMFLOAT3 hit0{-0.4f, 2.95f, -30.6f};
-  const XMFLOAT3 skipPos{1.1f, m_refs.terrainLayout.pondWaterLevelY + 0.08f, -26.5f};
+  const XMFLOAT3 skip1Pos{0.65f, m_refs.terrainLayout.pondWaterLevelY + 0.07f,
+                          -27.7f};
+  const XMFLOAT3 skip2Pos{1.68f, m_refs.terrainLayout.pondWaterLevelY + 0.07f,
+                          -24.5f};
   const XMFLOAT3 hit1{2.6f, 3.45f, -19.8f};
   const XMFLOAT3 hit2{0.2f, 4.55f, -10.2f};
   const XMFLOAT3 globeCenter{0.0f, 2.70f, 0.0f};
@@ -190,9 +195,12 @@ void TitleCinematicDirector::BuildTimelines(core::GameContext &ctx) {
   m_ballSpline.AddKey(4.32f, {teeX + 0.14f, teeGroundY + 0.58f, teeZ + 0.65f});
   m_ballSpline.AddKey(5.05f, {-1.35f, 2.25f, -35.4f});
   m_ballSpline.AddKey(5.80f, hit0);
-  m_ballSpline.AddKey(6.55f, {0.35f, 1.50f, -28.6f});
-  m_ballSpline.AddKey(kWaterSkipTime, skipPos);
-  m_ballSpline.AddKey(7.90f, {1.9f, 1.95f, -23.0f});
+  m_ballSpline.AddKey(6.36f, {0.15f, 1.48f, -29.2f});
+  m_ballSpline.AddKey(kWaterSkip1Time, skip1Pos);
+  m_ballSpline.AddKey(7.14f,
+                      {1.18f, m_refs.terrainLayout.pondWaterLevelY + 0.52f, -26.1f});
+  m_ballSpline.AddKey(kWaterSkip2Time, skip2Pos);
+  m_ballSpline.AddKey(8.05f, {2.25f, 2.05f, -22.2f});
   m_ballSpline.AddKey(8.65f, hit1);
   m_ballSpline.AddKey(9.60f, {1.5f, 4.95f, -15.0f});
   m_ballSpline.AddKey(10.60f, hit2);
@@ -213,8 +221,11 @@ void TitleCinematicDirector::BuildTimelines(core::GameContext &ctx) {
   m_camPosSpline.AddKey(3.85f, {teeX - 2.45f, teeGroundY + 0.92f, teeZ - 2.95f});
   m_camPosSpline.AddKey(4.55f, {teeX - 2.10f, teeGroundY + 1.05f, teeZ - 1.35f});
   m_camPosSpline.AddKey(5.55f, {-3.7f, 2.05f, -37.5f});
-  m_camPosSpline.AddKey(6.35f, {-3.4f, 1.80f, -32.2f});
-  m_camPosSpline.AddKey(7.15f, {-1.6f, m_refs.terrainLayout.pondWaterLevelY + 0.58f, -29.8f});
+  m_camPosSpline.AddKey(6.35f, {-3.3f, 1.75f, -32.2f});
+  m_camPosSpline.AddKey(
+      7.15f, {-1.55f, m_refs.terrainLayout.pondWaterLevelY + 0.58f, -29.9f});
+  m_camPosSpline.AddKey(
+      7.75f, {-1.25f, m_refs.terrainLayout.pondWaterLevelY + 0.96f, -27.6f});
   m_camPosSpline.AddKey(8.45f, {-1.2f, 2.55f, -27.2f});
   m_camPosSpline.AddKey(9.40f, {-2.3f, 3.60f, -21.2f});
   m_camPosSpline.AddKey(10.25f, {0.4f, 3.05f, -16.8f});
@@ -234,7 +245,8 @@ void TitleCinematicDirector::BuildTimelines(core::GameContext &ctx) {
   m_camLookSpline.AddKey(3.20f, {teeX, teeGroundY + 0.50f, teeZ + 0.6f});
   m_camLookSpline.AddKey(4.20f, {teeX + 0.3f, teeGroundY + 0.65f, teeZ + 1.2f});
   m_camLookSpline.AddKey(5.65f, {hit0.x, hit0.y + 0.65f, hit0.z});
-  m_camLookSpline.AddKey(7.15f, skipPos);
+  m_camLookSpline.AddKey(kWaterSkip1Time, skip1Pos);
+  m_camLookSpline.AddKey(kWaterSkip2Time, skip2Pos);
   m_camLookSpline.AddKey(8.55f, {hit1.x, hit1.y + 0.75f, hit1.z});
   m_camLookSpline.AddKey(10.45f, {hit2.x, hit2.y + 0.75f, hit2.z});
   m_camLookSpline.AddKey(11.80f, {0.5f, 3.45f, -4.5f});
@@ -268,6 +280,44 @@ void TitleCinematicDirector::BuildTimelines(core::GameContext &ctx) {
   ballMr.isVisible = true;
   if (const auto *mesh = ctx.resource.GetMesh(ballMr.mesh)) {
     m_shotBallScale = 0.12f / std::max(mesh->GetBounds().Radius, 0.0001f);
+  }
+
+  const float faceYaw = std::atan2(hit0.x - teeX, hit0.z - teeZ);
+  auto basicMarkerShader = ctx.resource.LoadShader(
+      "Basic", L"Assets/shaders/BasicVS.hlsl", L"Assets/shaders/BasicPS.hlsl");
+  auto sphereMesh = ctx.resource.LoadMesh("builtin/sphere");
+  auto cylMesh = ctx.resource.LoadMesh("builtin/cylinder");
+  for (int m = 0; m < 2; ++m) {
+    const float sideX = (m == 0) ? -1.15f : 1.15f;
+    const XMVECTOR localM = XMVectorSet(sideX, 0.0f, -0.35f, 0.0f);
+    XMFLOAT3 worldM{};
+    XMStoreFloat3(&worldM,
+                  XMVector3Transform(localM, XMMatrixRotationY(faceYaw)));
+    const float mx = teeX + worldM.x;
+    const float mz = teeZ + worldM.z;
+    const float my = SampleGroundY(ctx, mx, mz);
+
+    const auto peg = m_owner.Create(ctx.world);
+    auto &pegTr = ctx.world.Add<components::Transform>(peg);
+    pegTr.position = {mx, my + 0.08f, mz};
+    pegTr.scale = {0.025f, 0.16f, 0.025f};
+    auto &pegMr = ctx.world.Add<components::MeshRenderer>(peg);
+    pegMr.mesh = cylMesh;
+    pegMr.shader = basicMarkerShader;
+    pegMr.color = {0.92f, 0.78f, 0.28f, 1.0f};
+    pegMr.isVisible = true;
+    m_teeMarkers[m * 2] = peg;
+
+    const auto head = m_owner.Create(ctx.world);
+    auto &headTr = ctx.world.Add<components::Transform>(head);
+    headTr.position = {mx, my + 0.19f, mz};
+    headTr.scale = {0.10f, 0.10f, 0.10f};
+    auto &headMr = ctx.world.Add<components::MeshRenderer>(head);
+    headMr.mesh = sphereMesh;
+    headMr.shader = basicMarkerShader;
+    headMr.color = {0.96f, 0.96f, 0.92f, 1.0f};
+    headMr.isVisible = true;
+    m_teeMarkers[m * 2 + 1] = head;
   }
 }
 
@@ -362,11 +412,15 @@ void TitleCinematicDirector::CreateRibbonsAndPond(core::GameContext &ctx) {
       L"Assets/shaders/TitleRibbonPS.hlsl");
 
   m_ballRibbon = CreateRibbonStrip(ctx, 64, ribbonShader);
+  m_clubRibbon = CreateRibbonStrip(ctx, 20, ribbonShader);
   for (auto &arch : m_linkArches) {
     arch = CreateRibbonStrip(ctx, 32, ribbonShader);
   }
   for (auto &windRibbon : m_windRibbons) {
     windRibbon = CreateRibbonStrip(ctx, 28, ribbonShader);
+  }
+  for (auto &crown : m_waterCrowns) {
+    crown = CreateWaterCrown(ctx, ribbonShader);
   }
 
   constexpr int kPondRes = 48;
@@ -422,7 +476,8 @@ void TitleCinematicDirector::CreateRibbonsAndPond(core::GameContext &ctx) {
   pondMr.blendMode = components::BlendMode::Alpha;
   pondMr.castShadow = false;
   pondMr.boundsScale = 2.0f;
-  pondMr.articleOverlayUv = {1.1f, -26.5f, -1.0f, 1.0f};
+  pondMr.articleOverlayUv = {0.65f, -27.7f, -1.0f, -1.0f};
+  pondMr.customFlags = {1.68f, -24.5f, 0.0f, 0.0f};
   pondMr.isVisible = true;
 }
 
@@ -546,18 +601,28 @@ void TitleCinematicDirector::CreateShardsAndParticles(core::GameContext &ctx) {
   }
 
   m_waterDrops.clear();
-  for (int i = 0; i < 28; ++i) {
-    const float shape = (i % 4 == 0) ? game::particle::shape::kSoftCloud
-                                     : game::particle::shape::kWaterDrop;
-    const auto e = makeParticle(shape, 0.0f, {0.88f, 0.96f, 1.0f, 0.0f});
+  for (int i = 0; i < 64; ++i) {
+    const int localIdx = i % 32;
+    const bool isMist = (localIdx % 5 == 0);
+    const bool isSparkle = (!isMist && (localIdx % 2 == 0));
+    const float shape =
+        isMist ? game::particle::shape::kSoftCloud
+               : (isSparkle ? game::particle::shape::kIceShard
+                            : game::particle::shape::kWaterDrop);
+    const XMFLOAT4 dropColor =
+        isMist ? XMFLOAT4{0.92f, 0.97f, 1.0f, 0.0f}
+               : (isSparkle ? XMFLOAT4{1.15f, 1.25f, 1.38f, 0.0f}
+                            : XMFLOAT4{0.85f, 0.96f, 1.04f, 0.0f});
+    const auto e = makeParticle(shape, 0.0f, dropColor);
     if (auto *mr = ctx.world.Get<components::MeshRenderer>(e)) {
-      mr->blendMode = components::BlendMode::Alpha;
+      mr->blendMode = isSparkle ? components::BlendMode::Add
+                                : components::BlendMode::Alpha;
     }
     m_waterDrops.push_back(e);
   }
   m_divotParticles.clear();
-  for (int i = 0; i < 18; ++i) {
-    const bool isMist = (i % 3 == 0);
+  for (int i = 0; i < 32; ++i) {
+    const bool isMist = (i >= 22);
     const auto e = makeParticle(
         isMist ? game::particle::shape::kSoftCloud
                : game::particle::shape::kGrassBlade,
@@ -758,6 +823,14 @@ void TitleCinematicDirector::UpdateCamera(core::GameContext &ctx, float t) {
     const float minGroundY = SampleGroundY(ctx, eye.x, eye.z) + 0.18f;
     eye.y = std::max(eye.y, minGroundY);
   }
+  if (t >= kShotImpactTime && t < kShotImpactTime + 0.28f) {
+    const float impactAge = t - kShotImpactTime;
+    const float shakeAmp =
+        0.032f * std::exp(-impactAge * 11.0f) *
+        (1.0f - Smooth(0.18f, 0.28f, impactAge));
+    eye.x += std::sin(impactAge * 68.0f) * shakeAmp;
+    eye.y += std::cos(impactAge * 84.0f) * shakeAmp * 0.75f;
+  }
 
   const XMVECTOR eyeVec = XMLoadFloat3(&eye);
   const XMVECTOR targetVec = XMLoadFloat3(&lookSample.position);
@@ -797,12 +870,16 @@ void TitleCinematicDirector::UpdateCamera(core::GameContext &ctx, float t) {
 void TitleCinematicDirector::UpdateGolfer(core::GameContext &ctx, float t,
                                           float dt) {
   auto *mr = ctx.world.Get<components::MeshRenderer>(m_golferEntity);
+  auto *clubMr = ctx.world.Get<components::MeshRenderer>(m_clubRibbon.entity);
   if (!mr) {
     return;
   }
   const bool visible = t < 9.5f;
   mr->isVisible = visible;
   if (!visible) {
+    if (clubMr) {
+      clubMr->isVisible = false;
+    }
     return;
   }
 
@@ -810,12 +887,19 @@ void TitleCinematicDirector::UpdateGolfer(core::GameContext &ctx, float t,
   mr->color.w = fade;
 
   if (!m_golferValid) {
+    if (clubMr) {
+      clubMr->isVisible = false;
+    }
     return;
   }
 
-  const char *clipName = "Idle";
+  const char *clipName = "Address";
   float clipTime = t;
-  if (t >= 2.20f && t < 3.45f) {
+  if (t < 2.20f) {
+    if (!m_golferModel.FindClip(clipName)) {
+      clipName = "Idle";
+    }
+  } else if (t >= 2.20f && t < 3.45f) {
     clipName = "FullSwing_Charge";
     clipTime = t - 2.20f;
   } else if (t >= 3.45f && t < 3.65f) {
@@ -824,7 +908,7 @@ void TitleCinematicDirector::UpdateGolfer(core::GameContext &ctx, float t,
   } else if (t >= 3.65f && t < 5.35f) {
     clipName = "FullSwing_Hit";
     clipTime = t - 3.65f;
-  } else if (t >= 5.35f) {
+  } else {
     clipName = "Idle";
     clipTime = t - 5.35f;
   }
@@ -837,6 +921,67 @@ void TitleCinematicDirector::UpdateGolfer(core::GameContext &ctx, float t,
   if (auto *mesh = ctx.resource.GetMesh(m_golferMesh)) {
     mesh->UpdateVertices(ctx.graphics.GetContext(), m_golferScratch);
   }
+
+  if (t >= 3.65f && t <= 4.75f) {
+    if (const auto *golferTr =
+            ctx.world.Get<components::Transform>(m_golferEntity)) {
+      XMFLOAT3 localClub{}, localHand{};
+      if (m_golferModel.ComputeBoneVertexCentroid("Club", m_golferScratch,
+                                                  localClub)) {
+        XMFLOAT3 localTip = localClub;
+        if (m_golferModel.ComputeBoneVertexCentroid("Hand_R", m_golferScratch,
+                                                    localHand)) {
+          localTip = {localClub.x + (localClub.x - localHand.x) * 0.88f,
+                      localClub.y + (localClub.y - localHand.y) * 0.88f,
+                      localClub.z + (localClub.z - localHand.z) * 0.88f};
+        }
+        const XMVECTOR worldTip = XMVector3TransformCoord(
+            XMLoadFloat3(&localTip), golferTr->GetWorldMatrix());
+        XMFLOAT3 tipPos{};
+        XMStoreFloat3(&tipPos, worldTip);
+        m_clubTrailSamples.emplace_back(t, tipPos);
+      }
+    }
+    const float minTime = t - 0.30f;
+    m_clubTrailSamples.erase(
+        std::remove_if(m_clubTrailSamples.begin(), m_clubTrailSamples.end(),
+                       [minTime](const auto &s) { return s.first < minTime; }),
+        m_clubTrailSamples.end());
+  } else if (t > 4.75f) {
+    m_clubTrailSamples.clear();
+  }
+
+  if (clubMr) {
+    const float trailAlpha =
+        Smooth(3.68f, 3.82f, t) * (1.0f - Smooth(4.36f, 4.72f, t));
+    clubMr->isVisible =
+        trailAlpha > 0.01f && t >= 3.68f && t <= 4.72f &&
+        m_clubTrailSamples.size() >= 2;
+    if (clubMr->isVisible) {
+      const auto *camTr =
+          ctx.world.Get<components::Transform>(m_refs.cameraEntity);
+      const XMFLOAT3 camPos =
+          camTr ? camTr->position : XMFLOAT3{0.0f, 4.2f, -12.0f};
+      const size_t nOut = m_clubRibbon.segmentCount + 1;
+      const size_t m = m_clubTrailSamples.size();
+      std::vector<XMFLOAT3> pts;
+      pts.reserve(nOut);
+      for (size_t i = 0; i < nOut; ++i) {
+        const float u = static_cast<float>(i) / static_cast<float>(nOut - 1);
+        const float f = (1.0f - u) * static_cast<float>(m - 1);
+        const size_t i0 = std::min(static_cast<size_t>(f), m - 1);
+        const size_t i1 = std::min(i0 + 1, m - 1);
+        const float frac = f - static_cast<float>(i0);
+        const auto &a = m_clubTrailSamples[i0].second;
+        const auto &b = m_clubTrailSamples[i1].second;
+        pts.push_back({a.x + (b.x - a.x) * frac, a.y + (b.y - a.y) * frac,
+                       a.z + (b.z - a.z) * frac});
+      }
+      UpdateRibbonGeometry(ctx, m_clubRibbon, pts, camPos, 0.26f, 0.02f,
+                           {1.48f, 1.24f, 0.52f, trailAlpha * 0.94f},
+                           {0.48f, 0.94f, 1.40f, 0.0f});
+    }
+  }
   (void)dt;
 }
 
@@ -845,12 +990,22 @@ void TitleCinematicDirector::UpdateBallAndRibbons(
     XMFLOAT3 &outBallPos, XMFLOAT3 &outBallVel, bool &outBallActive) {
   outBallActive = t >= kShotImpactTime && t <= 12.98f;
   if (auto *pondMr = ctx.world.Get<components::MeshRenderer>(m_pondEntity)) {
-    const float skipAge = (t >= kWaterSkipTime) ? (t - kWaterSkipTime) : -1.0f;
-    pondMr->articleOverlayUv = {1.1f, -26.5f, skipAge, 1.0f};
+    const float skip1Age =
+        (t >= kWaterSkip1Time) ? (t - kWaterSkip1Time) : -1.0f;
+    const float skip2Age =
+        (t >= kWaterSkip2Time) ? (t - kWaterSkip2Time) : -1.0f;
+    pondMr->articleOverlayUv = {0.65f, -27.7f, skip1Age, skip2Age};
+    pondMr->customFlags = {1.68f, -24.5f, 0.0f, 0.0f};
   }
   if (auto *teeMr = ctx.world.Get<components::MeshRenderer>(m_shotTeeEntity)) {
     teeMr->isVisible = t < 9.5f;
     teeMr->color.w = 1.0f - Smooth(6.5f, 9.0f, t);
+  }
+  for (const auto e : m_teeMarkers) {
+    if (auto *markerMr = ctx.world.Get<components::MeshRenderer>(e)) {
+      markerMr->isVisible = t < 9.5f;
+      markerMr->color.w = 1.0f - Smooth(6.5f, 9.0f, t);
+    }
   }
 
   const float teeX = m_refs.terrainLayout.teePositionXZ.x;
@@ -1250,36 +1405,86 @@ void TitleCinematicDirector::UpdateShardsAndParticles(
     }
   }
 
-  const float skipAge = t - kWaterSkipTime;
-  const bool skipSplash = skipAge >= 0.0f && skipAge < 1.35f;
-  const XMFLOAT3 skipOrigin{1.1f, m_refs.terrainLayout.pondWaterLevelY + 0.06f,
-                            -26.5f};
+  const XMFLOAT3 skipOrigins[2] = {
+      {0.65f, m_refs.terrainLayout.pondWaterLevelY + 0.06f, -27.7f},
+      {1.68f, m_refs.terrainLayout.pondWaterLevelY + 0.06f, -24.5f},
+  };
+  const float skipTimes[2] = {kWaterSkip1Time, kWaterSkip2Time};
+  const float skipYaw[2] = {0.31f, 0.19f};
+  const XMMATRIX camRotMat = XMMatrixRotationQuaternion(XMLoadFloat4(&camRot));
+  const XMVECTOR camRight = XMVector3Normalize(camRotMat.r[0]);
+  const XMVECTOR camUp = XMVector3Normalize(camRotMat.r[1]);
+
   for (size_t i = 0; i < m_waterDrops.size(); ++i) {
     auto *mr = ctx.world.Get<components::MeshRenderer>(m_waterDrops[i]);
     auto *tr = ctx.world.Get<components::Transform>(m_waterDrops[i]);
     if (!mr || !tr) {
       continue;
     }
-    mr->isVisible = skipSplash;
-    if (!skipSplash) {
+    const size_t group = i / 32;
+    const size_t localIdx = i % 32;
+    const float skipAge = t - skipTimes[group];
+    const float maxLife = (group == 0) ? 1.15f : 1.05f;
+    const bool active = skipAge >= 0.0f && skipAge < maxLife;
+    mr->isVisible = active;
+    if (!active) {
       continue;
     }
-    const float fade = 1.0f - Smooth(0.25f, 1.35f, skipAge);
-    const bool isMist = (i % 4 == 0);
-    mr->color.w = fade * (isMist ? 0.36f : 0.85f);
-    const float angle = static_cast<float>(i) * 2.399963f;
-    const float speed = 1.8f + static_cast<float>(i % 6) * 0.65f;
-    const float vy = 2.8f + static_cast<float>(i % 5) * 0.65f;
-    tr->position = {skipOrigin.x + std::cos(angle) * speed * skipAge,
-                    skipOrigin.y + vy * skipAge - 4.8f * skipAge * skipAge,
-                    skipOrigin.z + std::sin(angle) * speed * skipAge + 1.2f * skipAge};
-    tr->rotation = camRot;
-    const float sz = (isMist ? 0.26f : 0.12f) * (0.6f + 0.6f * fade);
-    tr->scale = {sz, sz, sz};
+
+    const bool isMist = (localIdx % 5 == 0);
+    const bool isSparkle = (!isMist && (localIdx % 2 == 0));
+    const float fade = 1.0f - Smooth(0.18f, maxLife, skipAge);
+    mr->color.w = isMist ? fade * 0.20f : fade * (isSparkle ? 0.94f : 0.86f);
+
+    const float u = static_cast<float>(localIdx) / 31.0f;
+    const float fan =
+        (u - 0.5f) * 2.36f +
+        0.24f * std::sin(static_cast<float>(localIdx) * 2.399963f);
+    const float az = skipYaw[group] + fan;
+    const float speed =
+        (isMist ? 1.6f : 2.8f) + static_cast<float>(localIdx % 6) * 0.62f;
+    const float vy0 =
+        (isMist ? 0.65f : 3.2f) + static_cast<float>(localIdx % 5) * 0.62f;
+
+    const float vx = std::sin(az) * speed;
+    const float vz = std::cos(az) * speed;
+    const float vy = vy0 - 9.2f * skipAge;
+    const XMFLOAT3 &origin = skipOrigins[group];
+    tr->position = {origin.x + vx * skipAge,
+                    origin.y + vy0 * skipAge - 4.6f * skipAge * skipAge,
+                    origin.z + vz * skipAge};
+
+    if (isMist) {
+      tr->rotation = camRot;
+      const float sz = 0.16f + Smooth(0.0f, maxLife, skipAge) * 0.20f;
+      tr->scale = {sz, sz, sz};
+    } else {
+      const XMVECTOR velVec = XMVectorSet(vx, vy, vz, 0.0f);
+      const float vxCam = XMVectorGetX(XMVector3Dot(velVec, camRight));
+      const float vyCam = XMVectorGetX(XMVector3Dot(velVec, camUp));
+      const float zRoll = std::atan2(-vxCam, vyCam);
+      XMStoreFloat4(
+          &tr->rotation,
+          XMQuaternionRotationAxis(XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f), zRoll));
+      const float sz = (0.032f + 0.012f * (localIdx % 4)) * (0.65f + 0.50f * fade);
+      if (isSparkle) {
+        tr->scale = {sz * 0.55f, sz * 2.25f, sz * 0.55f};
+      } else {
+        tr->scale = {sz * 0.85f, sz * 1.45f, sz * 0.85f};
+      }
+    }
+  }
+
+  for (size_t g = 0; g < 2; ++g) {
+    UpdateWaterCrown(ctx, m_waterCrowns[g], skipOrigins[g], t - skipTimes[g],
+                     g == 0 ? 1.0f : 0.88f);
   }
 
   for (size_t r = 0; r < m_waterRings.size(); ++r) {
-    const float ringAge = skipAge - static_cast<float>(r) * 0.18f;
+    const size_t group = r / 2;
+    const size_t ringInGroup = r % 2;
+    const float ringAge =
+        (t - skipTimes[group]) - static_cast<float>(ringInGroup) * 0.18f;
     const bool ringActive = ringAge >= 0.0f && ringAge < 1.85f;
     auto *mr = ctx.world.Get<components::MeshRenderer>(m_waterRings[r]);
     auto *tr = ctx.world.Get<components::Transform>(m_waterRings[r]);
@@ -1289,10 +1494,11 @@ void TitleCinematicDirector::UpdateShardsAndParticles(
     mr->isVisible = ringActive;
     if (ringActive) {
       const float ringFade = 1.0f - Smooth(0.25f, 1.85f, ringAge);
-      const float dia = 1.4f + ringAge * 4.2f;
-      mr->color = {0.88f, 0.96f, 1.0f, ringFade * 0.72f};
-      tr->position = {skipOrigin.x, m_refs.terrainLayout.pondWaterLevelY + 0.03f,
-                      skipOrigin.z};
+      const float dia = 1.25f + ringAge * 4.0f;
+      mr->color = {0.88f, 0.96f, 1.0f, ringFade * (group == 0 ? 0.72f : 0.64f)};
+      tr->position = {skipOrigins[group].x,
+                      m_refs.terrainLayout.pondWaterLevelY + 0.03f,
+                      skipOrigins[group].z};
       tr->rotation = {0.0f, 0.0f, 0.0f, 1.0f};
       tr->scale = {dia, 0.02f, dia};
     }
@@ -1368,7 +1574,7 @@ void TitleCinematicDirector::UpdateShardsAndParticles(
     if (!divotActive) {
       continue;
     }
-    const bool isMist = (i % 3 == 0);
+    const bool isMist = (i >= 22);
     const float divotFade = 1.0f - Smooth(0.25f, 1.10f, divotAge);
     mr->color.w = divotFade * (isMist ? 0.42f : 0.92f);
     const float spreadAngle =
@@ -1525,10 +1731,11 @@ void TitleCinematicDirector::UpdatePostProcess(core::GameContext &ctx, float t) 
     const float age = t - start;
     return std::min(age / 0.05f, 1.0f) * std::exp(-age * rate);
   };
-  const float impactPulse =
-      std::max({cuePulse(kShotImpactTime, 3.2f), cuePulse(5.80f, 3.4f),
-                cuePulse(kWaterSkipTime, 3.4f), cuePulse(8.65f, 3.4f),
-                cuePulse(10.60f, 3.2f), cuePulse(kGlobeAppearTime, 2.2f)});
+  const float impactPulse = std::max(
+      {cuePulse(kShotImpactTime, 3.2f), cuePulse(5.80f, 3.4f),
+       cuePulse(kWaterSkip1Time, 3.6f), cuePulse(kWaterSkip2Time, 3.6f),
+       cuePulse(8.65f, 3.4f), cuePulse(10.60f, 3.2f),
+       cuePulse(kGlobeAppearTime, 2.2f)});
   const float glideBlur =
       0.36f * Smooth(0.15f, 0.85f, t) * (1.0f - Smooth(2.55f, 3.35f, t));
   const float radialBlur = std::clamp(
@@ -1571,7 +1778,9 @@ void TitleCinematicDirector::UpdateAudioCues(core::GameContext &ctx,
   fire(kShotImpactTime, "se_judge_perfect.mp3",
        game::sound_volume::kTargetReached);
   fire(5.80f, "se_warp.mp3", game::sound_volume::kWarp);
-  fire(kWaterSkipTime, "se_Fairway.mp3", game::sound_volume::kTerrainLanding);
+  fire(kWaterSkip1Time, "se_Fairway.mp3", game::sound_volume::kTerrainLanding);
+  fire(kWaterSkip2Time, "se_Green.mp3",
+       game::sound_volume::kTerrainLanding * 0.9f);
   fire(8.65f, "se_warp.mp3", game::sound_volume::kWarp);
   fire(10.60f, "se_warp.mp3", game::sound_volume::kWarp);
   fire(kGlobeAppearTime + 0.1f, "se_cupin.mp3", game::sound_volume::kCupIn);
@@ -1646,6 +1855,116 @@ void TitleCinematicDirector::UpdateRibbonGeometry(
   }
 }
 
+TitleCinematicDirector::WaterCrown TitleCinematicDirector::CreateWaterCrown(
+    core::GameContext &ctx, resources::ShaderHandle shader) {
+  constexpr int kCrownRings = 3;
+  constexpr int kCrownSlices = 32;
+  constexpr int stride = kCrownSlices + 1;
+  WaterCrown crown;
+  crown.vertices.resize(static_cast<size_t>(kCrownRings) * stride);
+  const float ringUvX[kCrownRings] = {0.16f, 0.50f, 0.90f};
+  for (int r = 0; r < kCrownRings; ++r) {
+    for (int c = 0; c <= kCrownSlices; ++c) {
+      const float v =
+          static_cast<float>(c) / static_cast<float>(kCrownSlices);
+      const size_t idx = static_cast<size_t>(r) * stride + c;
+      auto &vert = crown.vertices[idx];
+      vert.position = {0.0f, 0.0f, 0.0f};
+      vert.normal = {0.0f, 1.0f, 0.0f};
+      vert.texCoord = {ringUvX[r], v};
+      vert.color = {0.82f, 0.95f, 1.06f, 0.0f};
+      vert.tangent = {1.0f, 0.0f, 0.0f};
+      vert.bitangent = {0.0f, 0.0f, 1.0f};
+    }
+  }
+  std::vector<uint32_t> indices;
+  indices.reserve((kCrownRings - 1) * kCrownSlices * 6);
+  for (int r = 0; r < kCrownRings - 1; ++r) {
+    for (int c = 0; c < kCrownSlices; ++c) {
+      const uint32_t i00 = static_cast<uint32_t>(r * stride + c);
+      const uint32_t i10 = i00 + 1u;
+      const uint32_t i01 = i00 + static_cast<uint32_t>(stride);
+      const uint32_t i11 = i01 + 1u;
+      indices.push_back(i00);
+      indices.push_back(i01);
+      indices.push_back(i10);
+      indices.push_back(i10);
+      indices.push_back(i01);
+      indices.push_back(i11);
+    }
+  }
+  crown.mesh = ctx.resource.CreateDynamicSkinnedMesh(crown.vertices, indices);
+  crown.entity = m_owner.Create(ctx.world);
+  ctx.world.Add<components::Transform>(crown.entity);
+  auto &mr = ctx.world.Add<components::MeshRenderer>(crown.entity);
+  mr.mesh = crown.mesh;
+  mr.shader = shader;
+  mr.isTransparent = true;
+  mr.blendMode = components::BlendMode::Add;
+  mr.twoSided = true;
+  mr.castShadow = false;
+  mr.boundsScale = 8.0f;
+  mr.keepsVisibleAtDistance = true;
+  mr.isVisible = false;
+  return crown;
+}
+
+void TitleCinematicDirector::UpdateWaterCrown(core::GameContext &ctx,
+                                              WaterCrown &crown,
+                                              const XMFLOAT3 &origin, float age,
+                                              float scale) {
+  auto *mr = ctx.world.Get<components::MeshRenderer>(crown.entity);
+  if (!mr) {
+    return;
+  }
+  constexpr float kMaxAge = 0.46f;
+  const bool visible = age >= 0.0f && age < kMaxAge;
+  mr->isVisible = visible;
+  if (!visible) {
+    return;
+  }
+
+  constexpr int kCrownRings = 3;
+  constexpr int kCrownSlices = 32;
+  constexpr int stride = kCrownSlices + 1;
+  const float u = std::clamp(age / kMaxAge, 0.0f, 1.0f);
+  const float rise = std::sin(u * kPi);
+  const float fade = 1.0f - Smooth(0.22f, kMaxAge, age);
+  const float baseR = (0.20f + age * 1.45f) * scale;
+  const float topR = (baseR + (0.28f + u * 0.40f) * scale);
+
+  for (int c = 0; c <= kCrownSlices; ++c) {
+    const float ang =
+        static_cast<float>(c) * (2.0f * kPi / static_cast<float>(kCrownSlices));
+    const float cosA = std::cos(ang);
+    const float sinA = std::sin(ang);
+    const float lobe = 0.5f + 0.5f * std::cos(ang * 9.0f + age * 4.5f);
+
+    const float radii[kCrownRings] = {
+        baseR,
+        baseR + (topR - baseR) * 0.56f,
+        topR * (1.0f + 0.14f * lobe),
+    };
+    const float heights[kCrownRings] = {
+        origin.y - 0.01f,
+        origin.y + (0.20f + 0.14f * lobe) * rise * scale,
+        origin.y + (0.36f + 0.28f * lobe) * rise * scale,
+    };
+
+    for (int r = 0; r < kCrownRings; ++r) {
+      const size_t idx = static_cast<size_t>(r) * stride + c;
+      auto &v = crown.vertices[idx];
+      v.position = {origin.x + cosA * radii[r], heights[r],
+                    origin.z + sinA * radii[r]};
+      v.normal = {cosA, 0.35f, sinA};
+      v.color = {0.85f, 1.02f, 1.18f, fade * (r == 2 ? 0.48f : 0.72f)};
+    }
+  }
+  if (auto *mesh = ctx.resource.GetMesh(crown.mesh)) {
+    mesh->UpdateVertices(ctx.graphics.GetContext(), crown.vertices);
+  }
+}
+
 void TitleCinematicDirector::SkipToEnd(core::GameContext &ctx) {
   if (m_finished) {
     return;
@@ -1701,11 +2020,15 @@ void TitleCinematicDirector::SkipToEnd(core::GameContext &ctx) {
       mr->isVisible = false;
     }
   }
+  m_clubTrailSamples.clear();
   for (const auto e : {m_shotBallEntity, m_shotTeeEntity, m_golferEntity,
-                       m_ballRibbon.entity, m_linkArches[0].entity,
-                       m_linkArches[1].entity, m_windRibbons[0].entity,
-                       m_windRibbons[1].entity, m_windRibbons[2].entity,
-                       m_windRibbons[3].entity}) {
+                       m_ballRibbon.entity, m_clubRibbon.entity,
+                       m_linkArches[0].entity, m_linkArches[1].entity,
+                       m_windRibbons[0].entity, m_windRibbons[1].entity,
+                       m_windRibbons[2].entity, m_windRibbons[3].entity,
+                       m_waterCrowns[0].entity, m_waterCrowns[1].entity,
+                       m_teeMarkers[0], m_teeMarkers[1], m_teeMarkers[2],
+                       m_teeMarkers[3]}) {
     if (auto *mr = ctx.world.Get<components::MeshRenderer>(e)) {
       mr->isVisible = false;
     }
@@ -1775,6 +2098,8 @@ void TitleCinematicDirector::Shutdown(core::GameContext &ctx) {
     ctx.postProcess->ResetToDefaults();
   }
   m_owner.DestroyAll(ctx.world);
+  m_clubTrailSamples.clear();
+  m_teeMarkers.fill(0);
   m_shards.clear();
   m_grassParticles.clear();
   m_divotParticles.clear();
@@ -1784,6 +2109,7 @@ void TitleCinematicDirector::Shutdown(core::GameContext &ctx) {
   m_waterRings.fill(0);
   m_cupRings.fill(0);
   m_finished = false;
+  m_clubTrailSamples.clear();
 }
 
 } // namespace game::scenes::title_cinematic
