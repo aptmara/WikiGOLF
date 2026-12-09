@@ -34,12 +34,6 @@ struct PS_INPUT {
     float4 ShadowPos : TEXCOORD4;
 };
 
-static const float3 kTitlePalette[3] = {
-    float3(0.18f, 0.32f, 0.11f),
-    float3(0.90f, 0.85f, 0.70f),
-    float3(0.20f, 0.45f, 0.85f)
-};
-
 float TerrainHash(float2 p) {
     p = frac(p * float2(123.34f, 456.21f));
     p += dot(p, p + 45.32f);
@@ -57,46 +51,16 @@ float TerrainNoise(float2 p) {
     return lerp(lerp(a, b, u.x), lerp(c, d, u.x), u.y);
 }
 
-void FindTitleMaterialBlend(float3 color, out int layerA, out int layerB,
-                            out float blend) {
-    float nearestDistance = 1e9f;
-    float secondDistance = 1e9f;
-    layerA = 0;
-    layerB = 0;
-
-    [unroll]
-    for (int layer = 0; layer < 3; ++layer) {
-        float3 delta = color - kTitlePalette[layer];
-        float distanceSq = dot(delta, delta);
-        if (distanceSq < nearestDistance) {
-            secondDistance = nearestDistance;
-            layerB = layerA;
-            nearestDistance = distanceSq;
-            layerA = layer;
-        } else if (distanceSq < secondDistance) {
-            secondDistance = distanceSq;
-            layerB = layer;
-        }
-    }
-
-    float nearestWeight = rcp(nearestDistance + 0.0001f);
-    float secondWeight = rcp(secondDistance + 0.0001f);
-    blend = secondWeight / (nearestWeight + secondWeight);
-}
-
 /**
  * @brief タイトル用コース地形ピクセルシェーダーメインエントリ
  * @param input ピクセル入力情報
  * @return 陰影・刈り目・大気遠近を適用したピクセルカラー
  */
 SceneOutput main(PS_INPUT input) {
-    int layerA = 0;
-    int layerB = 0;
-    float materialBlend = 0.0f;
-    FindTitleMaterialBlend(input.Color.rgb, layerA, layerB, materialBlend);
-
-    float bunkerW = lerp(layerA == 1 ? 1.0f : 0.0f, layerB == 1 ? 1.0f : 0.0f, materialBlend);
-    float waterW = lerp(layerA == 2 ? 1.0f : 0.0f, layerB == 2 ? 1.0f : 0.0f, materialBlend);
+    float bunkerW = smoothstep(0.42f, 0.76f, input.Color.r) *
+                    smoothstep(0.05f, 0.16f, input.Color.r - input.Color.b);
+    float waterW = smoothstep(0.42f, 0.72f, input.Color.b) *
+                   smoothstep(0.10f, 0.40f, input.Color.b - input.Color.r);
     float grassW = saturate(1.0f - bunkerW - waterW);
 
     float uvScale = max(MaterialFlags.z, 1.0f);
@@ -123,6 +87,17 @@ SceneOutput main(PS_INPUT input) {
     float3 fairwayAlbedo = float3(0.27f, 0.48f, 0.16f) *
                            (1.0f + stripe * 0.045f + (fineNoise - 0.5f) * 0.06f);
     float3 grassAlbedo = lerp(roughAlbedo, fairwayAlbedo, fairwayMask) * texContrast;
+
+    float teeBoxMask = smoothstep(2.5f, 1.7f, distance(worldXZ, float2(-2.2f, -39.5f)));
+    float g0 = smoothstep(2.0f, 1.35f, distance(worldXZ, float2(-5.2f, -48.5f)));
+    float g1 = smoothstep(2.0f, 1.35f, distance(worldXZ, float2(-5.6f, -25.0f)));
+    float g2 = smoothstep(2.0f, 1.35f, distance(worldXZ, float2(8.5f, -15.5f)));
+    float manicuredMask = saturate(max(teeBoxMask, max(g0, max(g1, g2))));
+    float greenStripe = sin(worldXZ.x * 4.5f) * 0.035f;
+    float3 manicuredAlbedo =
+        float3(0.29f, 0.53f, 0.17f) *
+        (1.0f + greenStripe + (fineNoise - 0.5f) * 0.04f) * texContrast;
+    grassAlbedo = lerp(grassAlbedo, manicuredAlbedo, manicuredMask);
 
     float sandRipple = sin(dot(worldXZ, float2(0.85f, 0.52f)) * 9.5f +
                            TerrainNoise(worldXZ * 1.4f) * 1.8f);

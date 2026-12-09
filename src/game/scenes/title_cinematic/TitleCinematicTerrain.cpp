@@ -144,6 +144,22 @@ BuildTitleCinematicTerrain(const TitleTerrainLayout &layout) {
         }
       }
 
+      if (distTee < 2.35f &&
+          material == ToMaterialId(TerrainMaterial::Rough)) {
+        material = ToMaterialId(TerrainMaterial::Fairway);
+      }
+
+      constexpr float flagCoords[3][2] = {
+          {-5.2f, -48.5f}, {-5.6f, -25.0f}, {8.5f, -15.5f}};
+      for (const auto &fc : flagCoords) {
+        const float fdx = wx - fc[0];
+        const float fdz = wz - fc[1];
+        if ((fdx * fdx + fdz * fdz) < (1.85f * 1.85f) &&
+            material == ToMaterialId(TerrainMaterial::Rough)) {
+          material = ToMaterialId(TerrainMaterial::Green);
+        }
+      }
+
       data.heightMap[idx] =
           Lerp(worldY, originalWorldY, sanctuaryWeight) - layout.terrainOffsetY;
       data.materialMap[idx] = material;

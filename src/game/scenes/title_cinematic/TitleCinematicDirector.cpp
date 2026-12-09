@@ -4,6 +4,7 @@
  */
 
 #include "TitleCinematicDirector.h"
+#include "TitleCourseScenery.h"
 #include "TitleFrameCapture.h"
 #include "../../../audio/AudioSystem.h"
 #include "../../../core/GameContext.h"
@@ -127,6 +128,7 @@ void TitleCinematicDirector::Initialize(core::GameContext &ctx,
   }
 
   BuildTimelines(ctx);
+  PopulateTitleCourseScenery(ctx, m_owner, m_refs.terrainLayout);
   CreateGolfer(ctx);
   CreateArticlePages(ctx);
   CreateRibbonsAndPond(ctx);

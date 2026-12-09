@@ -24,6 +24,23 @@ struct PS_INPUT {
     float3 texCoord : TEXCOORD;
 };
 
+float SkyHash(float2 p) {
+    p = frac(p * float2(127.1f, 311.7f));
+    p += dot(p, p + 34.17f);
+    return frac(p.x * p.y);
+}
+
+float SkyNoise(float2 p) {
+    float2 i = floor(p);
+    float2 f = frac(p);
+    float a = SkyHash(i);
+    float b = SkyHash(i + float2(1.0f, 0.0f));
+    float c = SkyHash(i + float2(0.0f, 1.0f));
+    float d = SkyHash(i + float2(1.0f, 1.0f));
+    float2 u = f * f * (3.0f - 2.0f * f);
+    return lerp(lerp(a, b, u.x), lerp(c, d, u.x), u.y);
+}
+
 /**
  * @brief タイトル用スカイボックスピクセルシェーダーメインエントリ
  * @param input ピクセル入力情報
@@ -55,6 +72,20 @@ float4 main(PS_INPUT input) : SV_TARGET {
     float sunMieTight = pow(dotSun, 72.0f) * 0.36f;
     float sunMieBroad = pow(dotSun, 14.0f) * 0.24f;
     float cloudness = saturate((color.r + color.g + color.b - 1.75f) * 1.4f);
+
+    if (viewDir.y > 0.04f) {
+        float2 skyUV = viewDir.xz / (viewDir.y + 0.24f);
+        float2 drift = float2(Time * 0.012f, Time * 0.005f);
+        float c0 = SkyNoise(skyUV * 1.35f + drift);
+        float c1 = SkyNoise(skyUV * 2.95f - drift * 1.4f + float2(4.2f, 1.7f));
+        float cirrus = c0 * 0.65f + c1 * 0.35f;
+        float cirrusMask = smoothstep(0.56f, 0.86f, cirrus) *
+                           smoothstep(0.04f, 0.28f, viewDir.y) *
+                           (1.0f - smoothstep(0.58f, 0.92f, viewDir.y));
+        float3 cirrusCol = lerp(float3(0.95f, 0.98f, 1.02f),
+                                float3(1.06f, 0.98f, 0.84f), pow(dotSun, 4.0f));
+        color.rgb = lerp(color.rgb, cirrusCol, cirrusMask * 0.22f);
+    }
 
     color.rgb += float3(1.04f, 0.92f, 0.72f) * (sunMieBroad + sunMieTight);
     color.rgb += float3(1.00f, 0.98f, 0.90f) * cloudness * (sunMieBroad * 0.9f + sunMieTight * 0.6f);
