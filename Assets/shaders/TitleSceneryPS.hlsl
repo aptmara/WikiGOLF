@@ -56,7 +56,6 @@ float SceneryNoise(float2 p) {
  */
 SceneOutput main(PS_INPUT input, bool isFront : SV_IsFrontFace) {
     float3 N = normalize(input.normal);
-    N = isFront ? N : -N;
     float3 L = normalize(-LightDir.xyz);
     float3 V = normalize(CameraPos.xyz - input.worldPos);
 
@@ -66,6 +65,9 @@ SceneOutput main(PS_INPUT input, bool isFront : SV_IsFrontFace) {
     bool isPetal = (flagZ && flagW);
     bool isFoliage = (flagZ && !flagW);
     bool isPolished = (!flagZ && flagW);
+    if (isPetal && !isFront) {
+        N = -N;
+    }
     if (isFoliage) {
         float nMacro = SceneryNoise(input.worldPos.xz * 0.85f + input.worldPos.y * 0.35f);
         float nMicro = SceneryNoise(input.worldPos.xz * 3.80f - input.worldPos.y * 2.10f);
