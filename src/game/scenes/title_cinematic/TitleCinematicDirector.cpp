@@ -701,10 +701,11 @@ bool TitleCinematicDirector::Update(core::GameContext &ctx, float dt) {
       }
     }
     if (auto *gust = ctx.world.GetGlobal<components::TitleGrassGust>()) {
+      gust->active = true;
+      gust->current = {0.0f, 0.0f, 0.0f, 1.0f};
+      gust->ballGust = {0.0f, 0.0f, 0.0f, 1.0f};
       gust->previous = gust->current;
       gust->previousBallGust = gust->ballGust;
-      gust->current.z = 0.0f;
-      gust->ballGust.z = 0.0f;
     }
     ctx.input.SetMouseCursorVisible(true);
     m_finished = true;
@@ -1534,8 +1535,9 @@ void TitleCinematicDirector::SkipToEnd(core::GameContext &ctx) {
     shadowFocusTr->position = {0.0f, 2.70f, 0.0f};
   }
   if (auto *gust = ctx.world.GetGlobal<components::TitleGrassGust>()) {
-    gust->current.z = 0.0f;
-    gust->ballGust.z = 0.0f;
+    gust->active = true;
+    gust->current = {0.0f, 0.0f, 0.0f, 1.0f};
+    gust->ballGust = {0.0f, 0.0f, 0.0f, 1.0f};
     gust->previous = gust->current;
     gust->previousBallGust = gust->ballGust;
   }
@@ -1617,6 +1619,9 @@ void TitleCinematicDirector::SkipToEnd(core::GameContext &ctx) {
 }
 
 void TitleCinematicDirector::Shutdown(core::GameContext &ctx) {
+  components::TitleGrassGust off{};
+  off.active = false;
+  ctx.world.SetGlobal(off);
   if (ctx.postProcess) {
     ctx.postProcess->ResetToDefaults();
   }

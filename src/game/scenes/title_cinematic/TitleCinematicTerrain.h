@@ -13,8 +13,8 @@ namespace game::scenes::title_cinematic {
 struct TitleTerrainLayout {
   float worldWidth = 150.0f;
   float worldDepth = 150.0f;
-  int resolutionX = 96;
-  int resolutionZ = 96;
+  int resolutionX = 160;
+  int resolutionZ = 160;
   float terrainOffsetY = -0.5f;
   DirectX::XMFLOAT2 teePositionXZ{-2.2f, -39.5f};
   DirectX::XMFLOAT2 pondCenterXZ{1.8f, -26.5f};

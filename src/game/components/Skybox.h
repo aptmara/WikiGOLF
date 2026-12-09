@@ -6,6 +6,7 @@
 
 #include <DirectXMath.h>
 #include <d3d11.h>
+#include <string>
 #include <wrl/client.h>
 
 
@@ -37,6 +38,12 @@ struct Skybox {
 
   /** @brief 太陽の方向（正規化ベクトル）*/
   DirectX::XMFLOAT3 sunDirection = {0.6f, 0.75f, 0.4f};
+
+  /** @brief カスタムピクセルシェーダーの登録名（空なら既定を使用）*/
+  std::string customShaderName;
+
+  /** @brief カスタムピクセルシェーダーのファイルパス（空なら既定を使用）*/
+  std::wstring customPixelShaderPath;
 };
 
 } // namespace game::components

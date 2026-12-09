@@ -60,10 +60,17 @@ SceneOutput main(PS_INPUT input) {
     float3 ambient = float3(0.27f, 0.31f, 0.24f) * ao;
     float3 lightColor = float3(1.0f, 0.97f, 0.88f);
     float shadow = SampleGrassShadow(input.shadowPosition, N);
+    if (GrassTitleGust.w > 0.001f) {
+        ambient = lerp(float3(0.22f, 0.32f, 0.18f), float3(0.38f, 0.48f, 0.44f), tipWeight) * ao;
+        shadow = lerp(0.56f, 1.0f, saturate((shadow - 0.38f) / 0.62f));
+    }
     float3 lit = ambient + lightColor * lerp(wrap, diffuse, 0.58f) * ao * shadow;
 
     float3 baseColor = input.color.rgb;
     float3 finalColor = baseColor * lit + lightColor * backlight * baseColor;
+    if (GrassTitleGust.w > 0.001f) {
+        finalColor += float3(0.96f, 1.02f, 0.62f) * (backlight * 1.25f + tipWeight * 0.09f) * baseColor;
+    }
 
     float3 H = normalize(L + V);
     float leafSheen = pow(saturate(abs(dot(N, H))), 32.0f) *
@@ -72,8 +79,13 @@ SceneOutput main(PS_INPUT input) {
 
     // 地形と同じフォグ（GrassCamera.w はマップビュー中 0）
     float dist = distance(GrassCamera.xyz, input.worldPos);
-    float fogFactor = saturate((dist - 60.0f) / (400.0f - 60.0f)) * GrassCamera.w;
-    finalColor = lerp(finalColor, float3(0.75f, 0.85f, 0.95f), fogFactor);
+    if (GrassTitleGust.w > 0.001f) {
+        float titleFog = smoothstep(24.0f, 118.0f, dist) * 0.44f * GrassCamera.w;
+        finalColor = lerp(finalColor, float3(0.66f, 0.84f, 0.97f), titleFog);
+    } else {
+        float fogFactor = saturate((dist - 60.0f) / (400.0f - 60.0f)) * GrassCamera.w;
+        finalColor = lerp(finalColor, float3(0.75f, 0.85f, 0.95f), fogFactor);
+    }
 
     return MakeSceneOutput(float4(finalColor, 1.0f),
                            EncodeVelocity(input.position, input.prevClip));

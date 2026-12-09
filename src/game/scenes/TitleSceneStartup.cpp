@@ -88,8 +88,11 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
     if (ok) {
       skybox.cubemapSRV  = cubemapSRV;
       skybox.isVisible   = true;
-      skybox.brightness  = 1.25f;
-      skybox.saturation  = 1.18f;
+      skybox.brightness  = 1.08f;
+      skybox.saturation  = 1.12f;
+      skybox.sunDirection = {0.42f, 0.56f, 0.71f};
+      skybox.customShaderName = "TitleSkybox";
+      skybox.customPixelShaderPath = L"Assets/shaders/TitleSkyboxPS.hlsl";
     }
   }
 
@@ -102,11 +105,13 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
   auto &floorMr  = ctx.world.Add<components::MeshRenderer>(m_floorEntity);
   auto tdata = title_cinematic::BuildTitleCinematicTerrain(terrainLayout);
   floorMr.mesh = ctx.resource.CreateDynamicMesh("TitleTerrain", tdata.vertices, tdata.indices);
-  floorMr.shader = basicShader;
+  floorMr.shader = ctx.resource.LoadShader(
+      "TitleTerrain", L"Assets/shaders/TerrainVS.hlsl",
+      L"Assets/shaders/TitleTerrainPS.hlsl");
   floorMr.isVisible = true;
   floorMr.textureSRV = ctx.resource.LoadTextureSRV("Assets/textures/GRASS_BASE.png");
   floorMr.hasTexture = true;
-  floorMr.color = {1.35f, 1.45f, 1.22f, 1.0f};
+  floorMr.color = {1.0f, 1.0f, 1.0f, 1.0f};
   floorMr.customFlags.x = 30.0f; // UV Scale
 
   // タイトルの芝（池・砂縁には生やさず、陸地とティーの質感を作り分ける）

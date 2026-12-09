@@ -298,8 +298,22 @@ void SkyboxRenderSystem(core::GameContext &ctx) {
       context->Unmap(state->constantBuffer.Get(), 0);
     }
 
+    auto activeShader = skyboxShader;
+    if (!skybox.customPixelShaderPath.empty()) {
+      const std::string shaderName = skybox.customShaderName.empty()
+                                           ? std::string("CustomSkybox")
+                                           : skybox.customShaderName;
+      auto customHandle = ctx.resource.LoadShader(
+          shaderName, L"Assets/shaders/SkyboxVS.hlsl",
+          skybox.customPixelShaderPath);
+      if (auto customShader = ctx.resource.GetShader(customHandle);
+          customShader && customShader->IsValid()) {
+        activeShader = customShader;
+      }
+    }
+
     // シェーダーバインド
-    skyboxShader->Bind(context);
+    activeShader->Bind(context);
 
     // 定数バッファバインド
     context->VSSetConstantBuffers(0, 1, state->constantBuffer.GetAddressOf());

@@ -18,6 +18,13 @@ float SmoothStep(float edge0, float edge1, float x) {
 
 float Lerp(float a, float b, float t) { return a + (b - a) * t; }
 
+float SanctuaryWeight(float wx, float wz) {
+  const float distGlobe = std::sqrt(wx * wx + wz * wz);
+  const float distEndCam = std::sqrt(wx * wx + (wz + 12.0f) * (wz + 12.0f));
+  return std::max(1.0f - SmoothStep(9.5f, 14.5f, distGlobe),
+                  1.0f - SmoothStep(4.0f, 8.0f, distEndCam));
+}
+
 } // namespace
 
 game::systems::TerrainData
@@ -52,12 +59,7 @@ BuildTitleCinematicTerrain(const TitleTerrainLayout &layout) {
         continue;
       }
 
-      const float distGlobe = std::sqrt(wx * wx + wz * wz);
-      const float distEndCam =
-          std::sqrt(wx * wx + (wz + 12.0f) * (wz + 12.0f));
-      const float sanctuaryWeight =
-          std::max(1.0f - SmoothStep(9.5f, 14.5f, distGlobe),
-                   1.0f - SmoothStep(4.0f, 8.0f, distEndCam));
+      const float sanctuaryWeight = SanctuaryWeight(wx, wz);
 
       const float originalWorldY = data.heightMap[idx] + layout.terrainOffsetY;
       float worldY = originalWorldY;
@@ -84,8 +86,34 @@ BuildTitleCinematicTerrain(const TitleTerrainLayout &layout) {
       if (distTee < 6.8f) {
         const float teePlateau = 1.0f - SmoothStep(3.4f, 6.8f, distTee);
         worldY = Lerp(worldY, 0.38f, teePlateau * (1.0f - sanctuaryWeight));
-        if (distTee < 3.8f) {
-          material = ToMaterialId(TerrainMaterial::Fairway);
+      }
+
+      struct BunkerSpec {
+        float cx;
+        float cz;
+        float rx;
+        float rz;
+        float depth;
+      };
+      constexpr BunkerSpec bunkers[2] = {
+          {-6.8f, -27.5f, 3.4f, 2.1f, 0.30f},
+          {7.2f, -20.5f, 3.6f, 2.2f, 0.28f},
+      };
+      if (sanctuaryWeight < 0.35f) {
+        for (const auto &b : bunkers) {
+          const float bdx = (wx - b.cx) / b.rx;
+          const float bdz = (wz - b.cz) / b.rz;
+          const float bDist = std::sqrt(bdx * bdx + bdz * bdz);
+          if (bDist < 1.35f) {
+            const float bowl = 1.0f - SmoothStep(0.35f, 1.05f, bDist);
+            const float lip = SmoothStep(0.90f, 1.12f, bDist) *
+                              (1.0f - SmoothStep(1.12f, 1.35f, bDist));
+            worldY +=
+                (-b.depth * bowl + 0.12f * lip) * (1.0f - sanctuaryWeight);
+            if (bDist < 0.98f) {
+              material = ToMaterialId(TerrainMaterial::Bunker);
+            }
+          }
         }
       }
 
@@ -118,10 +146,31 @@ BuildTitleCinematicTerrain(const TitleTerrainLayout &layout) {
 
       data.heightMap[idx] =
           Lerp(worldY, originalWorldY, sanctuaryWeight) - layout.terrainOffsetY;
-      data.materialMap[idx] =
-          sanctuaryWeight > 0.7f ? ToMaterialId(TerrainMaterial::Rough) : material;
+      data.materialMap[idx] = material;
     }
   }
+
+  std::vector<float> smoothed = data.heightMap;
+  for (int z = 1; z < resZ - 1; ++z) {
+    const float v = static_cast<float>(z) / static_cast<float>(resZ - 1);
+    const float wz = (0.5f - v) * data.config.worldDepth;
+    for (int x = 1; x < resX - 1; ++x) {
+      const float u = static_cast<float>(x) / static_cast<float>(resX - 1);
+      const float wx = (u - 0.5f) * data.config.worldWidth;
+      if (SanctuaryWeight(wx, wz) > 0.6f) {
+        continue;
+      }
+      const size_t idx = static_cast<size_t>(z) * resX + x;
+      const float sum =
+          data.heightMap[idx - resX - 1] + data.heightMap[idx - resX] +
+          data.heightMap[idx - resX + 1] + data.heightMap[idx - 1] +
+          data.heightMap[idx] + data.heightMap[idx + 1] +
+          data.heightMap[idx + resX - 1] + data.heightMap[idx + resX] +
+          data.heightMap[idx + resX + 1];
+      smoothed[idx] = sum / 9.0f;
+    }
+  }
+  data.heightMap.swap(smoothed);
 
   game::systems::TerrainGenerator::RebuildMeshFromMaps(data);
   return data;

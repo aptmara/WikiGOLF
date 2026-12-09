@@ -291,7 +291,15 @@ BladeMotion EvaluateMotion(Blade blade, Texture2D<float4> windTexture, float2 wi
                          titleGust.z;
         float wakeWave = sin(along * 2.8f + time * 12.0f) * wakeMask * titleDir.z;
         offset += right * (wakeWave * 0.18f) - fwd * (0.10f * wakeMask);
-        gustHighlight += frontMask * 0.85f + abs(wakeWave) * 0.45f;
+
+        float leadProfile = exp(-pow((along - 3.6f * radiusScale) / (2.4f * radiusScale), 2.0f)) *
+                            exp(-(across * across) / (3.4f * radiusScale * radiusScale)) *
+                            titleGust.z;
+        float leadRipple = sin(along * 1.9f - time * 11.0f) * leadProfile;
+        offset += right * (partSign * 0.24f * leadProfile) +
+                  fwd * (0.18f * leadProfile + 0.10f * leadRipple);
+
+        gustHighlight += frontMask * 0.85f + abs(wakeWave) * 0.45f + leadProfile * 0.65f;
     }
     if (titleBallGust.z > 1.0e-4f) {
         float2 ballRel = blade.root.xz - titleBallGust.xy;
@@ -402,7 +410,7 @@ VS_OUTPUT main(uint vertexId : SV_VertexID, uint instanceId : SV_InstanceID) {
     float3 gradient = lerp(rootColor, tipColor, along);
     float3 color = blade.color * gradient;
     float highlight = motion.vortexVisual * windWeight;
-    color = lerp(color, color * float3(1.22f, 1.36f, 0.96f), highlight * 0.82f);
+    color = lerp(color, color * float3(1.28f, 1.42f, 0.92f), highlight * 0.88f);
     output.color = float4(color, along);
     output.worldPos = worldPos;
     output.materialClass = blade.materialClass;
