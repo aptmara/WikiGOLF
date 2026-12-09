@@ -270,12 +270,13 @@ void PopulateTitleCourseScenery(core::GameContext &ctx,
   const auto pineMesh = GetOrCreatePineMesh(ctx);
   const auto cypressMesh = GetOrCreateCypressMesh(ctx);
   const auto cylinderMesh = ctx.resource.LoadMesh("builtin/cylinder");
+  const auto sphereMesh = ctx.resource.LoadMesh("builtin/sphere");
 
   struct TreeSpot {
     float x;
     float z;
   };
-  constexpr std::array<TreeSpot, 34> kSpots = {{
+  constexpr std::array<TreeSpot, 40> kSpots = {{
       {-16.5f, -54.0f}, {-21.0f, -49.0f}, {-14.5f, -45.0f}, {-24.0f, -42.0f},
       {-18.0f, -37.0f},
       {14.0f, -55.0f},  {18.5f, -48.0f},  {13.5f, -43.0f},  {22.0f, -39.0f},
@@ -289,6 +290,8 @@ void PopulateTitleCourseScenery(core::GameContext &ctx,
       {-33.0f, 38.0f},
       {14.5f, 15.0f},   {21.0f, 21.0f},   {28.0f, 27.0f},   {18.0f, 34.0f},
       {34.0f, 38.0f},
+      {-26.0f, 46.0f},  {-36.0f, 50.0f},  {-44.0f, 44.0f},
+      {25.0f, 45.0f},   {35.0f, 50.0f},   {43.0f, 44.0f},
   }};
 
   for (size_t i = 0; i < kSpots.size(); ++i) {
@@ -361,6 +364,82 @@ void PopulateTitleCourseScenery(core::GameContext &ctx,
     holeMr.isTransparent = false;
     holeMr.keepsVisibleAtDistance = true;
     holeMr.isVisible = true;
+  }
+
+  constexpr std::array<XMFLOAT2, 2> kStakeCoords = {
+      {{-7.8f, -43.5f}, {6.8f, -35.5f}}};
+  for (const auto &sp : kStakeCoords) {
+    const float groundY =
+        SampleGroundHeight(ctx, sp.x, sp.y, layout.terrainOffsetY);
+    const auto post = owner.Create(ctx.world);
+    auto &postTr = ctx.world.Add<components::Transform>(post);
+    postTr.position = {sp.x, groundY + 0.34f, sp.y};
+    postTr.scale = {0.06f, 0.72f, 0.06f};
+    auto &postMr = ctx.world.Add<components::MeshRenderer>(post);
+    postMr.mesh = cylinderMesh;
+    postMr.shader = sceneryShader;
+    postMr.color = {0.95f, 0.96f, 0.94f, 1.0f};
+    postMr.customFlags = {0.0f, 0.0f, 0.0f, 0.0f};
+    postMr.castShadow = true;
+    postMr.isTransparent = false;
+    postMr.keepsVisibleAtDistance = true;
+    postMr.isVisible = true;
+
+    const auto band = owner.Create(ctx.world);
+    auto &bandTr = ctx.world.Add<components::Transform>(band);
+    bandTr.position = {sp.x, groundY + 0.58f, sp.y};
+    bandTr.scale = {0.068f, 0.14f, 0.068f};
+    auto &bandMr = ctx.world.Add<components::MeshRenderer>(band);
+    bandMr.mesh = cylinderMesh;
+    bandMr.shader = sceneryShader;
+    bandMr.color = {0.94f, 0.76f, 0.24f, 1.0f};
+    bandMr.customFlags = {0.0f, 0.0f, 0.0f, 0.0f};
+    bandMr.castShadow = false;
+    bandMr.isTransparent = false;
+    bandMr.keepsVisibleAtDistance = true;
+    bandMr.isVisible = true;
+  }
+
+  const auto spawnFlower = [&](int idx, float fx, float fz) {
+    const float h = std::fmod(std::sin(static_cast<float>(idx) * 41.73f) * 18421.3f, 1.0f);
+    const float u = h < 0.0f ? (h + 1.0f) : h;
+    const float groundY =
+        SampleGroundHeight(ctx, fx, fz, layout.terrainOffsetY);
+    const auto fl = owner.Create(ctx.world);
+    auto &flTr = ctx.world.Add<components::Transform>(fl);
+    flTr.position = {fx, groundY + 0.12f + 0.06f * u, fz};
+    flTr.scale = {0.072f, 0.052f, 0.072f};
+    auto &flMr = ctx.world.Add<components::MeshRenderer>(fl);
+    flMr.mesh = sphereMesh;
+    flMr.shader = sceneryShader;
+    flMr.color = (idx % 2 == 0) ? XMFLOAT4{0.98f, 0.97f, 0.90f, 1.0f}
+                                : XMFLOAT4{0.98f, 0.84f, 0.28f, 1.0f};
+    flMr.customFlags = {0.0f, 0.0f, 0.0f, 0.0f};
+    flMr.castShadow = false;
+    flMr.isTransparent = false;
+    flMr.keepsVisibleAtDistance = true;
+    flMr.isVisible = true;
+  };
+
+  for (int f = 0; f < 30; ++f) {
+    const float frac = static_cast<float>(f) / 29.0f;
+    const float h = std::fmod(std::sin(static_cast<float>(f) * 19.37f) * 9157.4f, 1.0f);
+    const float u = h < 0.0f ? (h + 1.0f) : h;
+    const float fz = -59.0f + frac * 17.0f;
+    const float pathX = layout.teePositionXZ.x +
+                        2.4f * std::sin((fz - layout.teePositionXZ.y) * 0.14f);
+    const float sideSign = (f % 2 == 0) ? 1.0f : -1.0f;
+    const float lat = 1.7f + u * 3.3f;
+    spawnFlower(f, pathX + sideSign * lat, fz);
+  }
+  for (int f = 0; f < 12; ++f) {
+    const float frac = static_cast<float>(f) / 11.0f;
+    const float h = std::fmod(std::sin(static_cast<float>(f + 30) * 27.13f) * 7319.8f, 1.0f);
+    const float u = h < 0.0f ? (h + 1.0f) : h;
+    const float fz = -7.5f + frac * 13.0f;
+    const float sideSign = (f % 2 == 0) ? 1.0f : -1.0f;
+    const float fx = sideSign * (4.2f + u * 7.0f);
+    spawnFlower(30 + f, fx, fz);
   }
 }
 

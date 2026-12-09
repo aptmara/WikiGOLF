@@ -185,7 +185,7 @@ private:
   RibbonStrip m_impactShockRing;
   std::vector<std::pair<float, DirectX::XMFLOAT3>> m_clubTrailSamples;
   std::array<RibbonStrip, 2> m_linkArches;
-  std::array<RibbonStrip, 4> m_windRibbons;
+  std::array<RibbonStrip, 6> m_windRibbons;
   std::array<RibbonStrip, 2> m_orbitalRings;
 
   std::vector<PaperShard> m_shards;
@@ -194,6 +194,8 @@ private:
   std::vector<ecs::Entity> m_motes;
   std::vector<ecs::Entity> m_waterDrops;
   std::vector<ecs::Entity> m_archPulses;
+  std::array<ecs::Entity, 6> m_lensFlares{};
+  ecs::Entity m_ballGlintEntity = 0;
   std::array<ecs::Entity, 4> m_waterRings{};
   std::array<WaterCrown, 2> m_waterCrowns;
   ecs::Entity m_birthSunburstEntity = 0;
