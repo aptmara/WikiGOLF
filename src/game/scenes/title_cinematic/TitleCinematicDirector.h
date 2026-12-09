@@ -121,16 +121,26 @@ private:
     float phase = 0.0f;
   };
 
+  struct LilyPad {
+    ecs::Entity entity = 0;
+    DirectX::XMFLOAT2 xz{0.0f, 0.0f};
+    float baseYaw = 0.0f;
+    float scale = 1.0f;
+    bool hasFlower = false;
+  };
+
   void BuildTimelines(core::GameContext &ctx);
   void CreateGolfer(core::GameContext &ctx);
   void CreateArticlePages(core::GameContext &ctx);
   void CreateRibbonsAndPond(core::GameContext &ctx);
   void CreateShardsAndParticles(core::GameContext &ctx);
   void CreateBirds(core::GameContext &ctx);
+  void CreateLilyPads(core::GameContext &ctx);
 
   void UpdateCamera(core::GameContext &ctx, float t);
   void UpdateGolfer(core::GameContext &ctx, float t, float dt);
   void UpdateBirds(core::GameContext &ctx, float clock, float timelineT);
+  void UpdateLilyPads(core::GameContext &ctx, float clock, float timelineT);
   void UpdateGrassWindAndImpulses(core::GameContext &ctx, float prevT, float t,
                                   float dt, const DirectX::XMFLOAT3 &camPos,
                                   const DirectX::XMFLOAT3 &camFwd,
@@ -210,9 +220,12 @@ private:
   std::array<WaterCrown, 2> m_waterCrowns;
   ecs::Entity m_birthSunburstEntity = 0;
   resources::MeshHandle m_birthSunburstMesh;
+  std::array<ecs::Entity, 3> m_sunShafts{};
+  resources::MeshHandle m_sunShaftMesh;
   std::array<ecs::Entity, 2> m_cupRings{};
   std::array<SparkBurst, 5> m_bursts;
   std::array<SoaringBird, 5> m_birds;
+  std::array<LilyPad, 10> m_lilyPads;
 };
 
 } // namespace game::scenes::title_cinematic

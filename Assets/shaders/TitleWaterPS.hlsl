@@ -132,13 +132,19 @@ SceneOutput main(PS_INPUT input) {
     float3 deepCol = float3(0.02f, 0.16f, 0.28f);
     float3 shallowCol = float3(0.12f, 0.44f, 0.48f);
     float shadow = SampleShadow(input.shadowPosition, N, LightDir.xyz, ShadowParams.x);
-    float causticWave = sin(wp.x * 2.4f + time * 1.7f) *
-                        cos(wp.y * 2.6f - time * 1.4f) * 0.5f + 0.5f;
-    float caustic = pow(saturate(causticWave), 3.0f) *
-                    (0.18f + 0.32f * shallowFactor) * shadow;
-    float3 waterBase = lerp(deepCol, shallowCol, shallowFactor) *
+    float2 cUv1 = wp * 1.45f + float2(time * 0.42f, -time * 0.31f);
+    float2 cUv2 = wp * 2.15f + float2(-time * 0.36f, time * 0.48f);
+    float net1 = 1.0f - abs(sin(cUv1.x + sin(cUv1.y * 1.3f) * 0.65f));
+    float net2 = 1.0f - abs(cos(cUv2.y + sin(cUv2.x * 1.25f) * 0.60f));
+    float caustic = (pow(saturate(net1 * net2), 4.0f) * 0.85f +
+                     pow(saturate(net1), 6.0f) * 0.25f) *
+                    (0.24f + 0.46f * shallowFactor) * shadow;
+    float bedTex = sin(wp.x * 5.2f) * cos(wp.y * 4.8f) * 0.5f + 0.5f;
+    float3 bedTint = lerp(shallowCol, shallowCol * (0.86f + 0.24f * bedTex),
+                          shallowFactor * 0.65f);
+    float3 waterBase = lerp(deepCol, bedTint, shallowFactor) *
                        (0.70f + 0.36f * shadow) +
-                       float3(0.22f, 0.68f, 0.72f) * caustic;
+                       float3(0.22f, 0.72f, 0.78f) * caustic;
 
     float3 H = normalize(L + V);
     float specSharp = pow(saturate(dot(N, H)), 320.0f) * 2.15f * shadow;
