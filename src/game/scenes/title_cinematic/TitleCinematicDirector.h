@@ -152,13 +152,16 @@ private:
   std::array<PageActor, 3> m_pages;
   RibbonStrip m_ballRibbon;
   std::array<RibbonStrip, 2> m_linkArches;
-  std::array<RibbonStrip, 2> m_windRibbons;
+  std::array<RibbonStrip, 4> m_windRibbons;
 
   std::vector<PaperShard> m_shards;
   std::vector<ecs::Entity> m_grassParticles;
+  std::vector<ecs::Entity> m_divotParticles;
   std::vector<ecs::Entity> m_motes;
   std::vector<ecs::Entity> m_waterDrops;
+  std::vector<ecs::Entity> m_archPulses;
   std::array<ecs::Entity, 2> m_waterRings{};
+  std::array<ecs::Entity, 2> m_cupRings{};
   std::array<SparkBurst, 5> m_bursts;
 };
 
