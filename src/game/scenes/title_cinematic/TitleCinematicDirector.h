@@ -46,6 +46,9 @@ public:
   /** @brief タイムラインを dt 秒進めて全エンティティを更新します。 */
   bool Update(core::GameContext &ctx, float dt);
 
+  /** @brief タイトルメニュー待機中に穏やかな草原の風と光粒を継続更新します。 */
+  void UpdateMenuIdle(core::GameContext &ctx, float dt);
+
   /** @brief 演出を最終フレーム状態まで即座に進めて完了させます。 */
   void SkipToEnd(core::GameContext &ctx);
 
@@ -193,6 +196,8 @@ private:
   std::vector<ecs::Entity> m_archPulses;
   std::array<ecs::Entity, 4> m_waterRings{};
   std::array<WaterCrown, 2> m_waterCrowns;
+  ecs::Entity m_birthSunburstEntity = 0;
+  resources::MeshHandle m_birthSunburstMesh;
   std::array<ecs::Entity, 2> m_cupRings{};
   std::array<SparkBurst, 5> m_bursts;
 };

@@ -486,6 +486,61 @@ void TitleCinematicDirector::CreateRibbonsAndPond(core::GameContext &ctx) {
   pondMr.articleOverlayUv = {0.65f, -27.7f, -1.0f, -1.0f};
   pondMr.customFlags = {1.68f, -24.5f, 0.0f, 0.0f};
   pondMr.isVisible = true;
+
+  std::vector<graphics::Vertex> rayVerts;
+  std::vector<uint32_t> rayIndices;
+  rayVerts.reserve(48);
+  rayIndices.reserve(72);
+  for (int k = 0; k < 12; ++k) {
+    const float ang =
+        static_cast<float>(k) * (2.0f * kPi / 12.0f) +
+        0.14f * std::sin(static_cast<float>(k) * 2.3f);
+    const float ca = std::cos(ang);
+    const float sa = std::sin(ang);
+    const float tx = -sa;
+    const float ty = ca;
+
+    const float rIn = 1.30f;
+    const float rOut = (k % 2 == 0) ? 6.8f : 4.9f;
+    const float wIn = 0.055f;
+    const float wOut = (k % 2 == 0) ? 0.155f : 0.115f;
+    const XMFLOAT3 col = (k % 2 == 0) ? XMFLOAT3{1.28f, 0.98f, 0.36f}
+                                      : XMFLOAT3{0.40f, 0.90f, 1.40f};
+
+    const auto makeRayVert = [&](float x, float y, float u, float v, float a) {
+      graphics::Vertex vert{};
+      vert.position = {x, y, 0.0f};
+      vert.normal = {0.0f, 0.0f, -1.0f};
+      vert.texCoord = {u, v};
+      vert.color = {col.x, col.y, col.z, a};
+      vert.tangent = {1.0f, 0.0f, 0.0f};
+      vert.bitangent = {0.0f, -1.0f, 0.0f};
+      rayVerts.push_back(vert);
+    };
+
+    const uint32_t base = static_cast<uint32_t>(rayVerts.size());
+    makeRayVert(ca * rIn - tx * wIn, sa * rIn - ty * wIn, 0.0f, 0.0f, 0.38f);
+    makeRayVert(ca * rIn + tx * wIn, sa * rIn + ty * wIn, 1.0f, 0.0f, 0.38f);
+    makeRayVert(ca * rOut - tx * wOut, sa * rOut - ty * wOut, 0.0f, 1.0f, 0.0f);
+    makeRayVert(ca * rOut + tx * wOut, sa * rOut + ty * wOut, 1.0f, 1.0f, 0.0f);
+    rayIndices.insert(rayIndices.end(),
+                      {base, base + 2, base + 3, base, base + 3, base + 1});
+  }
+  m_birthSunburstMesh =
+      ctx.resource.CreateDynamicMesh("TitleBirthSunburst", rayVerts, rayIndices);
+  m_birthSunburstEntity = m_owner.Create(ctx.world);
+  ctx.world.Add<components::Transform>(m_birthSunburstEntity);
+  auto &rayMr = ctx.world.Add<components::MeshRenderer>(m_birthSunburstEntity);
+  rayMr.mesh = m_birthSunburstMesh;
+  rayMr.shader = ribbonShader;
+  rayMr.color = {1.0f, 1.0f, 1.0f, 0.0f};
+  rayMr.isTransparent = true;
+  rayMr.blendMode = components::BlendMode::Add;
+  rayMr.twoSided = true;
+  rayMr.castShadow = false;
+  rayMr.boundsScale = 12.0f;
+  rayMr.keepsVisibleAtDistance = true;
+  rayMr.isVisible = false;
 }
 
 void TitleCinematicDirector::CreateShardsAndParticles(core::GameContext &ctx) {
@@ -1248,6 +1303,38 @@ void TitleCinematicDirector::UpdateBallAndRibbons(
                            shockCol);
     }
   }
+
+  if (auto *rayMr =
+          ctx.world.Get<components::MeshRenderer>(m_birthSunburstEntity)) {
+    const float rayEnv =
+        Smooth(13.15f, 13.55f, t) * (1.0f - Smooth(14.65f, 15.65f, t));
+    rayMr->isVisible = rayEnv > 0.01f;
+    if (rayMr->isVisible) {
+      if (auto *rayTr =
+              ctx.world.Get<components::Transform>(m_birthSunburstEntity)) {
+        const XMFLOAT3 globeCenter{0.0f, 2.70f, 0.0f};
+        const XMVECTOR globeVec = XMLoadFloat3(&globeCenter);
+        XMVECTOR toCam = XMVectorSubtract(XMLoadFloat3(&camPos), globeVec);
+        if (XMVectorGetX(XMVector3LengthSq(toCam)) < 1.0e-4f) {
+          toCam = XMVectorSet(0.0f, 0.0f, -1.0f, 0.0f);
+        } else {
+          toCam = XMVector3Normalize(toCam);
+        }
+        XMStoreFloat3(&rayTr->position,
+                      XMVectorSubtract(globeVec, XMVectorScale(toCam, 0.55f)));
+        const float s = 0.55f + 0.55f * Smooth(13.15f, 14.30f, t);
+        rayTr->scale = {s, s, s};
+        const XMMATRIX billMat = XMMatrixInverse(
+            nullptr, XMMatrixLookAtLH(XMVectorSet(0.0f, 0.0f, 0.0f, 1.0f),
+                                      toCam, XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f)));
+        const XMVECTOR billQ = XMQuaternionRotationMatrix(billMat);
+        const XMVECTOR spinQ =
+            XMQuaternionRotationAxis(toCam, (t - 13.15f) * 0.16f);
+        XMStoreFloat4(&rayTr->rotation, XMQuaternionMultiply(billQ, spinQ));
+      }
+      rayMr->color = {1.0f, 1.0f, 1.0f, rayEnv * 0.85f};
+    }
+  }
 }
 
 void TitleCinematicDirector::UpdateArticlePages(core::GameContext &ctx,
@@ -1823,6 +1910,14 @@ void TitleCinematicDirector::UpdateGrassWindAndImpulses(
     }
   }
   gust.ballGust = {ballPos.x, ballPos.z, ballGustStrength, 2.2f};
+  if (t >= kGlobeAppearTime && t < kGlobeAppearTime + 2.85f) {
+    const float shockAge = t - kGlobeAppearTime;
+    const float shockRadius = 0.8f + shockAge * 5.6f;
+    const float shockStrength =
+        Smooth(0.0f, 0.14f, shockAge) *
+        (1.0f - Smooth(0.85f, 2.75f, shockAge)) * 1.25f;
+    gust.ballGust = {0.0f, 0.0f, shockStrength, -shockRadius};
+  }
 
   if (dt == 0.0f) {
     gust.previous = gust.current;
@@ -1929,11 +2024,14 @@ void TitleCinematicDirector::UpdateAudioCues(core::GameContext &ctx,
   fire(kShotImpactTime, "se_judge_perfect.mp3",
        game::sound_volume::kTargetReached);
   fire(5.80f, "se_warp.mp3", game::sound_volume::kWarp);
+  fire(6.22f, "se_judge_nice.mp3", 0.32f);
   fire(kWaterSkip1Time, "se_Fairway.mp3", game::sound_volume::kTerrainLanding);
   fire(kWaterSkip2Time, "se_Green.mp3",
        game::sound_volume::kTerrainLanding * 0.9f);
   fire(8.65f, "se_warp.mp3", game::sound_volume::kWarp);
+  fire(9.07f, "se_judge_great.mp3", 0.36f);
   fire(10.60f, "se_warp.mp3", game::sound_volume::kWarp);
+  fire(12.60f, "se_shot_charge.mp3", 0.42f);
   fire(kGlobeAppearTime + 0.1f, "se_cupin.mp3", game::sound_volume::kCupIn);
   fire(kGlobeAppearTime + 0.25f, "se_holeInOne.mp3",
        game::sound_volume::kCupIn);
@@ -2175,7 +2273,7 @@ void TitleCinematicDirector::SkipToEnd(core::GameContext &ctx) {
   m_clubTrailSamples.clear();
   for (const auto e : {m_shotBallEntity, m_shotTeeEntity, m_golferEntity,
                        m_ballRibbon.entity, m_clubRibbon.entity,
-                       m_impactShockRing.entity,
+                       m_impactShockRing.entity, m_birthSunburstEntity,
                        m_linkArches[0].entity, m_linkArches[1].entity,
                        m_windRibbons[0].entity, m_windRibbons[1].entity,
                        m_windRibbons[2].entity, m_windRibbons[3].entity,
@@ -2244,6 +2342,55 @@ void TitleCinematicDirector::SkipToEnd(core::GameContext &ctx) {
   m_finished = true;
 }
 
+void TitleCinematicDirector::UpdateMenuIdle(core::GameContext &ctx,
+                                            float dt) {
+  m_sceneClock += dt;
+
+  components::TitleGrassGust gust;
+  gust.active = true;
+  if (const auto *last = ctx.world.GetGlobal<components::TitleGrassGust>()) {
+    gust.previous = last->current;
+    gust.previousDirection = last->direction;
+    gust.previousBallGust = last->ballGust;
+  }
+  gust.current = {std::sin(m_sceneClock * 0.35f) * 8.0f,
+                  -5.0f + std::cos(m_sceneClock * 0.28f) * 4.0f, 0.24f, 2.4f};
+  gust.direction = {0.85f, 0.52f, 0.4f, 1.15f};
+  gust.ballGust = {0.0f, 0.0f, 0.0f, 1.0f};
+  ctx.world.SetGlobal(gust);
+
+  const auto *camTr = ctx.world.Get<components::Transform>(m_refs.cameraEntity);
+  const XMFLOAT4 camRot =
+      camTr ? camTr->rotation : XMFLOAT4{0.0f, 0.0f, 0.0f, 1.0f};
+  for (size_t i = 0; i < m_motes.size(); ++i) {
+    auto *mr = ctx.world.Get<components::MeshRenderer>(m_motes[i]);
+    auto *tr = ctx.world.Get<components::Transform>(m_motes[i]);
+    if (!mr || !tr) {
+      continue;
+    }
+    if (i >= 18) {
+      mr->isVisible = false;
+      continue;
+    }
+    const float seed = static_cast<float>(i);
+    const float phase =
+        std::fmod(m_sceneClock * (0.10f + 0.015f * (i % 4)) + seed * 0.37f, 1.0f);
+    const float alpha = std::sin(phase * kPi) * 0.24f;
+    mr->isVisible = alpha > 0.01f;
+    mr->color.w = alpha;
+    if (mr->isVisible) {
+      const float xPos =
+          (static_cast<float>(i % 6) - 2.5f) * 2.1f +
+          0.45f * std::sin(m_sceneClock * 0.8f + seed);
+      const float zPos = -2.0f + static_cast<float>(i % 3) * 2.6f;
+      tr->position = {xPos, 0.8f + phase * 3.4f, zPos};
+      tr->rotation = camRot;
+      const float sz = 0.032f + 0.012f * (i % 3);
+      tr->scale = {sz, sz, sz};
+    }
+  }
+}
+
 void TitleCinematicDirector::Shutdown(core::GameContext &ctx) {
   components::TitleGrassGust off{};
   off.active = false;
@@ -2254,6 +2401,7 @@ void TitleCinematicDirector::Shutdown(core::GameContext &ctx) {
   m_owner.DestroyAll(ctx.world);
   m_clubTrailSamples.clear();
   m_teeMarkers.fill(0);
+  m_birthSunburstEntity = 0;
   m_shards.clear();
   m_grassParticles.clear();
   m_divotParticles.clear();

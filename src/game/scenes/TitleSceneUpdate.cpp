@@ -135,6 +135,9 @@ void TitleScene::OnUpdate(core::GameContext &ctx) {
     XMVECTOR gq = XMQuaternionRotationRollPitchYaw(XMConvertToRadians(15.0f), m_time * 0.25f, 0.0f);
     XMStoreFloat4(&globeTr->rotation, gq);
   }
+  if (m_cinematicDirector) {
+    m_cinematicDirector->UpdateMenuIdle(ctx, ctx.dt);
+  }
 
   // UIButton の状態をポーリングしてアクションを処理
   bool newGame = false;

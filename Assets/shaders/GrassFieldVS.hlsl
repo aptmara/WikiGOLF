@@ -283,7 +283,7 @@ BladeMotion EvaluateMotion(Blade blade, Texture2D<float4> windTexture, float2 wi
         float partSign = tanh(across * 2.2f);
         float partStrength = max(titleDir.w, 1.0f);
         float frontMask = frontProfile * crossProfile * titleGust.z;
-        offset += right * (partSign * 0.34f * partStrength * frontMask);
+        offset += right * (partSign * 0.44f * partStrength * frontMask);
         offset += fwd * (0.20f * frontMask);
 
         float wakeMask = saturate(-along / 0.8f) * exp(along * 0.35f) *
@@ -296,8 +296,8 @@ BladeMotion EvaluateMotion(Blade blade, Texture2D<float4> windTexture, float2 wi
                             exp(-(across * across) / (3.4f * radiusScale * radiusScale)) *
                             titleGust.z;
         float leadRipple = sin(along * 1.9f - time * 11.0f) * leadProfile;
-        offset += right * (partSign * 0.24f * leadProfile) +
-                  fwd * (0.18f * leadProfile + 0.10f * leadRipple);
+        offset += right * (partSign * 0.32f * leadProfile) +
+                  fwd * (0.20f * leadProfile + 0.12f * leadRipple);
 
         gustHighlight += frontMask * 0.85f + abs(wakeWave) * 0.45f + leadProfile * 0.65f;
     }
@@ -305,10 +305,18 @@ BladeMotion EvaluateMotion(Blade blade, Texture2D<float4> windTexture, float2 wi
         float2 ballRel = blade.root.xz - titleBallGust.xy;
         float ballDist = length(ballRel);
         float2 ballRadial = ballRel / max(ballDist, 1.0e-3f);
-        float ballRadius = max(titleBallGust.w, 1.2f);
-        float ballEnv = exp(-(ballDist * ballDist) / (ballRadius * ballRadius)) * titleBallGust.z;
-        offset += ballRadial * (0.22f * ballEnv);
-        gustHighlight += ballEnv * 0.55f;
+        if (titleBallGust.w < -0.5f) {
+            float ringR = -titleBallGust.w;
+            float dRing = ballDist - ringR;
+            float ringEnv = exp(-(dRing * dRing) / 2.2f) * titleBallGust.z;
+            offset += ballRadial * (0.48f * ringEnv);
+            gustHighlight += ringEnv * 1.15f;
+        } else {
+            float ballRadius = max(titleBallGust.w, 1.2f);
+            float ballEnv = exp(-(ballDist * ballDist) / (ballRadius * ballRadius)) * titleBallGust.z;
+            offset += ballRadial * (0.22f * ballEnv);
+            gustHighlight += ballEnv * 0.55f;
+        }
     }
 
     float2 trampleRelative = blade.root.xz - trampleOrigin;
@@ -410,7 +418,7 @@ VS_OUTPUT main(uint vertexId : SV_VertexID, uint instanceId : SV_InstanceID) {
     float3 gradient = lerp(rootColor, tipColor, along);
     float3 color = blade.color * gradient;
     float highlight = motion.vortexVisual * windWeight;
-    color = lerp(color, color * float3(1.28f, 1.42f, 0.92f), highlight * 0.88f);
+    color = lerp(color, color * float3(1.30f, 1.44f, 0.94f), saturate(highlight * 1.05f) * 0.90f);
     output.color = float4(color, along);
     output.worldPos = worldPos;
     output.materialClass = blade.materialClass;
