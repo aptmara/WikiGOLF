@@ -54,10 +54,14 @@ SceneOutput main(PS_INPUT input, bool isFront : SV_IsFrontFace) {
     float3 envColor = g_EnvMap.Sample(g_Sampler, reflect(-V, N)).rgb;
     float shadow = SampleShadow(input.shadowPosition, N, LightDir.xyz, ShadowParams.x);
 
-    float3 ambient = float3(0.56f, 0.58f, 0.62f);
+    float hemi = N.y * 0.5f + 0.5f;
+    float3 ambient = lerp(float3(0.36f, 0.40f, 0.46f),
+                          float3(0.50f, 0.52f, 0.55f), hemi);
     float3 lightColor = float3(1.0f, 0.98f, 0.94f);
-    float wrapDiff = saturate((dot(N, L) + 0.42f) / 1.42f);
-    float backSSS = saturate((dot(-N, L) + 0.30f) / 1.30f) * 0.34f;
+    float wrapDiff = saturate((dot(N, L) + 0.22f) / 1.22f);
+    float backSSS = saturate((dot(-N, L) + 0.15f) / 1.15f) * 0.16f;
+    float3 H = normalize(L + V);
+    float paperSpec = pow(saturate(dot(N, H)), 36.0f) * 0.14f * shadow;
 
     if (MaterialFlags.z > 0.5f) {
         float2 p = uv * 2.0f - 1.0f;
@@ -81,8 +85,9 @@ SceneOutput main(PS_INPUT input, bool isFront : SV_IsFrontFace) {
         float grain = (PaperGrain(sampleUv) - 0.5f) * 0.020f;
         float3 albedo = saturate(baseTex * input.color.rgb + grain);
 
-        float3 lit = albedo * (ambient + lightColor * (wrapDiff * 0.56f * shadow + backSSS));
-        lit += envColor * fresnel * 0.22f;
+        float3 lit = albedo * (ambient + lightColor * (wrapDiff * 0.52f * shadow + backSSS)) +
+                     float3(1.0f, 0.98f, 0.92f) * paperSpec;
+        lit += envColor * fresnel * 0.18f;
 
         float edgeGlow = 1.0f - smoothstep(0.0f, 0.12f, -sdf);
         float3 edgeTint = lerp(float3(0.32f, 0.78f, 1.32f),
@@ -104,8 +109,9 @@ SceneOutput main(PS_INPUT input, bool isFront : SV_IsFrontFace) {
     float border = 1.0f - smoothstep(0.012f, 0.018f, min(borderX, borderY));
     albedo = lerp(albedo, float3(0.88f, 0.74f, 0.32f), border * 0.88f);
 
-    float3 lit = albedo * (ambient + lightColor * (wrapDiff * 0.58f * shadow + backSSS));
-    lit += envColor * (fresnel * 0.16f + border * 0.40f);
+    float3 lit = albedo * (ambient + lightColor * (wrapDiff * 0.54f * shadow + backSSS)) +
+                 float3(1.0f, 0.98f, 0.92f) * paperSpec;
+    lit += envColor * (fresnel * 0.14f + border * 0.36f);
 
     float linkGlow = max(ArticleOverlayUv.x, 0.0f);
     if (linkGlow > 0.001f) {
@@ -126,7 +132,7 @@ SceneOutput main(PS_INPUT input, bool isFront : SV_IsFrontFace) {
         float scanBand = exp(-pow((uv.y - (1.0f - emergeGlow)) / 0.12f, 2.0f));
         float3 summonCol = lerp(float3(0.28f, 0.78f, 1.32f),
                                 float3(1.22f, 0.98f, 0.42f), edgeBand);
-        lit += summonCol * (edgeBand * 0.55f + scanBand * 0.42f) * emergeGlow;
+        lit += summonCol * (edgeBand * 0.78f + scanBand * 0.62f) * emergeGlow;
     }
 
     float morph = saturate(ArticleOverlayUv.w);

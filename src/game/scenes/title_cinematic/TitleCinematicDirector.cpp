@@ -178,8 +178,8 @@ void TitleCinematicDirector::BuildTimelines(core::GameContext &ctx) {
   m_pages[1].height = 6.25f;
   m_pages[1].yaw = 0.28f;
   m_pages[1].flipDirection = -1.0f;
-  m_pages[1].appearStart = 5.80f;
-  m_pages[1].appearDuration = 1.15f;
+  m_pages[1].appearStart = 6.20f;
+  m_pages[1].appearDuration = 0.95f;
   m_pages[1].impactTriggered = false;
 
   m_pages[2].hitWorldPos = hit2;
@@ -188,8 +188,8 @@ void TitleCinematicDirector::BuildTimelines(core::GameContext &ctx) {
   m_pages[2].height = 6.75f;
   m_pages[2].yaw = -0.18f;
   m_pages[2].flipDirection = 1.0f;
-  m_pages[2].appearStart = 8.65f;
-  m_pages[2].appearDuration = 1.05f;
+  m_pages[2].appearStart = 9.05f;
+  m_pages[2].appearDuration = 0.90f;
   m_pages[2].impactTriggered = false;
 
   m_ballSpline.Clear();
@@ -232,7 +232,7 @@ void TitleCinematicDirector::BuildTimelines(core::GameContext &ctx) {
   m_camPosSpline.AddKey(8.45f, {-1.2f, 2.55f, -27.2f});
   m_camPosSpline.AddKey(9.40f, {-2.3f, 3.60f, -21.2f});
   m_camPosSpline.AddKey(10.25f, {0.4f, 3.05f, -16.8f});
-  m_camPosSpline.AddKey(11.95f, {3.4f, 3.70f, -12.6f});
+  m_camPosSpline.AddKey(11.95f, {1.8f, 3.95f, -13.8f});
   m_camPosSpline.AddKey(13.35f, {1.6f, 3.92f, -12.4f});
   m_camPosSpline.AddKey(15.50f, {0.0f, 4.20f, -12.0f});
   m_camPosSpline.AddKey(kDuration, {0.0f, 4.20f, -12.0f});
@@ -1083,7 +1083,7 @@ void TitleCinematicDirector::UpdateBallAndRibbons(
 
   for (size_t a = 0; a < 2; ++a) {
     const float startT = m_pages[a].hitTime;
-    const float grow = Smooth(startT, startT + 1.25f, t);
+    const float grow = Smooth(startT, startT + 0.58f, t);
     const float fade = 1.0f - Smooth(12.2f, 13.4f, t);
     const float alpha = grow * fade;
     if (auto *mr =
@@ -1255,9 +1255,9 @@ void TitleCinematicDirector::UpdateArticlePages(core::GameContext &ctx,
                                                 float dt) {
   constexpr float kSectorCenters[3] = {-2.0f * kPi / 3.0f, 2.0f * kPi / 3.0f,
                                        0.0f};
-  constexpr float kLateralSwirl[3] = {-1.65f, 1.65f, 0.55f};
-  constexpr float kLiftSwirl[3] = {0.35f, 0.55f, 0.25f};
-  constexpr float kForwardSwirl[3] = {0.25f, 0.25f, -0.45f};
+  constexpr float kLateralSwirl[3] = {-3.60f, 4.40f, 0.45f};
+  constexpr float kLiftSwirl[3] = {1.10f, 1.35f, 0.35f};
+  constexpr float kForwardSwirl[3] = {0.40f, 0.40f, -0.35f};
 
   const float morph = Smooth(10.85f, 13.35f, t);
   const float handoffFade = 1.0f - Smooth(13.25f, 14.05f, t);
@@ -1274,7 +1274,7 @@ void TitleCinematicDirector::UpdateArticlePages(core::GameContext &ctx,
 
     if (!page.impactTriggered && prevT < page.hitTime && t >= page.hitTime) {
       page.impactTriggered = true;
-      page.mesh.TriggerImpact(page.texture.linkCenterUv, 5.4f, 0.16f);
+      page.mesh.TriggerImpact(page.texture.linkCenterUv, 6.8f, 0.18f);
     }
 
     const float unfold =
@@ -1299,12 +1299,13 @@ void TitleCinematicDirector::UpdateArticlePages(core::GameContext &ctx,
                             page.texture.linkCenterUv.y, morph};
 
     const float swirl = std::sin(morph * kPi);
+    const float zMorph = (i < 2) ? Smooth(10.50f, 12.65f, t) : morph;
     tr->position = {
         page.restCenter.x + (targetCenter.x - page.restCenter.x) * morph +
             swirl * kLateralSwirl[i],
         page.restCenter.y + (targetCenter.y - page.restCenter.y) * morph +
             swirl * kLiftSwirl[i],
-        page.restCenter.z + (targetCenter.z - page.restCenter.z) * morph +
+        page.restCenter.z + (targetCenter.z - page.restCenter.z) * zMorph +
             swirl * kForwardSwirl[i]};
     tr->scale = {1.0f, 1.0f, 1.0f};
 
@@ -1317,8 +1318,8 @@ void TitleCinematicDirector::UpdateArticlePages(core::GameContext &ctx,
                       0.55f * (1.0f - Smooth(10.45f, 11.20f, t))
                 : 0.0f;
     if (mr->isVisible) {
-      page.mesh.Update(ctx, dt, m_sceneClock, 0.65f, morph, preCurl, unfold,
-                       2.32f, kSectorCenters[i]);
+      page.mesh.Update(ctx, dt, m_sceneClock, 0.85f, morph, preCurl, unfold,
+                       2.38f, kSectorCenters[i]);
     }
   }
 }
@@ -1446,7 +1447,16 @@ void TitleCinematicDirector::UpdateShardsAndParticles(
     tr->position = {shard.position.x + (gatherPos.x - shard.position.x) * gather,
                     shard.position.y + (gatherPos.y - shard.position.y) * gather,
                     shard.position.z + (gatherPos.z - shard.position.z) * gather};
-    const float s = shard.scale * (1.0f - 0.65f * gather);
+    const float cdx = tr->position.x - camPos.x;
+    const float cdy = tr->position.y - camPos.y;
+    const float cdz = tr->position.z - camPos.z;
+    const float distToCam = std::sqrt(cdx * cdx + cdy * cdy + cdz * cdz);
+    if (distToCam < 1.35f) {
+      mr->isVisible = false;
+      continue;
+    }
+    const float camSafeScale = Smooth(1.35f, 2.45f, distToCam);
+    const float s = shard.scale * (1.0f - 0.65f * gather) * camSafeScale;
     tr->scale = {s, s * 1.28f, 1.0f};
     const XMVECTOR axis = XMVector3Normalize(XMLoadFloat3(&shard.spinAxis));
     XMStoreFloat4(&tr->rotation,
@@ -1741,7 +1751,7 @@ void TitleCinematicDirector::UpdateShardsAndParticles(
       continue;
     }
     const float startT = m_pages[a].hitTime;
-    const float archGrow = Smooth(startT, startT + 1.25f, t);
+    const float archGrow = Smooth(startT, startT + 0.58f, t);
     const float archFade = 1.0f - Smooth(12.2f, 13.4f, t);
     const float rawPhase =
         std::fmod(std::max(0.0f, t - startT) * 0.85f + static_cast<float>(j) * 0.25f, 1.0f);

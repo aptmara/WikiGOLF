@@ -367,7 +367,7 @@ inline void EvaluatePageToSphereSectorMorph(
     DirectX::XMFLOAT3 &outPos, DirectX::XMFLOAT3 &outNormal) {
   detail::EvaluateMorphWithNormal(u, v, width, height, radius, morphAlpha,
                                   swirlTurns, sectorSpanRad, centerThetaRad,
-                                  0.86f, outPos, outNormal);
+                                  0.95f, outPos, outNormal);
 }
 
 /** @brief 2Dばね格子による離散波動布シミュレーション */
