@@ -144,8 +144,8 @@ SceneOutput main(PS_INPUT input, bool isFront : SV_IsFrontFace) {
         float grid = max(lonLine, latLine);
         float3 morphGlow = lerp(float3(0.32f, 0.78f, 1.32f),
                                 float3(1.24f, 1.02f, 0.42f), 0.62f);
-        lit = lerp(lit, albedo * 0.88f + float3(0.90f, 0.95f, 1.0f) * 0.12f, morph * 0.38f);
-        lit += morphGlow * (grid * 0.82f + fresnel * 0.72f) * morph;
+        lit = lerp(lit, albedo * 0.90f + float3(0.92f, 0.96f, 1.0f) * 0.10f, morph * 0.24f);
+        lit += morphGlow * (grid * 0.68f + fresnel * 0.34f) * morph;
     }
 
     float reveal = saturate(input.color.a);

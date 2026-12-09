@@ -66,7 +66,7 @@ SceneOutput main(PS_INPUT input) {
     float ang = atan2(centered.y, centered.x);
     float organicR = edgeR / (1.0f + 0.08f * sin(ang * 3.0f + 0.6f) +
                               0.05f * cos(ang * 5.0f - 1.1f));
-    clip(1.03f - organicR);
+    clip(0.99f - organicR);
 
     float time = LightDir.w;
     float2 wp = input.worldPos.xz;
@@ -150,7 +150,7 @@ SceneOutput main(PS_INPUT input) {
     float3 color = lerp(waterBase, envRefl * 1.08f, fresnel) +
                    float3(1.0f, 0.98f, 0.90f) * (specSharp + specBroad) +
                    foamCol;
-    float edgeAlpha = 1.0f - smoothstep(0.74f, 1.0f, organicR);
+    float edgeAlpha = 1.0f - smoothstep(0.68f, 0.98f, organicR);
     float alpha = saturate(lerp(0.84f, 0.96f, fresnel) * edgeAlpha * MaterialColor.a);
 
     return MakeSceneOutput(float4(min(color, 1.8f), alpha), kCameraOnlyVelocity);

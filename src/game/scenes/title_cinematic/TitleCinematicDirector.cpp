@@ -678,12 +678,12 @@ void TitleCinematicDirector::CreateShardsAndParticles(core::GameContext &ctx) {
                             : game::particle::shape::kWaterDrop);
     const XMFLOAT4 dropColor =
         isMist ? XMFLOAT4{0.92f, 0.97f, 1.0f, 0.0f}
-               : (isSparkle ? XMFLOAT4{1.15f, 1.25f, 1.38f, 0.0f}
-                            : XMFLOAT4{0.85f, 0.96f, 1.04f, 0.0f});
+               : (isSparkle ? XMFLOAT4{1.18f, 1.28f, 1.40f, 0.0f}
+                            : XMFLOAT4{0.88f, 1.05f, 1.22f, 0.0f});
     const auto e = makeParticle(shape, 0.0f, dropColor);
     if (auto *mr = ctx.world.Get<components::MeshRenderer>(e)) {
-      mr->blendMode = isSparkle ? components::BlendMode::Add
-                                : components::BlendMode::Alpha;
+      mr->blendMode = isMist ? components::BlendMode::Alpha
+                             : components::BlendMode::Add;
     }
     m_waterDrops.push_back(e);
   }
@@ -1108,7 +1108,9 @@ void TitleCinematicDirector::UpdateBallAndRibbons(
   }
   if (auto *ballTr = ctx.world.Get<components::Transform>(m_shotBallEntity)) {
     ballTr->position = outBallPos;
-    ballTr->scale = {m_shotBallScale, m_shotBallScale, m_shotBallScale};
+    const float scaleMult = 0.56f + 0.48f * Smooth(4.22f, 4.95f, t);
+    const float bs = m_shotBallScale * scaleMult;
+    ballTr->scale = {bs, bs, bs};
     const float spin = std::max(0.0f, t - kShotImpactTime);
     XMStoreFloat4(&ballTr->rotation,
                   XMQuaternionRotationRollPitchYaw(spin * 14.0f, spin * 5.0f, 0.0f));
@@ -1665,7 +1667,7 @@ void TitleCinematicDirector::UpdateShardsAndParticles(
     const bool isMist = (localIdx % 5 == 0);
     const bool isSparkle = (!isMist && (localIdx % 2 == 0));
     const float fade = 1.0f - Smooth(0.18f, maxLife, skipAge);
-    mr->color.w = isMist ? fade * 0.20f : fade * (isSparkle ? 0.94f : 0.86f);
+    mr->color.w = isMist ? fade * 0.18f : fade * (isSparkle ? 0.78f : 0.62f);
 
     const float u = static_cast<float>(localIdx) / 31.0f;
     const float fan =
@@ -1989,7 +1991,7 @@ void TitleCinematicDirector::UpdatePostProcess(core::GameContext &ctx, float t) 
 
   const float baseBloom = 0.22f * (1.0f - endMix) + 0.18f * endMix;
   const float bloom =
-      baseBloom + 0.20f * impactPulse * (1.0f - endMix) + 0.14f * climaxBell;
+      baseBloom + 0.20f * impactPulse * (1.0f - endMix) + 0.065f * climaxBell;
   const float bloomThresh = 0.72f * (1.0f - endMix) + 0.76f * endMix;
   const float bloomSpread = (1.35f + 0.35f * impactPulse) * (1.0f - endMix) + 1.15f * endMix;
 
