@@ -192,6 +192,7 @@ private:
   RibbonStrip m_ballRibbon;
   RibbonStrip m_clubRibbon;
   RibbonStrip m_impactShockRing;
+  RibbonStrip m_meadowShockRing;
   std::vector<std::pair<float, DirectX::XMFLOAT3>> m_clubTrailSamples;
   std::array<RibbonStrip, 2> m_linkArches;
   std::array<RibbonStrip, 6> m_windRibbons;

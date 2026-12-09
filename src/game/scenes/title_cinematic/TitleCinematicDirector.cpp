@@ -227,7 +227,7 @@ void TitleCinematicDirector::BuildTimelines(core::GameContext &ctx) {
   m_camPosSpline.AddKey(5.55f, {-4.05f, 2.55f, -38.8f});
   m_camPosSpline.AddKey(6.35f, {-3.3f, 1.75f, -32.2f});
   m_camPosSpline.AddKey(
-      7.15f, {-1.75f, m_refs.terrainLayout.pondWaterLevelY + 0.66f, -30.5f});
+      7.15f, {-1.85f, m_refs.terrainLayout.pondWaterLevelY + 0.72f, -31.1f});
   m_camPosSpline.AddKey(
       7.75f, {-1.25f, m_refs.terrainLayout.pondWaterLevelY + 0.96f, -27.6f});
   m_camPosSpline.AddKey(8.45f, {-1.2f, 2.55f, -27.2f});
@@ -418,6 +418,7 @@ void TitleCinematicDirector::CreateRibbonsAndPond(core::GameContext &ctx) {
   m_ballRibbon = CreateRibbonStrip(ctx, 64, ribbonShader);
   m_clubRibbon = CreateRibbonStrip(ctx, 20, ribbonShader);
   m_impactShockRing = CreateRibbonStrip(ctx, 32, ribbonShader);
+  m_meadowShockRing = CreateRibbonStrip(ctx, 48, ribbonShader);
   for (auto &arch : m_linkArches) {
     arch = CreateRibbonStrip(ctx, 32, ribbonShader);
   }
@@ -490,8 +491,8 @@ void TitleCinematicDirector::CreateRibbonsAndPond(core::GameContext &ctx) {
 
   std::vector<graphics::Vertex> rayVerts;
   std::vector<uint32_t> rayIndices;
-  rayVerts.reserve(48);
-  rayIndices.reserve(72);
+  rayVerts.reserve(72);
+  rayIndices.reserve(144);
   for (int k = 0; k < 12; ++k) {
     const float ang =
         static_cast<float>(k) * (2.0f * kPi / 12.0f) +
@@ -501,10 +502,12 @@ void TitleCinematicDirector::CreateRibbonsAndPond(core::GameContext &ctx) {
     const float tx = -sa;
     const float ty = ca;
 
-    const float rIn = 1.30f;
-    const float rOut = (k % 2 == 0) ? 6.8f : 4.9f;
-    const float wIn = 0.055f;
-    const float wOut = (k % 2 == 0) ? 0.155f : 0.115f;
+    const float rIn = 1.56f;
+    const float rMid = 2.15f;
+    const float rOut = (k % 2 == 0) ? 6.9f : 5.0f;
+    const float wIn = 0.045f;
+    const float wMid = (k % 2 == 0) ? 0.105f : 0.082f;
+    const float wOut = (k % 2 == 0) ? 0.165f : 0.120f;
     const XMFLOAT3 col = (k % 2 == 0) ? XMFLOAT3{1.28f, 0.98f, 0.36f}
                                       : XMFLOAT3{0.40f, 0.90f, 1.40f};
 
@@ -520,12 +523,15 @@ void TitleCinematicDirector::CreateRibbonsAndPond(core::GameContext &ctx) {
     };
 
     const uint32_t base = static_cast<uint32_t>(rayVerts.size());
-    makeRayVert(ca * rIn - tx * wIn, sa * rIn - ty * wIn, 0.0f, 0.0f, 0.38f);
-    makeRayVert(ca * rIn + tx * wIn, sa * rIn + ty * wIn, 1.0f, 0.0f, 0.38f);
+    makeRayVert(ca * rIn - tx * wIn, sa * rIn - ty * wIn, 0.0f, 0.0f, 0.0f);
+    makeRayVert(ca * rIn + tx * wIn, sa * rIn + ty * wIn, 1.0f, 0.0f, 0.0f);
+    makeRayVert(ca * rMid - tx * wMid, sa * rMid - ty * wMid, 0.0f, 0.25f, 0.36f);
+    makeRayVert(ca * rMid + tx * wMid, sa * rMid + ty * wMid, 1.0f, 0.25f, 0.36f);
     makeRayVert(ca * rOut - tx * wOut, sa * rOut - ty * wOut, 0.0f, 1.0f, 0.0f);
     makeRayVert(ca * rOut + tx * wOut, sa * rOut + ty * wOut, 1.0f, 1.0f, 0.0f);
     rayIndices.insert(rayIndices.end(),
-                      {base, base + 2, base + 3, base, base + 3, base + 1});
+                      {base + 0, base + 2, base + 3, base + 0, base + 3, base + 1,
+                       base + 2, base + 4, base + 5, base + 2, base + 5, base + 3});
   }
   m_birthSunburstMesh =
       ctx.resource.CreateDynamicMesh("TitleBirthSunburst", rayVerts, rayIndices);
@@ -649,7 +655,7 @@ void TitleCinematicDirector::CreateShardsAndParticles(core::GameContext &ctx) {
     mr.mesh = quadMesh;
     mr.shader = particleShader;
     mr.customFlags = {game::particle::shape::kGrassBlade, 0.0f, 0.0f, 0.0f};
-    mr.color = {0.42f, 0.72f, 0.24f, 0.92f};
+    mr.color = {0.46f, 0.78f, 0.26f, 0.92f};
     mr.isTransparent = true;
     mr.blendMode = components::BlendMode::Alpha;
     mr.isVisible = false;
@@ -1468,6 +1474,52 @@ void TitleCinematicDirector::UpdateBallAndRibbons(
     }
   }
 
+  if (auto *meadowMr =
+          ctx.world.Get<components::MeshRenderer>(m_meadowShockRing.entity)) {
+    const float shockAge = t - kGlobeAppearTime;
+    const bool shockActive = shockAge >= 0.0f && shockAge < 2.65f;
+    meadowMr->isVisible = shockActive;
+    if (shockActive) {
+      const float shockRadius = 0.8f + shockAge * 5.6f;
+      std::vector<XMFLOAT3> pts;
+      pts.reserve(m_meadowShockRing.segmentCount + 1);
+      for (size_t i = 0; i <= m_meadowShockRing.segmentCount; ++i) {
+        const float ang =
+            (static_cast<float>(i) /
+             static_cast<float>(m_meadowShockRing.segmentCount)) *
+            2.0f * kPi;
+        const float wx = std::cos(ang) * shockRadius;
+        const float wz = std::sin(ang) * shockRadius;
+        pts.push_back({wx, SampleGroundY(ctx, wx, wz) + 0.24f, wz});
+      }
+      const float shockFade = Smooth(0.0f, 0.14f, shockAge) *
+                              (1.0f - Smooth(0.55f, 2.55f, shockAge));
+      const float w = 0.26f * (0.45f + 0.55f * shockFade);
+      const XMFLOAT4 goldCol{1.38f, 1.12f, 0.44f, shockFade * 0.78f};
+      const XMFLOAT4 cyanCol{0.58f, 1.05f, 1.32f, shockFade * 0.62f};
+      UpdateRibbonGeometry(ctx, m_meadowShockRing, pts, camPos, w, w, goldCol,
+                           goldCol);
+      for (size_t i = 0; i < pts.size(); ++i) {
+        const float ang =
+            (static_cast<float>(i) /
+             static_cast<float>(m_meadowShockRing.segmentCount)) *
+            2.0f * kPi;
+        const float mix = 0.5f - 0.5f * std::cos(ang);
+        const XMFLOAT4 col{
+            goldCol.x + (cyanCol.x - goldCol.x) * mix,
+            goldCol.y + (cyanCol.y - goldCol.y) * mix,
+            goldCol.z + (cyanCol.z - goldCol.z) * mix,
+            goldCol.w + (cyanCol.w - goldCol.w) * mix};
+        m_meadowShockRing.vertices[i * 2 + 0].color = col;
+        m_meadowShockRing.vertices[i * 2 + 1].color = col;
+      }
+      if (auto *mesh = ctx.resource.GetMesh(m_meadowShockRing.mesh)) {
+        mesh->UpdateVertices(ctx.graphics.GetContext(),
+                             m_meadowShockRing.vertices);
+      }
+    }
+  }
+
   if (auto *rayMr =
           ctx.world.Get<components::MeshRenderer>(m_birthSunburstEntity)) {
     const float rayEnv =
@@ -1737,15 +1789,17 @@ void TitleCinematicDirector::UpdateShardsAndParticles(
     mr->color.w = grassActive * std::sin(phase * kPi) * 0.78f;
     const float sideSign = (i % 2 == 0) ? 1.0f : -1.0f;
     const float px = camPos.x + sideSign * (0.28f + 1.15f * hashB + 0.55f * phase);
-    const float pz = camPos.z + 1.0f + 4.8f * hashA - phase * 1.4f;
+    const float pz =
+        std::max(camPos.z + 1.55f + 4.6f * hashA - phase * 0.65f,
+                 camPos.z + 1.35f);
     const float py = SampleGroundY(ctx, px, pz) + 0.05f + std::sin(phase * kPi) * (0.22f + 0.28f * hashB);
     tr->position = {px, py, pz};
     const XMVECTOR rollRot = XMQuaternionRotationRollPitchYaw(
         t * (4.0f + (i % 3)) + seed, t * 2.5f + hashB * 6.0f, seed * 0.9f);
     XMStoreFloat4(&tr->rotation,
                   XMQuaternionMultiply(XMLoadFloat4(&camRot), rollRot));
-    const float size = 0.036f + 0.014f * (i % 4);
-    tr->scale = {size, size * 0.42f, size};
+    const float size = 0.032f + 0.012f * (i % 4);
+    tr->scale = {size * 0.55f, size * 1.15f, size};
   }
 
   const float moteEnv = Smooth(0.2f, 1.2f, t) * (1.0f - Smooth(14.5f, 16.5f, t));
@@ -2029,7 +2083,7 @@ void TitleCinematicDirector::UpdateShardsAndParticles(
   const float cupGroundY = SampleGroundY(ctx, 0.0f, 0.0f) + 0.18f;
   for (size_t r = 0; r < m_cupRings.size(); ++r) {
     const float cupAge = t - kGlobeAppearTime - static_cast<float>(r) * 0.25f;
-    const bool cupActive = cupAge >= 0.0f && cupAge < 2.25f;
+    const bool cupActive = cupAge >= 0.0f && cupAge < 1.60f;
     auto *mr = ctx.world.Get<components::MeshRenderer>(m_cupRings[r]);
     auto *tr = ctx.world.Get<components::Transform>(m_cupRings[r]);
     if (!mr || !tr) {
@@ -2037,8 +2091,8 @@ void TitleCinematicDirector::UpdateShardsAndParticles(
     }
     mr->isVisible = cupActive;
     if (cupActive) {
-      const float cupFade = 1.0f - Smooth(0.45f, 2.25f, cupAge);
-      const float dia = 2.0f + Smooth(0.0f, 2.25f, cupAge) * 11.5f;
+      const float cupFade = 1.0f - Smooth(0.30f, 1.60f, cupAge);
+      const float dia = 1.0f + Smooth(0.0f, 1.60f, cupAge) * 2.6f;
       mr->color.w = cupFade * (r == 0 ? 0.88f : 0.72f);
       tr->position = {0.0f, cupGroundY, 0.0f};
       tr->rotation = {0.0f, 0.0f, 0.0f, 1.0f};
@@ -2497,7 +2551,8 @@ void TitleCinematicDirector::SkipToEnd(core::GameContext &ctx) {
   m_clubTrailSamples.clear();
   for (const auto e : {m_shotBallEntity, m_shotTeeEntity, m_golferEntity,
                        m_ballRibbon.entity, m_clubRibbon.entity,
-                       m_impactShockRing.entity, m_birthSunburstEntity,
+                       m_impactShockRing.entity, m_meadowShockRing.entity,
+                       m_birthSunburstEntity,
                        m_ballGlintEntity,
                        m_linkArches[0].entity, m_linkArches[1].entity,
                        m_windRibbons[0].entity, m_windRibbons[1].entity,
