@@ -795,6 +795,16 @@ if(MSVC)
 endif()
 add_test(NAME grass_field_rules COMMAND test_grass_field_rules)
 
+add_executable(test_title_cinematic_math test_title_cinematic_math.cpp)
+target_precompile_headers(test_title_cinematic_math REUSE_FROM wikigolf_pch)
+target_include_directories(test_title_cinematic_math PRIVATE src)
+if(MSVC)
+    target_compile_definitions(test_title_cinematic_math PRIVATE -DUNICODE -D_UNICODE -DNOMINMAX
+                                                                   -DWIN32_LEAN_AND_MEAN)
+    target_compile_options(test_title_cinematic_math PRIVATE /utf-8 /Zc:__cplusplus)
+endif()
+add_test(NAME title_cinematic_math COMMAND test_title_cinematic_math)
+
 add_executable(test_grass_field_builder
     test_grass_field_builder.cpp
     src/game/systems/GrassFieldBuilder.cpp)

@@ -90,6 +90,7 @@ private:
   std::future<void> m_startupLoadTask;
   bool m_startupLoadCompleted = false;
   float m_flyoverTime = 0.0f;
+  float m_postFlyoverTime = 0.0f;
   std::vector<ecs::Entity> m_flyoverTexts;
   std::vector<ecs::Entity> m_flyoverImages;
   std::vector<ecs::Entity> m_flyoverButtons;

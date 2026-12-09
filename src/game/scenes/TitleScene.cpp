@@ -6,6 +6,7 @@
 #include "ResultScene.h"
 #include "TitleScene.h"
 #include "TitleSceneSupport.h"
+#include "title_cinematic/TitleFrameCapture.h"
 #include "../../audio/AudioSystem.h"
 #include "../../core/GameContext.h"
 #include "../../core/Input.h"
@@ -62,13 +63,14 @@ void TitleScene::OnEnter(core::GameContext &ctx) {
   ctx.input.SetMouseCursorLocked(false);
 
 
-  m_videoPlayer = std::make_unique<graphics::VideoPlayer>();
-  if (!m_videoPlayer->Initialize(ctx.graphics.GetDevice(), "Assets/videos/aptma_intro.mp4")) {
-      LOG_ERROR("TitleScene", "Failed to load intro video");
-      m_videoPlayer.reset();
-      m_startupLoadTask = std::async(std::launch::async, [](){});
-  } else if (ctx.audio) {
-      ctx.audio->PlayOneShotFile(ctx, kIntroAudioLabel, "Assets/videos/aptma_intro.mp4", title_scene_detail::kIntroAudioVolume);
+  if (!title_cinematic::ShouldSkipTitleIntro()) {
+    m_videoPlayer = std::make_unique<graphics::VideoPlayer>();
+    if (!m_videoPlayer->Initialize(ctx.graphics.GetDevice(), "Assets/videos/aptma_intro.mp4")) {
+        LOG_ERROR("TitleScene", "Failed to load intro video");
+        m_videoPlayer.reset();
+    } else if (ctx.audio) {
+        ctx.audio->PlayOneShotFile(ctx, kIntroAudioLabel, "Assets/videos/aptma_intro.mp4", title_scene_detail::kIntroAudioVolume);
+    }
   }
 
   m_startupLoadTask = std::async(std::launch::async, [&ctx]() {

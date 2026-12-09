@@ -6,6 +6,7 @@
 #include "ResultScene.h"
 #include "TitleScene.h"
 #include "TitleSceneSupport.h"
+#include "title_cinematic/TitleFrameCapture.h"
 #include "../../core/BuildEdition.h"
 #include "../../audio/AudioSystem.h"
 #include "../../core/GameContext.h"
@@ -755,7 +756,12 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
   if (auto *mr = ctx.world.Get<components::MeshRenderer>(m_teeLoEntity)) mr->isVisible = false;
   m_state = TitleState::Flyover;
   m_flyoverTime = 0.0f;
+  m_postFlyoverTime = 0.0f;
   ctx.input.SetMouseCursorVisible(false);
+  auto &capture = title_cinematic::TitleFrameCapture::Instance();
+  capture.BeginFlyoverTimeline();
+  capture.RecordAudioEvent(0.0f, "bgm_title.mp3", 0.5f);
+  capture.RecordAudioEvent(0.0f, "Assets/sounds/title_flyover_wind.mp3", 0.65f);
   UpdateFlyover(ctx, 0.0f);
   if (ctx.audio) {
     ctx.audio->PlayOneShotFile(ctx, kFlyoverAudioLabel,

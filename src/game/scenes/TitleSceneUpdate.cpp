@@ -6,6 +6,7 @@
 #include "ResultScene.h"
 #include "TitleScene.h"
 #include "TitleSceneSupport.h"
+#include "title_cinematic/TitleFrameCapture.h"
 #include "../../core/BuildEdition.h"
 #include "../../audio/AudioSystem.h"
 #include "../../core/GameContext.h"
@@ -56,6 +57,7 @@ void TitleScene::UpdateFlyover(core::GameContext &ctx, float dt) {
   constexpr float duration = 13.0f;
   const float previousTime = m_flyoverTime;
   m_flyoverTime = std::min(m_flyoverTime + dt, duration);
+  title_cinematic::TitleFrameCapture::Instance().SetTimelineTime(m_flyoverTime);
   m_time += dt;
   if (auto *skybox = ctx.world.Get<components::Skybox>(m_skyboxEntity)) {
     skybox->time = m_time;
@@ -112,9 +114,13 @@ void TitleScene::UpdateFlyover(core::GameContext &ctx, float dt) {
 
   if (ctx.audio && previousTime < 3.4f && m_flyoverTime >= 3.4f) {
     ctx.audio->PlaySE(ctx, "se_shot_hard.mp3", game::sound_volume::kShotHardHit);
+    title_cinematic::TitleFrameCapture::Instance().RecordAudioEvent(
+        m_flyoverTime, "se_shot_hard.mp3", game::sound_volume::kShotHardHit);
   }
   if (ctx.audio && previousTime < 8.0f && m_flyoverTime >= 8.0f) {
     ctx.audio->PlaySE(ctx, "se_warp.mp3", game::sound_volume::kWarp);
+    title_cinematic::TitleFrameCapture::Instance().RecordAudioEvent(
+        m_flyoverTime, "se_warp.mp3", game::sound_volume::kWarp);
   }
   const auto *cameraTr = ctx.world.Get<components::Transform>(m_cameraEntity);
   const auto *camera = ctx.world.Get<components::Camera>(m_cameraEntity);
@@ -354,6 +360,10 @@ void TitleScene::OnUpdate(core::GameContext &ctx) {
     UpdateFlyover(ctx, ctx.dt);
     return;
   }
+
+  m_postFlyoverTime += ctx.dt;
+  title_cinematic::TitleFrameCapture::Instance().SetTimelineTime(
+      m_flyoverTime + m_postFlyoverTime);
 
   m_time += ctx.dt;
 

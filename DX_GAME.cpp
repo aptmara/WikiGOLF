@@ -12,6 +12,7 @@
 #include "src/core/StringUtils.h"
 #include "src/ecs/World.h"
 #include "src/game/scenes/TitleScene.h"
+#include "src/game/scenes/title_cinematic/TitleFrameCapture.h"
 #include "src/game/scenes/WikiGolfScene.h"
 #include "src/game/components/Camera.h"
 #include "src/game/systems/AchievementEventBus.h"
@@ -506,6 +507,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
       auto currentTime = std::chrono::high_resolution_clock::now();
       float dt = std::chrono::duration<float>(currentTime - lastTime).count();
       lastTime = currentTime;
+      dt = game::scenes::title_cinematic::TitleFrameCapture::Instance().OverrideDeltaTime(dt);
       ctx.dt = dt;
       ctx.time += dt;
 
@@ -736,6 +738,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
 
           {
               PROFILE_SCOPE("EndFrame");
+              game::scenes::title_cinematic::TitleFrameCapture::Instance().OnBeforePresent(ctx);
               graphics.EndFrame();
           }
       }
@@ -759,7 +762,9 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
       // 上限を守れるようここで明示的に待機する。
       {
           PROFILE_SCOPE("Frame.FpsLimitSleep");
-          framePacer.Wait(ctx.displaySettings ? ctx.displaySettings->GetData().fpsLimit : 0);
+          if (!game::scenes::title_cinematic::TitleFrameCapture::Instance().IsActive()) {
+            framePacer.Wait(ctx.displaySettings ? ctx.displaySettings->GetData().fpsLimit : 0);
+          }
       }
     }
   }
