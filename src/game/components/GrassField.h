@@ -48,10 +48,15 @@ struct GrassFieldSource {
   std::shared_ptr<const GrassFieldData> data;
 };
 
+/** @brief タイトル演出の局所風入力 */
 struct TitleGrassGust {
   bool active = false;
   DirectX::XMFLOAT4 current = {0, 0, 0, 0};
   DirectX::XMFLOAT4 previous = {0, 0, 0, 0};
+  DirectX::XMFLOAT4 direction = {0, 1, 0, 1};
+  DirectX::XMFLOAT4 previousDirection = {0, 1, 0, 1};
+  DirectX::XMFLOAT4 ballGust = {0, 0, 0, 0};
+  DirectX::XMFLOAT4 previousBallGust = {0, 0, 0, 0};
 };
 
 /** @brief 芝の踏み跡を付けるボールの状態（毎フレーム更新する ECS グローバル） */

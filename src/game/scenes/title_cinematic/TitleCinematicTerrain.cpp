@@ -1,0 +1,130 @@
+/**
+ * @file TitleCinematicTerrain.cpp
+ * @brief TitleCinematicTerrain の実装
+ */
+
+#include "TitleCinematicTerrain.h"
+#include "../../components/WikiComponents.h"
+#include <algorithm>
+#include <cmath>
+
+namespace game::scenes::title_cinematic {
+namespace {
+
+float SmoothStep(float edge0, float edge1, float x) {
+  const float t = std::clamp((x - edge0) / (edge1 - edge0), 0.0f, 1.0f);
+  return t * t * (3.0f - 2.0f * t);
+}
+
+float Lerp(float a, float b, float t) { return a + (b - a) * t; }
+
+} // namespace
+
+game::systems::TerrainData
+BuildTitleCinematicTerrain(const TitleTerrainLayout &layout) {
+  using game::components::TerrainMaterial;
+  using game::components::ToMaterialId;
+
+  game::systems::TerrainConfig tconf;
+  tconf.worldWidth = layout.worldWidth;
+  tconf.worldDepth = layout.worldDepth;
+  tconf.resolutionX = layout.resolutionX;
+  tconf.resolutionZ = layout.resolutionZ;
+  tconf.baseHeight = 0.0f;
+  tconf.heightScale = 2.5f;
+  tconf.biome = game::systems::Biome::Grassland;
+
+  auto data = game::systems::TerrainGenerator::GenerateTerrain("TitleSeed", {}, tconf);
+  const int resX = data.config.resolutionX;
+  const int resZ = data.config.resolutionZ;
+  const float halfW = data.config.worldWidth * 0.5f;
+  const float halfD = data.config.worldDepth * 0.5f;
+
+  for (int z = 0; z < resZ; ++z) {
+    const float v = static_cast<float>(z) / static_cast<float>(resZ - 1);
+    const float wz = (0.5f - v) * data.config.worldDepth;
+    for (int x = 0; x < resX; ++x) {
+      const float u = static_cast<float>(x) / static_cast<float>(resX - 1);
+      const float wx = (u - 0.5f) * data.config.worldWidth;
+      const size_t idx = static_cast<size_t>(z) * resX + x;
+
+      if (wx < -halfW || wx > halfW || wz < -halfD || wz > halfD) {
+        continue;
+      }
+
+      const float distGlobe = std::sqrt(wx * wx + wz * wz);
+      const float distEndCam =
+          std::sqrt(wx * wx + (wz + 12.0f) * (wz + 12.0f));
+      const float sanctuaryWeight =
+          std::max(1.0f - SmoothStep(9.5f, 14.5f, distGlobe),
+                   1.0f - SmoothStep(4.0f, 8.0f, distEndCam));
+
+      const float originalWorldY = data.heightMap[idx] + layout.terrainOffsetY;
+      float worldY = originalWorldY;
+      uint8_t material = ToMaterialId(TerrainMaterial::Rough);
+
+      if (wz < -38.0f) {
+        const float glideMask = 1.0f - SmoothStep(-42.0f, -36.0f, wz);
+        const float pathCenterX =
+            layout.teePositionXZ.x +
+            2.4f * std::sin((wz + 39.5f) * 0.14f);
+        const float lateral = std::abs(wx - pathCenterX);
+        const float valleyFloor =
+            0.05f + 0.14f * std::sin(wz * 0.18f + wx * 0.08f);
+        const float bank =
+            SmoothStep(3.8f, 13.5f, lateral) * 0.95f *
+            (1.0f - SmoothStep(16.0f, 26.0f, lateral));
+        const float sculptedGlideY = valleyFloor + bank;
+        worldY = Lerp(worldY, sculptedGlideY, glideMask * (1.0f - sanctuaryWeight));
+      }
+
+      const float dxTee = wx - layout.teePositionXZ.x;
+      const float dzTee = wz - layout.teePositionXZ.y;
+      const float distTee = std::sqrt(dxTee * dxTee + dzTee * dzTee);
+      if (distTee < 6.8f) {
+        const float teePlateau = 1.0f - SmoothStep(3.4f, 6.8f, distTee);
+        worldY = Lerp(worldY, 0.38f, teePlateau * (1.0f - sanctuaryWeight));
+        if (distTee < 3.8f) {
+          material = ToMaterialId(TerrainMaterial::Fairway);
+        }
+      }
+
+      const float dxPond = (wx - layout.pondCenterXZ.x) / layout.pondRadiusX;
+      const float dzPond = (wz - layout.pondCenterXZ.y) / layout.pondRadiusZ;
+      const float pondAngle = std::atan2(dzPond, dxPond);
+      const float pondJitter =
+          1.0f + 0.11f * std::sin(pondAngle * 3.0f + 0.6f) +
+          0.06f * std::cos(pondAngle * 5.0f - 1.1f);
+      const float pondNormDist =
+          std::sqrt(dxPond * dxPond + dzPond * dzPond) / pondJitter;
+
+      if (pondNormDist < 1.38f) {
+        const float basin = 1.0f - SmoothStep(0.55f, 1.06f, pondNormDist);
+        const float rim =
+            SmoothStep(0.92f, 1.12f, pondNormDist) *
+            (1.0f - SmoothStep(1.12f, 1.38f, pondNormDist));
+        const float targetPondY =
+            layout.pondWaterLevelY - 1.05f * basin + 0.22f * rim;
+        const float pondBlend =
+            (1.0f - SmoothStep(1.08f, 1.38f, pondNormDist)) *
+            (1.0f - sanctuaryWeight);
+        worldY = Lerp(worldY, targetPondY, pondBlend);
+        if (pondNormDist < 0.96f) {
+          material = ToMaterialId(TerrainMaterial::Water);
+        } else if (pondNormDist < 1.10f) {
+          material = ToMaterialId(TerrainMaterial::Bunker);
+        }
+      }
+
+      data.heightMap[idx] =
+          Lerp(worldY, originalWorldY, sanctuaryWeight) - layout.terrainOffsetY;
+      data.materialMap[idx] =
+          sanctuaryWeight > 0.7f ? ToMaterialId(TerrainMaterial::Rough) : material;
+    }
+  }
+
+  game::systems::TerrainGenerator::RebuildMeshFromMaps(data);
+  return data;
+}
+
+} // namespace game::scenes::title_cinematic

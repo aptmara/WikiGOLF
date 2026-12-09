@@ -219,6 +219,12 @@ TerrainData TerrainGenerator::GenerateTutorialTerrain(
   return data;
 }
 
+void TerrainGenerator::RebuildMeshFromMaps(TerrainData &data) {
+  GenerateVisualMaterialColors(data);
+  CalculateNormals(data);
+  GenerateMesh(data, {});
+}
+
 /**
  * @brief 基準ハイトマップを生成します。
 */

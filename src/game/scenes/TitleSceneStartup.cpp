@@ -6,6 +6,7 @@
 #include "ResultScene.h"
 #include "TitleScene.h"
 #include "TitleSceneSupport.h"
+#include "title_cinematic/TitleCinematicTerrain.h"
 #include "title_cinematic/TitleFrameCapture.h"
 #include "../../core/BuildEdition.h"
 #include "../../audio/AudioSystem.h"
@@ -94,27 +95,20 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
   // 地面の生成
   m_floorEntity = CreateEntity(ctx.world);
   auto &floorTr = ctx.world.Add<components::Transform>(m_floorEntity);
-  floorTr.position = {0.0f, -0.5f, 0.0f};
+  title_cinematic::TitleTerrainLayout terrainLayout;
+  floorTr.position = {0.0f, terrainLayout.terrainOffsetY, 0.0f};
 
   auto &floorMr  = ctx.world.Add<components::MeshRenderer>(m_floorEntity);
-  game::systems::TerrainConfig tconf;
-  tconf.worldWidth = 150.0f;
-  tconf.worldDepth = 150.0f;
-  tconf.resolutionX = 64;
-  tconf.resolutionZ = 64;
-  tconf.baseHeight = 0.0f;
-  tconf.heightScale = 2.5f;
-  tconf.biome = game::systems::Biome::Grassland; // 草原
-
-  auto tdata = game::systems::TerrainGenerator::GenerateTerrain("TitleSeed", {}, tconf);
+  auto tdata = title_cinematic::BuildTitleCinematicTerrain(terrainLayout);
   floorMr.mesh = ctx.resource.CreateDynamicMesh("TitleTerrain", tdata.vertices, tdata.indices);
   floorMr.shader = basicShader;
   floorMr.isVisible = true;
   floorMr.textureSRV = ctx.resource.LoadTextureSRV("Assets/textures/GRASS_BASE.png");
   floorMr.hasTexture = true;
+  floorMr.color = {1.35f, 1.45f, 1.22f, 1.0f};
   floorMr.customFlags.x = 30.0f; // UV Scale
 
-  // タイトルの芝は地形の全面にラフとして生やす
+  // タイトルの芝（池・砂縁には生やさず、陸地とティーの質感を作り分ける）
   {
     game::systems::GrassFieldTerrainView view;
     view.heights = tdata.heightMap.data();
@@ -125,14 +119,19 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
     view.depth = tdata.config.worldDepth;
     game::systems::GrassFieldBuildOptions options;
     options.heightOffset = floorTr.position.y;
-    options.everythingIsRough = true;
+    options.everythingIsRough = false;
     components::GrassFieldSource grass;
     grass.version = 1;
     grass.data = game::systems::BuildGrassField(view, options);
     ctx.world.SetGlobal(std::move(grass));
   }
 
+  m_shadowFocusEntity = CreateEntity(ctx.world);
+  auto &shadowFocusTr = ctx.world.Add<components::Transform>(m_shadowFocusEntity);
+  shadowFocusTr.position = {0.0f, 2.7f, 0.0f};
+
   components::GolfGameState titleWind;
+  titleWind.ballEntity = static_cast<uint32_t>(m_shadowFocusEntity);
   titleWind.windDirection = {0.93f, 0.37f};
   titleWind.windSpeed = 2.4f;
   ctx.world.SetGlobal(titleWind);

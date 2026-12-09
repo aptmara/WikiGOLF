@@ -68,6 +68,10 @@ struct GrassFrameConstants {
   XMFLOAT4 impulseB[components::GrassImpulseEvents::kCapacity];
   XMFLOAT4 titleGust;
   XMFLOAT4 previousTitleGust;
+  XMFLOAT4 titleGustDir;
+  XMFLOAT4 previousTitleGustDir;
+  XMFLOAT4 titleBallGust;
+  XMFLOAT4 previousTitleBallGust;
 };
 
 /** @brief GrassFieldCommon.hlsli の GrassDraw と同じ並び */
@@ -471,8 +475,10 @@ void RenderGrassField(core::GameContext &ctx, const GrassFieldFrameInput &input)
     preset = ctx.displaySettings->GetEffectiveGraphicsPreset();
   }
   const auto *titleGust = world.GetGlobal<components::TitleGrassGust>();
-  if (titleGust && titleGust->active && preset == core::GraphicsPreset::Low) {
-    preset = core::GraphicsPreset::Medium;
+  if (titleGust && titleGust->active &&
+      (preset == core::GraphicsPreset::Low ||
+       preset == core::GraphicsPreset::Medium)) {
+    preset = core::GraphicsPreset::High;
   }
   std::array<GrassLayerParams, kGrassLayerCount> params;
   bool anyLayer = false;
@@ -584,6 +590,10 @@ void RenderGrassField(core::GameContext &ctx, const GrassFieldFrameInput &input)
   if (titleGust && titleGust->active) {
     frame.titleGust = titleGust->current;
     frame.previousTitleGust = titleGust->previous;
+    frame.titleGustDir = titleGust->direction;
+    frame.previousTitleGustDir = titleGust->previousDirection;
+    frame.titleBallGust = titleGust->ballGust;
+    frame.previousTitleBallGust = titleGust->previousBallGust;
   }
   std::array<components::GrassImpulse, components::GrassImpulseEvents::kCapacity> impulses{};
   uint32_t impulseCount = 0;

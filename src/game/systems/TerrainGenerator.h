@@ -96,6 +96,12 @@ public:
   GenerateTutorialTerrain(const TerrainConfig &config,
                           const std::vector<DirectX::XMFLOAT2> &holePositions);
 
+  /**
+   * @brief 編集済みのハイトマップとマテリアルマップから色・法線・メッシュを再構築します。
+   * @param data 再構築対象の地形データ
+  */
+  static void RebuildMeshFromMaps(TerrainData &data);
+
 private:
   /**
    * @brief 基準ハイトマップを生成します。

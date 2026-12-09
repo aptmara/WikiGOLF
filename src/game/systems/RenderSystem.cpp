@@ -14,6 +14,7 @@
 #include "../../resources/ResourceManager.h"
 #include "../components/Camera.h"
 #include "../components/MeshRenderer.h"
+#include "../components/Skybox.h"
 #include "../components/Transform.h"
 #include "../components/WikiComponents.h"
 #include <DirectXCollision.h>
@@ -452,6 +453,13 @@ void RenderSystem(core::GameContext &ctx) {
   const XMMATRIX shadowViewProjection =
       shadowEnabled ? XMMatrixTranspose(shadowState->lightViewProjection)
                     : XMMatrixIdentity();
+  ID3D11ShaderResourceView *skyboxCubemapSRV = nullptr;
+  world.Query<components::Skybox>().Each(
+      [&](ecs::Entity, components::Skybox &sb) {
+        if (!skyboxCubemapSRV && sb.isVisible && sb.cubemapSRV) {
+          skyboxCubemapSRV = sb.cubemapSRV.Get();
+        }
+      });
 
   // インスタンス構造体の定義
   // BasicVS/FlagVS/ParticleVS/TrailVS の InstanceData と同じレイアウト
@@ -661,6 +669,7 @@ void RenderSystem(core::GameContext &ctx) {
         }
         key.blendMode = r.blendMode;
         key.isTransparent = r.isTransparent;
+        key.twoSided = r.twoSided;
         key.usesHtmlTerrainSampler =
             world.Has<components::TerrainObject>(e) &&
             r.blendMode == components::BlendMode::Multiply && r.hasTexture &&
@@ -671,9 +680,7 @@ void RenderSystem(core::GameContext &ctx) {
         inst.worldMatrix = t.GetWorldMatrix();
         inst.prevWorldMatrix = previousWorldOf(e, inst.worldMatrix);
         inst.color = r.color;
-        if (key.articleOverlaySRV) {
-          inst.articleOverlayUv = r.articleOverlayUv;
-        }
+        inst.articleOverlayUv = r.articleOverlayUv;
         inst.viewDepth = XMVectorGetZ(XMVector3TransformCoord(
             XMLoadFloat3(&t.position), XMMatrixTranspose(view)));
 
@@ -795,6 +802,11 @@ void RenderSystem(core::GameContext &ctx) {
                              state->htmlTerrainSampler.GetAddressOf());
     } else {
       context->PSSetShaderResources(kArticleOverlaySlot, 1, &nullSRV);
+    }
+    if (skyboxCubemapSRV) {
+      context->PSSetShaderResources(13, 1, &skyboxCubemapSRV);
+    } else {
+      context->PSSetShaderResources(13, 1, &nullSRV);
     }
     if (shadowEnabled) {
       ID3D11ShaderResourceView *shadowResource =
@@ -1049,6 +1061,7 @@ void RenderSystem(core::GameContext &ctx) {
   context->OMSetBlendState(nullptr, nullptr, 0xFFFFFFFF);
   context->RSSetState(nullptr);
   ID3D11ShaderResourceView *nullShadowResource = nullptr;
+  context->PSSetShaderResources(13, 1, &nullShadowResource);
   context->PSSetShaderResources(14, 1, &nullShadowResource);
 
   auto &profiler = core::Profiler::Instance();

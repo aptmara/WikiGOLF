@@ -243,7 +243,8 @@ struct BladeMotion {
 
 BladeMotion EvaluateMotion(Blade blade, Texture2D<float4> windTexture, float2 windOrigin,
                            Texture2D<float4> trampleTexture, float2 trampleOrigin,
-                           float time, float4 titleGust) {
+                           float time, float4 titleGust, float4 titleDir,
+                           float4 titleBallGust) {
     BladeMotion motion;
     float2 windUv = GrassWindUv(blade.root.xz, windOrigin);
     float4 wind = float4(0.0f, 0.0f, 0.0f, 0.0f);
@@ -268,10 +269,39 @@ BladeMotion EvaluateMotion(Blade blade, Texture2D<float4> windTexture, float2 wi
     offset *= blade.flex;
     // 短い芝もショットの衝撃では見えるほど動かす
     offset += GrassImpulseOffset(blade.root.xz, time) * (0.45f + 0.55f * blade.flex);
-    float2 gustRelative = blade.root.xz - titleGust.xy;
-    float gust = exp(-dot(gustRelative * float2(0.7f, 0.48f),
-                          gustRelative * float2(0.7f, 0.48f))) * titleGust.z;
-    offset += float2(tanh(gustRelative.x * 2.5f) * 0.20f, -0.08f) * gust;
+    float gustHighlight = 0.0f;
+    if (titleGust.z > 1.0e-4f) {
+        float dirLen = length(titleDir.xy);
+        float2 fwd = dirLen > 1.0e-4f ? (titleDir.xy / dirLen) : float2(0.0f, 1.0f);
+        float2 right = float2(-fwd.y, fwd.x);
+        float2 gustRelative = blade.root.xz - titleGust.xy;
+        float along = dot(gustRelative, fwd);
+        float across = dot(gustRelative, right);
+        float radiusScale = max(titleGust.w, 1.0f);
+        float frontProfile = exp(-pow((along - 1.4f * radiusScale) / (2.5f * radiusScale), 2.0f));
+        float crossProfile = exp(-(across * across) / (1.85f * radiusScale * radiusScale));
+        float partSign = tanh(across * 2.2f);
+        float partStrength = max(titleDir.w, 1.0f);
+        float frontMask = frontProfile * crossProfile * titleGust.z;
+        offset += right * (partSign * 0.24f * partStrength * frontMask);
+        offset += fwd * (0.14f * frontMask);
+
+        float wakeMask = saturate(-along / 0.8f) * exp(along * 0.35f) *
+                         exp(-(across * across) / (2.6f * radiusScale * radiusScale)) *
+                         titleGust.z;
+        float wakeWave = sin(along * 2.8f + time * 12.0f) * wakeMask * titleDir.z;
+        offset += right * (wakeWave * 0.14f) - fwd * (0.08f * wakeMask);
+        gustHighlight += frontMask * 0.65f + abs(wakeWave) * 0.35f;
+    }
+    if (titleBallGust.z > 1.0e-4f) {
+        float2 ballRel = blade.root.xz - titleBallGust.xy;
+        float ballDist = length(ballRel);
+        float2 ballRadial = ballRel / max(ballDist, 1.0e-3f);
+        float ballRadius = max(titleBallGust.w, 1.2f);
+        float ballEnv = exp(-(ballDist * ballDist) / (ballRadius * ballRadius)) * titleBallGust.z;
+        offset += ballRadial * (0.22f * ballEnv);
+        gustHighlight += ballEnv * 0.55f;
+    }
 
     float2 trampleRelative = blade.root.xz - trampleOrigin;
     float trampleSize = kTrampleTexelSize * kTrampleResolution;
@@ -289,7 +319,7 @@ BladeMotion EvaluateMotion(Blade blade, Texture2D<float4> windTexture, float2 wi
         offset *= maxOffset / offsetLength;
     }
     motion.tipOffset = offset;
-    motion.vortexVisual = wind.z;
+    motion.vortexVisual = saturate(wind.z + gustHighlight);
     return motion;
 }
 
@@ -340,7 +370,8 @@ VS_OUTPUT main(uint vertexId : SV_VertexID, uint instanceId : SV_InstanceID) {
 
     float time = GrassLight.w;
     BladeMotion motion = EvaluateMotion(blade, g_Wind, GrassWindOrigin.xy, g_Trample,
-                                        GrassTrampleOrigin.xy, time, GrassTitleGust);
+                                        GrassTrampleOrigin.xy, time, GrassTitleGust,
+                                        GrassTitleGustDir, GrassTitleBallGust);
     float3 worldPos = BladePoint(blade, motion, along, side);
     float windWeight = along * along * (3.0f - 2.0f * along);
     worldPos.y -= motion.vortexVisual * blade.flex * windWeight * 0.012f;
@@ -350,7 +381,9 @@ VS_OUTPUT main(uint vertexId : SV_VertexID, uint instanceId : SV_InstanceID) {
     if (TemporalParams.y > 0.5f) {
         BladeMotion previous = EvaluateMotion(blade, g_PreviousWind, GrassWindOrigin.zw,
                                               g_PreviousTrample, GrassTrampleOrigin.zw,
-                                              GrassFieldInfo.y, GrassPreviousTitleGust);
+                                              GrassFieldInfo.y, GrassPreviousTitleGust,
+                                              GrassPreviousTitleGustDir,
+                                              GrassPreviousTitleBallGust);
         float3 prevPos = BladePoint(blade, previous, along, side);
         prevPos.y -= previous.vortexVisual * blade.flex * windWeight * 0.012f;
         output.prevClip = TemporalPrevClip(prevPos);

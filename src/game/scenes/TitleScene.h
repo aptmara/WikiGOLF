@@ -57,6 +57,7 @@ private:
   ecs::Entity m_teeLoEntity   = 0; /**< ティー台・支柱（下）*/
   ecs::Entity m_teeHiEntity   = 0; /**< ティー台・カップ（上）*/
   ecs::Entity m_flagEntity    = 0; /**< 旗*/
+  ecs::Entity m_shadowFocusEntity = 0; /**< シャドウマップ注視点*/
 
   // --- メニュー UI ---
   /**

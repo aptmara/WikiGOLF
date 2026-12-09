@@ -105,12 +105,24 @@ void TitleScene::UpdateFlyover(core::GameContext &ctx, float dt) {
   gust.active = true;
   if (const auto *last = ctx.world.GetGlobal<components::TitleGrassGust>()) {
     gust.previous = last->current;
+    gust.previousDirection = last->direction;
+    gust.previousBallGust = last->ballGust;
   }
-  gust.current = {0.0f, z + 1.5f,
-                  smooth(0.0f, 0.8f, m_flyoverTime) *
-                      (1.0f - smooth(8.3f, 11.3f, m_flyoverTime)), 0.0f};
-  if (dt == 0.0f) gust.previous = gust.current;
+  const float gustStrength = smooth(0.0f, 0.8f, m_flyoverTime) *
+                             (1.0f - smooth(8.3f, 11.3f, m_flyoverTime));
+  gust.current = {0.0f, z + 1.5f, gustStrength, 1.25f};
+  gust.direction = {0.0f, 1.0f, 0.85f, 1.35f};
+  if (dt == 0.0f) {
+    gust.previous = gust.current;
+    gust.previousDirection = gust.direction;
+    gust.previousBallGust = gust.ballGust;
+  }
   ctx.world.SetGlobal(gust);
+
+  if (auto *shadowFocusTr = ctx.world.Get<components::Transform>(m_shadowFocusEntity)) {
+    const float focusZ = z + 8.0f * (1.0f - rise);
+    shadowFocusTr->position = {0.0f, 2.5f, focusZ * (1.0f - rise)};
+  }
 
   if (ctx.audio && previousTime < 3.4f && m_flyoverTime >= 3.4f) {
     ctx.audio->PlaySE(ctx, "se_shot_hard.mp3", game::sound_volume::kShotHardHit);

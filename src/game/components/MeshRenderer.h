@@ -69,6 +69,9 @@ struct MeshRenderer {
   // 本描画で描くか。false ならミニマップだけに使う（地形に焼き込んだ記事オーバーレイなど）。
   bool drawInMainPass = true;
 
+  /** @brief 両面描画を有効にするか */
+  bool twoSided = false;
+
   // 他の物より必ず手前に描くか。深度を手前の狭い範囲へ詰めて最後に描くので、
   // この指定の物どうしの前後関係は保ったまま、紙や地形に埋まらない（演出の旗など）。
   bool drawsInFront = false;
