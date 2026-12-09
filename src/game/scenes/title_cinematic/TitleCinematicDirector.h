@@ -136,11 +136,13 @@ private:
   void CreateShardsAndParticles(core::GameContext &ctx);
   void CreateBirds(core::GameContext &ctx);
   void CreateLilyPads(core::GameContext &ctx);
+  void CreateAzaleaPetals(core::GameContext &ctx);
 
   void UpdateCamera(core::GameContext &ctx, float t);
   void UpdateGolfer(core::GameContext &ctx, float t, float dt);
   void UpdateBirds(core::GameContext &ctx, float clock, float timelineT);
   void UpdateLilyPads(core::GameContext &ctx, float clock, float timelineT);
+  void UpdateAzaleaPetals(core::GameContext &ctx, float clock, float tlT);
   void UpdateGrassWindAndImpulses(core::GameContext &ctx, float prevT, float t,
                                   float dt, const DirectX::XMFLOAT3 &camPos,
                                   const DirectX::XMFLOAT3 &camFwd,
@@ -226,6 +228,8 @@ private:
   std::array<SparkBurst, 5> m_bursts;
   std::array<SoaringBird, 5> m_birds;
   std::array<LilyPad, 10> m_lilyPads;
+  std::array<ecs::Entity, 18> m_azaleaPetals{};
+  resources::MeshHandle m_azaleaPetalMesh;
 };
 
 } // namespace game::scenes::title_cinematic

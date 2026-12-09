@@ -144,6 +144,10 @@ SceneOutput main(PS_INPUT input) {
     bunkerAlbedo = lerp(bunkerAlbedo, bunkerAlbedo * float3(0.68f, 0.65f, 0.60f), wetSand);
     float3 waterAlbedo = float3(0.07f, 0.24f, 0.32f);
 
+    float bunkerRimShadow = 1.0f - 0.14f * smoothstep(0.01f, 0.14f, bunkerW) *
+                            (1.0f - smoothstep(0.18f, 0.42f, bunkerW));
+    grassAlbedo *= bunkerRimShadow;
+
     float3 albedo = grassAlbedo * grassW + bunkerAlbedo * bunkerW + waterAlbedo * waterW;
 
     float3 N = normalize(input.Normal);

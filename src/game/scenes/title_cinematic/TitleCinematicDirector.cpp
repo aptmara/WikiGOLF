@@ -135,6 +135,7 @@ void TitleCinematicDirector::Initialize(core::GameContext &ctx,
   CreateShardsAndParticles(ctx);
   CreateBirds(ctx);
   CreateLilyPads(ctx);
+  CreateAzaleaPetals(ctx);
 
   ctx.input.SetMouseCursorVisible(false);
   auto &capture = TitleFrameCapture::Instance();
@@ -419,7 +420,7 @@ void TitleCinematicDirector::CreateRibbonsAndPond(core::GameContext &ctx) {
   m_ballRibbon = CreateRibbonStrip(ctx, 64, ribbonShader);
   m_clubRibbon = CreateRibbonStrip(ctx, 20, ribbonShader);
   m_impactShockRing = CreateRibbonStrip(ctx, 32, ribbonShader);
-  m_meadowShockRing = CreateRibbonStrip(ctx, 48, ribbonShader);
+  m_meadowShockRing = CreateRibbonStrip(ctx, 96, ribbonShader);
   for (auto &arch : m_linkArches) {
     arch = CreateRibbonStrip(ctx, 32, ribbonShader);
   }
@@ -1255,6 +1256,129 @@ void TitleCinematicDirector::UpdateLilyPads(core::GameContext &ctx, float clock,
   }
 }
 
+void TitleCinematicDirector::CreateAzaleaPetals(core::GameContext &ctx) {
+  auto sceneryShader = ctx.resource.LoadShader(
+      "TitleScenery", L"Assets/shaders/TitleReflectiveVS.hlsl",
+      L"Assets/shaders/TitleSceneryPS.hlsl");
+  constexpr const char *kPetalMeshName = "TitleAzaleaPetal";
+  m_azaleaPetalMesh = ctx.resource.FindMesh(kPetalMeshName);
+  if (!m_azaleaPetalMesh.IsValid()) {
+    std::vector<graphics::Vertex> verts(4);
+    verts[0].position = {0.0f, -0.0475f, 0.0f};
+    verts[0].color = {0.96f, 0.72f, 0.80f, 1.0f};
+    verts[0].texCoord = {0.5f, 0.0f};
+    verts[1].position = {-0.029f, 0.0f, 0.012f};
+    verts[1].color = {0.99f, 0.84f, 0.89f, 1.0f};
+    verts[1].texCoord = {0.0f, 0.5f};
+    verts[2].position = {0.029f, 0.0f, 0.012f};
+    verts[2].color = {0.99f, 0.84f, 0.89f, 1.0f};
+    verts[2].texCoord = {1.0f, 0.5f};
+    verts[3].position = {0.0f, 0.0475f, 0.0f};
+    verts[3].color = {1.00f, 0.94f, 0.96f, 1.0f};
+    verts[3].texCoord = {0.5f, 1.0f};
+    for (auto &v : verts) {
+      v.normal = {0.0f, 0.0f, -1.0f};
+      v.tangent = {1.0f, 0.0f, 0.0f};
+      v.bitangent = {0.0f, 1.0f, 0.0f};
+    }
+    const std::vector<uint32_t> indices = {0, 1, 2, 1, 3, 2};
+    m_azaleaPetalMesh =
+        ctx.resource.CreateDynamicMesh(kPetalMeshName, verts, indices);
+  }
+
+  constexpr XMFLOAT4 kTints[3] = {
+      {1.00f, 0.88f, 0.92f, 1.0f},
+      {1.00f, 0.93f, 0.95f, 1.0f},
+      {1.00f, 0.96f, 0.91f, 1.0f},
+  };
+  for (size_t i = 0; i < m_azaleaPetals.size(); ++i) {
+    const auto e = m_owner.Create(ctx.world);
+    ctx.world.Add<components::Transform>(e);
+    auto &mr = ctx.world.Add<components::MeshRenderer>(e);
+    mr.mesh = m_azaleaPetalMesh;
+    mr.shader = sceneryShader;
+    mr.color = kTints[i % 3];
+    mr.customFlags = {0.0f, 0.0f, 0.0f, 0.0f};
+    mr.twoSided = true;
+    mr.castShadow = false;
+    mr.isTransparent = false;
+    mr.boundsScale = 2.0f;
+    mr.keepsVisibleAtDistance = true;
+    mr.isVisible = false;
+    m_azaleaPetals[i] = e;
+  }
+}
+
+void TitleCinematicDirector::UpdateAzaleaPetals(core::GameContext &ctx,
+                                                float clock, float tlT) {
+  const float env = (tlT >= 13.50f) ? Smooth(13.50f, 15.10f, tlT) : 0.0f;
+  const auto *camTr = ctx.world.Get<components::Transform>(m_refs.cameraEntity);
+  const XMFLOAT3 camPos =
+      camTr ? camTr->position : XMFLOAT3{0.0f, 4.2f, -12.0f};
+
+  for (size_t i = 0; i < m_azaleaPetals.size(); ++i) {
+    auto *mr = ctx.world.Get<components::MeshRenderer>(m_azaleaPetals[i]);
+    auto *tr = ctx.world.Get<components::Transform>(m_azaleaPetals[i]);
+    if (!mr || !tr) {
+      continue;
+    }
+    if (env <= 0.01f) {
+      mr->isVisible = false;
+      continue;
+    }
+    const float seed = static_cast<float>(i);
+    const float h1 = std::fmod(std::sin(seed * 17.31f + 0.5f) * 8421.7f, 1.0f);
+    const float u1 = h1 < 0.0f ? (h1 + 1.0f) : h1;
+    const float h2 = std::fmod(std::sin(seed * 43.87f + 1.2f) * 5193.3f, 1.0f);
+    const float u2 = h2 < 0.0f ? (h2 + 1.0f) : h2;
+
+    const float cycle = std::fmod(
+        clock * (0.045f + 0.009f * static_cast<float>(i % 4)) + seed * 0.21f,
+        1.0f);
+    float px = -10.5f + cycle * 21.0f;
+    float py = 1.05f + 2.85f * u1 + 0.38f * std::sin(clock * 1.15f + seed * 1.7f);
+    float pz = -2.2f + 10.2f * u2 + 0.45f * std::cos(clock * 0.85f + seed);
+
+    if (py > 4.20f && std::abs(px) < 5.0f) {
+      py = 4.15f;
+    }
+    const float gdx = px;
+    const float gdy = py - 2.70f;
+    const float gdz = pz;
+    const float globeDistSq = gdx * gdx + gdy * gdy + gdz * gdz;
+    if (globeDistSq < 2.45f * 2.45f) {
+      const float gDist = std::sqrt(std::max(globeDistSq, 1.0e-4f));
+      const float push = 2.45f / gDist;
+      px = gdx * push;
+      py = 2.70f + gdy * push;
+      pz = gdz * push;
+    }
+    const float cdx = px - camPos.x;
+    const float cdy = py - camPos.y;
+    const float cdz = pz - camPos.z;
+    const float distToCam = std::sqrt(cdx * cdx + cdy * cdy + cdz * cdz);
+    if (distToCam < 4.80f) {
+      mr->isVisible = false;
+      continue;
+    }
+
+    const float edgeFade = std::sin(cycle * kPi);
+    const float s = env * edgeFade * (0.88f + 0.28f * static_cast<float>(i % 3));
+    if (s <= 0.02f) {
+      mr->isVisible = false;
+      continue;
+    }
+    mr->isVisible = true;
+    tr->position = {px, py, pz};
+    tr->scale = {s, s, s};
+    XMStoreFloat4(&tr->rotation,
+                  XMQuaternionRotationRollPitchYaw(
+                      clock * 1.45f + seed * 1.1f,
+                      clock * 1.90f + seed * 1.7f,
+                      clock * 1.10f + seed * 0.7f));
+  }
+}
+
 bool TitleCinematicDirector::Update(core::GameContext &ctx, float dt) {
   if (m_finished) {
     return true;
@@ -1283,6 +1407,7 @@ bool TitleCinematicDirector::Update(core::GameContext &ctx, float dt) {
   UpdateGolfer(ctx, m_time, dt);
   UpdateBirds(ctx, m_sceneClock, m_time);
   UpdateLilyPads(ctx, m_sceneClock, m_time);
+  UpdateAzaleaPetals(ctx, m_sceneClock, m_time);
 
   XMFLOAT3 ballPos{};
   XMFLOAT3 ballVel{};
@@ -1300,7 +1425,7 @@ bool TitleCinematicDirector::Update(core::GameContext &ctx, float dt) {
   const float globeReveal = Smooth(kGlobeAppearTime, kGlobeAppearTime + 0.95f, m_time);
   const float teeRise = Smooth(kGlobeAppearTime, kGlobeAppearTime + 0.72f, m_time);
   const float birthGlow =
-      Smooth(kGlobeAppearTime, kGlobeAppearTime + 0.30f, m_time) *
+      0.78f * Smooth(kGlobeAppearTime, kGlobeAppearTime + 0.30f, m_time) *
       (1.0f - Smooth(kGlobeAppearTime + 1.15f, kGlobeAppearTime + 2.55f, m_time));
   const float sweepProgress =
       Smooth(kGlobeAppearTime, kGlobeAppearTime + 1.35f, m_time);
@@ -1540,9 +1665,9 @@ void TitleCinematicDirector::UpdateGolfer(core::GameContext &ctx, float t,
         pts.push_back({a.x + (b.x - a.x) * frac, a.y + (b.y - a.y) * frac,
                        a.z + (b.z - a.z) * frac});
       }
-      UpdateRibbonGeometry(ctx, m_clubRibbon, pts, camPos, 0.26f, 0.02f,
-                           {1.48f, 1.24f, 0.52f, trailAlpha * 0.94f},
-                           {0.48f, 0.94f, 1.40f, 0.0f});
+      UpdateRibbonGeometry(ctx, m_clubRibbon, pts, camPos, 0.14f, 0.015f,
+                           {1.25f, 1.38f, 1.55f, trailAlpha * 0.85f},
+                           {1.18f, 1.02f, 0.55f, 0.0f});
     }
   }
   (void)dt;
@@ -1967,8 +2092,14 @@ void TitleCinematicDirector::UpdateArticlePages(core::GameContext &ctx,
         0.72f * std::exp(-std::pow((t - page.hitTime) / 0.55f, 2.0f));
     mr->customFlags = {0.0f, emergeGlow, 0.0f, 0.0f};
 
-    mr->isVisible = handoffFade > 0.01f;
-    mr->color = {1.0f, 1.0f, 1.0f, handoffFade};
+    const float pageAlpha =
+        (i == 0)
+            ? handoffFade *
+                  (1.0f - Smooth(6.25f, 6.65f, t) *
+                              (1.0f - Smooth(10.55f, 11.15f, t)))
+            : handoffFade;
+    mr->isVisible = pageAlpha > 0.01f;
+    mr->color = {1.0f, 1.0f, 1.0f, pageAlpha};
     mr->articleOverlayUv = {nearLinkGlow, page.texture.linkCenterUv.x,
                             page.texture.linkCenterUv.y, morph};
 
@@ -2125,11 +2256,15 @@ void TitleCinematicDirector::UpdateShardsAndParticles(
     const float cdy = tr->position.y - camPos.y;
     const float cdz = tr->position.z - camPos.z;
     const float distToCam = std::sqrt(cdx * cdx + cdy * cdy + cdz * cdz);
-    if (distToCam < 3.65f) {
+    const bool strictPondSafe =
+        (shard.pageIndex == 0 && t >= 6.50f && t < 10.60f);
+    const float minCamDist = strictPondSafe ? 4.80f : 3.65f;
+    const float fadeCamDist = strictPondSafe ? 6.20f : 5.20f;
+    if (distToCam < minCamDist) {
       mr->isVisible = false;
       continue;
     }
-    const float camSafeScale = Smooth(3.65f, 5.20f, distToCam);
+    const float camSafeScale = Smooth(minCamDist, fadeCamDist, distToCam);
     const float s = shard.scale * (1.0f - 0.65f * gather) * camSafeScale;
     tr->scale = {s, s * 1.28f, 1.0f};
     const XMVECTOR axis = XMVector3Normalize(XMLoadFloat3(&shard.spinAxis));
@@ -2373,7 +2508,9 @@ void TitleCinematicDirector::UpdateShardsAndParticles(
             burst.center.z - (isFinale ? 1.35f : 0.0f) +
                 std::sin(a * 1.7f) * (isFinale ? 0.6f : 1.4f * age)};
         tr->rotation = camRot;
-        const float sz = ((isFinale ? 0.19f : 0.14f) + 0.05f * (s % 3)) * fade;
+        const float baseSz = isFinale ? 0.19f : (b == 0 ? 0.085f : 0.14f);
+        const float varSz = (b == 0 ? 0.028f : 0.05f) * static_cast<float>(s % 3);
+        const float sz = (baseSz + varSz) * fade;
         tr->scale = {sz, sz, sz};
       }
     }
@@ -2995,6 +3132,7 @@ void TitleCinematicDirector::SkipToEnd(core::GameContext &ctx) {
 
   UpdateBirds(ctx, m_sceneClock, kDuration);
   UpdateLilyPads(ctx, m_sceneClock, kDuration);
+  UpdateAzaleaPetals(ctx, m_sceneClock, kDuration);
   ResetTitlePostProcess(ctx);
   ApplyUiReveal(ctx, 1.0f);
   for (const auto e : m_refs.menuButtons) {
@@ -3011,6 +3149,7 @@ void TitleCinematicDirector::UpdateMenuIdle(core::GameContext &ctx,
   m_sceneClock += dt;
   UpdateBirds(ctx, m_sceneClock, kDuration);
   UpdateLilyPads(ctx, m_sceneClock, kDuration);
+  UpdateAzaleaPetals(ctx, m_sceneClock, kDuration);
 
   components::TitleGrassGust gust;
   gust.active = true;
@@ -3087,6 +3226,7 @@ void TitleCinematicDirector::Shutdown(core::GameContext &ctx) {
   for (auto &pad : m_lilyPads) {
     pad.entity = 0;
   }
+  m_azaleaPetals.fill(0);
   m_finished = false;
   m_clubTrailSamples.clear();
 }
