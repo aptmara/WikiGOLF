@@ -71,10 +71,12 @@ void TitleScene::Render(core::GameContext &ctx) {
 */
 void TitleScene::OnExit(core::GameContext &ctx) {
   LOG_INFO("TitleScene", "OnExit");
+  if (m_state == TitleState::Flyover) ctx.input.SetMouseCursorVisible(true);
   if (ctx.audio) {
     ctx.audio->StopBGM();
   }
   StopIntroAudio(ctx);
+  if (ctx.audio) ctx.audio->StopOneShot(kFlyoverAudioLabel);
   if (m_videoPlayer) {
     m_videoPlayer->Stop();
     m_videoPlayer.reset();

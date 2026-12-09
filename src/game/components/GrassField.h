@@ -48,6 +48,12 @@ struct GrassFieldSource {
   std::shared_ptr<const GrassFieldData> data;
 };
 
+struct TitleGrassGust {
+  bool active = false;
+  DirectX::XMFLOAT4 current = {0, 0, 0, 0};
+  DirectX::XMFLOAT4 previous = {0, 0, 0, 0};
+};
+
 /** @brief 芝の踏み跡を付けるボールの状態（毎フレーム更新する ECS グローバル） */
 struct GrassTrampleInput {
   bool touching = false;

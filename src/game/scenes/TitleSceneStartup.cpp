@@ -13,6 +13,7 @@
 #include "../../core/SceneManager.h"
 #include "../../core/StringUtils.h"
 #include "../../graphics/GraphicsDevice.h"
+#include "../../graphics/Mesh.h"
 #include "../../graphics/VideoPlayer.h"
 #include "../../graphics/TextRenderer.h"
 #include "../../graphics/SkyboxTextureGenerator.h"
@@ -29,9 +30,11 @@
 #include "../components/WikiComponents.h"
 #include "../systems/GlobeModel.h"
 #include "../systems/GrassFieldBuilder.h"
+#include "../systems/ParticleShapes.h"
 #include "../systems/SkyboxRenderSystem.h"
 #include "../systems/TerrainGenerator.h"
 #include "../systems/WikiClient.h"
+#include "../utils/ProceduralFlag.h"
 #include "../../core/StringUtils.h"
 #include "LoadingScene.h"
 #include "SettingsScene.h"
@@ -133,6 +136,22 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
   titleWind.windSpeed = 2.4f;
   ctx.world.SetGlobal(titleWind);
 
+  if (const auto *grass = ctx.world.GetGlobal<components::GrassFieldSource>();
+      grass && grass->data) {
+    const XMFLOAT2 flagPositions[] = {{-2.8f, -34.0f}, {3.0f, -22.0f}};
+    const XMFLOAT4 flagColors[] = {{0.95f, 0.24f, 0.12f, 1.0f},
+                                   {0.95f, 0.75f, 0.16f, 1.0f}};
+    for (int i = 0; i < 2; ++i) {
+      const auto p = flagPositions[i];
+      const float y = game::systems::SampleGrassFieldHeight(*grass->data, p.x, p.y);
+      game::utils::ProceduralFlagOptions options;
+      options.animationWeight = 1.0f;
+      const auto flag = game::utils::CreateProceduralFlag(
+          ctx, {p.x, y, p.y}, flagColors[i], options);
+      for (const auto e : flag.allEntities) m_entityOwner.Track(e);
+    }
+  }
+
   // 地球儀とティー台の生成
   m_globeEntity = CreateEntity(ctx.world);
   auto &globeTr = ctx.world.Add<components::Transform>(m_globeEntity);
@@ -220,7 +239,7 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
 
     auto eS = CreateEntity(ctx.world);
     auto &tS = ctx.world.Add<components::UIText>(eS);
-    tS.text = L"─ Wikipediaの記事リンクを辿って、目標ページへ到達せよ ─";
+    tS.text = L"";
     tS.x = 0.0f; tS.y = 195.0f;
     tS.style.fontSize = 20.0f;
     tS.style.color = {1.0f, 1.0f, 1.0f, 1.0f};
@@ -287,7 +306,7 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
     // 記事説明文
     auto ed = CreateEntity(ctx.world);
     auto &td = ctx.world.Add<components::UIText>(ed);
-    td.text = L"ゴルフ（英: golf）とは、クラブを\n用いてボールを打ち、ホールに\n入れるまでの打数を競う球技\nである。";
+    td.text = L"";
     td.x = 195.0f; td.y = 350.0f;
     td.style.fontSize = 12.0f;
     td.style.color = {0.2f, 0.2f, 0.2f, 1.0f};
@@ -601,6 +620,146 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
     m_popupDuration = 6.0f;
     m_popupTimer = m_popupDuration;
     m_startupNotice.clear();
+  }
+
+  m_flyoverTexts.clear();
+  m_flyoverImages.clear();
+  m_flyoverButtons.clear();
+  ctx.world.Query<components::UIText>().Each([&](ecs::Entity e, components::UIText &ui) {
+    if (OwnsEntity(e) && ui.visible) {
+      m_flyoverTexts.push_back(e);
+      ui.opacity = 0.0f;
+    }
+  });
+  ctx.world.Query<components::UIImage>().Each([&](ecs::Entity e, components::UIImage &ui) {
+    if (OwnsEntity(e) && ui.visible) {
+      m_flyoverImages.push_back(e);
+      ui.opacity = 0.0f;
+    }
+  });
+  ctx.world.Query<components::UIButton>().Each([&](ecs::Entity e, components::UIButton &ui) {
+    if (OwnsEntity(e) && ui.visible) {
+      m_flyoverButtons.push_back(e);
+      ui.visible = false;
+    }
+  });
+
+  m_flyoverBall = CreateEntity(ctx.world);
+  ctx.world.Add<components::Transform>(m_flyoverBall);
+  auto &shotBall = ctx.world.Add<components::MeshRenderer>(m_flyoverBall);
+  shotBall.mesh = ctx.resource.LoadMesh("Assets/models/golfball.glb");
+  shotBall.shader = basicShader;
+  shotBall.normalMapSRV = ctx.resource.LoadTextureSRV("Assets/models/golfball_n.png");
+  shotBall.hasNormalMap = static_cast<bool>(shotBall.normalMapSRV);
+  shotBall.isVisible = false;
+  shotBall.drawsInFront = true;
+  if (const auto *mesh = ctx.resource.GetMesh(shotBall.mesh)) {
+    m_flyoverBallScale = 0.20f / std::max(mesh->GetBounds().Radius, 0.0001f);
+  }
+  m_flyoverTrail.clear();
+  for (int i = 0; i < 32; ++i) {
+    const auto e = CreateEntity(ctx.world);
+    ctx.world.Add<components::Transform>(e);
+    auto &trail = ctx.world.Add<components::MeshRenderer>(e);
+    trail.mesh = ctx.resource.LoadMesh("builtin/quad");
+    trail.shader = ctx.resource.LoadShader("Trail", L"Assets/shaders/TrailVS.hlsl", L"Assets/shaders/ParticlePS.hlsl");
+    trail.customFlags = {game::particle::shape::kTrail, 0.0f, 0.0f, 0.0f};
+    trail.color = {1.5f, 1.2f, 0.45f, 0.6f};
+    trail.isTransparent = true;
+    trail.blendMode = components::BlendMode::Add;
+    trail.drawsInFront = true;
+    trail.isVisible = false;
+    m_flyoverTrail.push_back(e);
+  }
+  const auto pagePart = [&](float x, float y, float width, float height,
+                            XMFLOAT4 color, int layer) {
+    const auto e = CreateEntity(ctx.world);
+    auto &part = ctx.world.Add<components::UIText>(e);
+    part.x = x; part.y = y; part.width = width; part.height = height;
+    part.style.bgColor = color;
+    part.layer = layer; part.opacity = 0.0f;
+    return e;
+  };
+  const wchar_t *pageNames[] = {L"ゴルフ", L"スポーツ", L"オリンピック"};
+  for (int i = 0; i < 3; ++i) {
+    m_flyoverPages[i].clear();
+    const float x = 350.0f + i * 210.0f;
+    auto &page = m_flyoverPages[i];
+    page.push_back(pagePart(x, 110.0f, 144.0f, 112.0f, {0.97f, 0.98f, 1.0f, 0.9f}, 70));
+    const auto title = CreateEntity(ctx.world);
+    auto &label = ctx.world.Add<components::UIText>(title);
+    label.text = pageNames[i]; label.x = x + 12.0f; label.y = 119.0f;
+    label.width = 125.0f; label.style.fontSize = 17.0f;
+    label.style.color = {0.12f, 0.18f, 0.25f, 1.0f};
+    label.layer = 71; label.opacity = 0.0f;
+    page.push_back(title);
+    page.push_back(pagePart(x + 12.0f, 148.0f, 113.0f, 2.0f, {0.35f, 0.4f, 0.45f, 0.5f}, 71));
+    page.push_back(pagePart(x + 12.0f, 157.0f, 98.0f, 2.0f, {0.35f, 0.4f, 0.45f, 0.5f}, 71));
+    page.push_back(pagePart(x + 12.0f, 172.0f, 62.0f, 4.0f, {0.12f, 0.42f, 0.8f, 1.0f}, 71));
+    page.push_back(pagePart(x + 12.0f, 188.0f, 110.0f, 2.0f, {0.35f, 0.4f, 0.45f, 0.5f}, 71));
+    page.push_back(pagePart(x + 12.0f, 197.0f, 84.0f, 2.0f, {0.35f, 0.4f, 0.45f, 0.5f}, 71));
+    if (i < 2) m_flyoverLinks[i] = pagePart(x + 144.0f, 165.0f, 66.0f, 3.0f,
+                                             {0.5f, 0.8f, 1.0f, 0.9f}, 69);
+    m_flyoverPageY[i].clear();
+    for (const auto e : page) {
+      m_flyoverPageY[i].push_back(ctx.world.Get<components::UIText>(e)->y);
+    }
+    const auto makeSpark = [&](float shape, float variant) {
+      const auto e = CreateEntity(ctx.world);
+      ctx.world.Add<components::Transform>(e);
+      auto &mr = ctx.world.Add<components::MeshRenderer>(e);
+      mr.mesh = ctx.resource.LoadMesh("builtin/quad");
+      mr.shader = ctx.resource.LoadShader("Particle", L"Assets/shaders/ParticleVS.hlsl", L"Assets/shaders/ParticlePS.hlsl");
+      mr.customFlags = {shape, variant, 0.0f, 0.0f};
+      mr.color = {1.25f, 1.55f, 1.8f, 0.0f};
+      mr.isTransparent = true;
+      mr.blendMode = components::BlendMode::Add;
+      mr.drawsInFront = true;
+      mr.isVisible = false;
+      return e;
+    };
+    m_flyoverHalos[i] = makeSpark(game::particle::shape::kImpactHalo, 0.0f);
+    m_flyoverSparks[i].clear();
+    for (int j = 0; j < 18; ++j) {
+      m_flyoverSparks[i].push_back(makeSpark(game::particle::shape::kNone,
+                                             game::particle::variant::kCrossStar));
+    }
+  }
+  m_flyoverMotes.clear();
+  for (int i = 0; i < 48; ++i) {
+    const auto e = CreateEntity(ctx.world);
+    ctx.world.Add<components::Transform>(e);
+    auto &mr = ctx.world.Add<components::MeshRenderer>(e);
+    mr.mesh = ctx.resource.LoadMesh("builtin/quad");
+    mr.shader = ctx.resource.LoadShader("Particle", L"Assets/shaders/ParticleVS.hlsl", L"Assets/shaders/ParticlePS.hlsl");
+    mr.customFlags = {game::particle::shape::kNone, game::particle::variant::kCrossStar, 0.0f, 0.0f};
+    mr.color = {1.0f, 0.87f, 0.50f, 0.0f};
+    mr.isTransparent = true; mr.blendMode = components::BlendMode::Add;
+    mr.drawsInFront = true; mr.isVisible = false;
+    m_flyoverMotes.push_back(e);
+  }
+  m_globeFragments.clear();
+  for (int i = 0; i < 72; ++i) {
+    const auto e = CreateEntity(ctx.world);
+    ctx.world.Add<components::Transform>(e);
+    auto &mr = ctx.world.Add<components::MeshRenderer>(e);
+    mr.mesh = ctx.resource.LoadMesh("builtin/quad");
+    mr.shader = ctx.resource.LoadShader("Particle", L"Assets/shaders/ParticleVS.hlsl", L"Assets/shaders/ParticlePS.hlsl");
+    mr.customFlags = {game::particle::shape::kNone, game::particle::variant::kCrossStar, 0.0f, 0.0f};
+    mr.color = {0.8f, 1.35f, 1.8f, 0.0f};
+    mr.isTransparent = true; mr.blendMode = components::BlendMode::Add;
+    mr.drawsInFront = true; mr.isVisible = false;
+    m_globeFragments.push_back(e);
+  }
+  if (auto *mr = ctx.world.Get<components::MeshRenderer>(m_globeEntity)) mr->isVisible = false;
+  if (auto *mr = ctx.world.Get<components::MeshRenderer>(m_teeLoEntity)) mr->isVisible = false;
+  m_state = TitleState::Flyover;
+  m_flyoverTime = 0.0f;
+  ctx.input.SetMouseCursorVisible(false);
+  UpdateFlyover(ctx, 0.0f);
+  if (ctx.audio) {
+    ctx.audio->PlayOneShotFile(ctx, kFlyoverAudioLabel,
+                               "Assets/sounds/title_flyover_wind.mp3", 0.65f);
   }
 }
 

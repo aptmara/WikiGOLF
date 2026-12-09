@@ -40,6 +40,8 @@ cbuffer GrassFrame : register(b5) {
     int4 GrassLayerGrid[2];      /**< xy: タイルの数、z: 1区画の容量 */
     float4 GrassImpulseA[GRASS_MAX_IMPULSES]; /**< xy: 位置 xz、z: 起きた時刻、w: 種類 */
     float4 GrassImpulseB[GRASS_MAX_IMPULSES]; /**< xy: なびく向き、z: 強さ */
+    float4 GrassTitleGust;        /**< xy: 中心 xz、z: 強さ */
+    float4 GrassPreviousTitleGust;
 };
 
 cbuffer GrassDraw : register(b7) {

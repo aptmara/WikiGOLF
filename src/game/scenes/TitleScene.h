@@ -47,6 +47,7 @@ public:
 
 private:
   static constexpr const char *kIntroAudioLabel = "title_intro_video_audio";
+  static constexpr const char *kFlyoverAudioLabel = "title_flyover_wind";
 
   // --- 3D エンティティ ---
   ecs::Entity m_cameraEntity  = 0; /**< カメラ*/
@@ -82,12 +83,27 @@ private:
   std::wstring m_startupNotice;
 
   // --- 状態とコース選択UI ---
-  enum class TitleState { IntroVideo, MainMenu, CourseSelect };
+  enum class TitleState { IntroVideo, Flyover, MainMenu, CourseSelect };
   TitleState m_state = TitleState::IntroVideo;
 
   std::unique_ptr<graphics::VideoPlayer> m_videoPlayer;
   std::future<void> m_startupLoadTask;
   bool m_startupLoadCompleted = false;
+  float m_flyoverTime = 0.0f;
+  std::vector<ecs::Entity> m_flyoverTexts;
+  std::vector<ecs::Entity> m_flyoverImages;
+  std::vector<ecs::Entity> m_flyoverButtons;
+  ecs::Entity m_flyoverBall = 0;
+  std::vector<ecs::Entity> m_flyoverPages[3];
+  std::vector<float> m_flyoverPageY[3];
+  ecs::Entity m_flyoverLinks[2] = {};
+  std::vector<ecs::Entity> m_flyoverTrail;
+  std::vector<ecs::Entity> m_flyoverSparks[3];
+  std::vector<ecs::Entity> m_flyoverMotes;
+  std::vector<ecs::Entity> m_globeFragments;
+  ecs::Entity m_flyoverHalos[3] = {};
+  float m_flyoverBallScale = 1.0f;
+  void UpdateFlyover(core::GameContext &ctx, float dt);
 
   struct StartConnectionState {
     std::atomic_bool completed = false;

@@ -66,6 +66,8 @@ struct GrassFrameConstants {
   XMINT4 layerGrid[kGrassLayerCount];
   XMFLOAT4 impulseA[components::GrassImpulseEvents::kCapacity];
   XMFLOAT4 impulseB[components::GrassImpulseEvents::kCapacity];
+  XMFLOAT4 titleGust;
+  XMFLOAT4 previousTitleGust;
 };
 
 /** @brief GrassFieldCommon.hlsli の GrassDraw と同じ並び */
@@ -436,6 +438,7 @@ void ClearGrassField(core::GameContext &ctx) {
   world.SetGlobal(std::move(cleared));
   world.SetGlobal(components::GrassTrampleInput{});
   world.SetGlobal(components::GrassImpulseEvents{});
+  world.SetGlobal(components::TitleGrassGust{});
   if (auto *state = world.GetGlobal<GrassFieldRendererState>()) {
     state->field.reset();
     state->heightSrv.Reset();
@@ -466,6 +469,10 @@ void RenderGrassField(core::GameContext &ctx, const GrassFieldFrameInput &input)
   core::GraphicsPreset preset = core::GraphicsPreset::High;
   if (ctx.displaySettings) {
     preset = ctx.displaySettings->GetEffectiveGraphicsPreset();
+  }
+  const auto *titleGust = world.GetGlobal<components::TitleGrassGust>();
+  if (titleGust && titleGust->active && preset == core::GraphicsPreset::Low) {
+    preset = core::GraphicsPreset::Medium;
   }
   std::array<GrassLayerParams, kGrassLayerCount> params;
   bool anyLayer = false;
@@ -574,6 +581,10 @@ void RenderGrassField(core::GameContext &ctx, const GrassFieldFrameInput &input)
   frame.light = XMFLOAT4(0.5f, -1.0f, 0.5f, time);
   frame.shadowParams = XMFLOAT4(input.shadowEnabled ? 1.0f : 0.0f, 0, 0, 0);
   frame.fieldRect = XMFLOAT4(field.minX, field.minZ, field.width, field.depth);
+  if (titleGust && titleGust->active) {
+    frame.titleGust = titleGust->current;
+    frame.previousTitleGust = titleGust->previous;
+  }
   std::array<components::GrassImpulse, components::GrassImpulseEvents::kCapacity> impulses{};
   uint32_t impulseCount = 0;
   if (const auto *events = world.GetGlobal<components::GrassImpulseEvents>()) {
