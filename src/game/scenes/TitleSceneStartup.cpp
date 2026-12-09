@@ -8,6 +8,7 @@
 #include "TitleSceneSupport.h"
 #include "title_cinematic/TitleCinematicDirector.h"
 #include "title_cinematic/TitleCinematicTerrain.h"
+#include "title_cinematic/TitleCourseScenery.h"
 #include "title_cinematic/TitleFrameCapture.h"
 #include "../../core/BuildEdition.h"
 #include "../../audio/AudioSystem.h"
@@ -69,11 +70,6 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
   if (ctx.audio) {
     ctx.audio->PlayBGM(ctx, "bgm_title.mp3", 0.5f);
   }
-
-  // リソースのロード
-  auto basicShader = ctx.resource.LoadShader(
-      "Basic", L"Assets/shaders/BasicVS.hlsl", L"Assets/shaders/BasicPS.hlsl");
-  auto sphereMesh = ctx.resource.LoadMesh("builtin/sphere");
 
   // スカイボックスの生成
   m_skyboxEntity = CreateEntity(ctx.world);
@@ -144,11 +140,12 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
 
   if (const auto *grass = ctx.world.GetGlobal<components::GrassFieldSource>();
       grass && grass->data) {
-    const XMFLOAT2 flagPositions[] = {{-5.2f, -48.5f}, {-5.6f, -25.0f}, {8.5f, -15.5f}};
+    const XMFLOAT2 flagPositions[] = {{-5.2f, -48.5f}, {-5.6f, -25.0f}, {8.5f, -15.5f}, {-7.2f, 21.0f}};
     const XMFLOAT4 flagColors[] = {{0.95f, 0.24f, 0.12f, 1.0f},
                                    {0.95f, 0.75f, 0.16f, 1.0f},
-                                   {0.18f, 0.56f, 0.96f, 1.0f}};
-    for (int i = 0; i < 3; ++i) {
+                                   {0.18f, 0.56f, 0.96f, 1.0f},
+                                   {0.96f, 0.24f, 0.14f, 1.0f}};
+    for (int i = 0; i < 4; ++i) {
       const auto p = flagPositions[i];
       const float y = game::systems::SampleGrassFieldHeight(*grass->data, p.x, p.y);
       game::utils::ProceduralFlagOptions options;
@@ -175,15 +172,19 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
   globeMr.color = {0.96f, 0.97f, 1.0f, 1.0f};
   globeMr.isVisible = true;
 
-  // 白いティー（球体を縦に伸ばしてティーに見立てる）
   m_teeLoEntity = CreateEntity(ctx.world);
   auto &teeLoTr = ctx.world.Add<components::Transform>(m_teeLoEntity);
   teeLoTr.position = {0.0f, 0.5f, 0.0f};
-  teeLoTr.scale    = {0.1f, 1.5f, 0.1f};
+  teeLoTr.scale = {1.0f, 1.0f, 1.0f};
   auto &teeLoMr = ctx.world.Add<components::MeshRenderer>(m_teeLoEntity);
-  teeLoMr.mesh = sphereMesh;
-  teeLoMr.shader = basicShader;
-  teeLoMr.color = {0.9f, 0.9f, 0.9f, 1.0f};
+  teeLoMr.mesh = title_cinematic::GetOrCreateHeroTeeMesh(ctx);
+  teeLoMr.shader = ctx.resource.LoadShader(
+      "TitleScenery", L"Assets/shaders/TitleReflectiveVS.hlsl",
+      L"Assets/shaders/TitleSceneryPS.hlsl");
+  teeLoMr.color = {1.0f, 1.0f, 1.0f, 1.0f};
+  teeLoMr.customFlags = {0.0f, 1.0f, 0.0f, 0.0f};
+  teeLoMr.castShadow = true;
+  teeLoMr.keepsVisibleAtDistance = true;
   teeLoMr.isVisible = true;
 
   // カメラの生成

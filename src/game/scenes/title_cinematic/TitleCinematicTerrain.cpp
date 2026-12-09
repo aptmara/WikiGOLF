@@ -95,9 +95,10 @@ BuildTitleCinematicTerrain(const TitleTerrainLayout &layout) {
         float rz;
         float depth;
       };
-      constexpr BunkerSpec bunkers[2] = {
+      constexpr BunkerSpec bunkers[3] = {
           {-6.8f, -27.5f, 3.4f, 2.1f, 0.30f},
           {7.2f, -20.5f, 3.6f, 2.2f, 0.28f},
+          {6.2f, 18.2f, 3.6f, 2.2f, 0.44f},
       };
       if (sanctuaryWeight < 0.35f) {
         for (const auto &b : bunkers) {
@@ -157,6 +158,27 @@ BuildTitleCinematicTerrain(const TitleTerrainLayout &layout) {
         if ((fdx * fdx + fdz * fdz) < (1.85f * 1.85f) &&
             material == ToMaterialId(TerrainMaterial::Rough)) {
           material = ToMaterialId(TerrainMaterial::Green);
+        }
+      }
+
+      if (sanctuaryWeight < 0.35f &&
+          material == ToMaterialId(TerrainMaterial::Rough)) {
+        const float gx = (wx + 5.8f) / 4.8f;
+        const float gz = (wz - 21.6f) / 3.3f;
+        const float gAng = std::atan2(gz, gx);
+        const float gMod = 1.0f + 0.14f * std::sin(gAng * 2.0f - 0.6f);
+        const float gNorm = std::sqrt(gx * gx + gz * gz) / gMod;
+        if (gNorm < 1.0f) {
+          material = ToMaterialId(TerrainMaterial::Green);
+        } else if (gNorm < 1.32f) {
+          material = ToMaterialId(TerrainMaterial::Fairway);
+        } else if (wz >= 9.0f && wz <= 31.0f) {
+          const float bgPathX =
+              Lerp(0.5f, -5.8f, SmoothStep(9.0f, 22.0f, wz)) +
+              1.4f * std::sin(wz * 0.18f);
+          if (std::abs(wx - bgPathX) < 3.6f) {
+            material = ToMaterialId(TerrainMaterial::Fairway);
+          }
         }
       }
 

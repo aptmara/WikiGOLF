@@ -6,12 +6,20 @@
 
 #include "TitleCinematicTerrain.h"
 #include "../../../ecs/EntityOwner.h"
+#include "../../../resources/ResourceManager.h"
 
 namespace core {
 struct GameContext;
 }
 
 namespace game::scenes::title_cinematic {
+
+/**
+ * @brief 原点タイトル球用の旋盤造形3D木製ティーメッシュを取得・生成します。
+ * @param ctx ゲームコンテキスト
+ * @return ヒーローティーのメッシュハンドル
+ */
+resources::MeshHandle GetOrCreateHeroTeeMesh(core::GameContext &ctx);
 
 /**
  * @brief タイトル演出用の遠景樹木群とフラッグ基部カップを生成します。

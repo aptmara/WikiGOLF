@@ -60,6 +60,7 @@ SceneOutput main(PS_INPUT input) {
 
     float3 albedo = saturate(input.color.rgb);
     bool isFoliage = (MaterialFlags.z > 0.5f);
+    bool isPolished = (!isFoliage && MaterialFlags.w > 0.5f);
     if (isFoliage) {
         float nMacro = SceneryNoise(input.worldPos.xz * 0.85f + input.worldPos.y * 0.35f);
         float nMicro = SceneryNoise(input.worldPos.xz * 3.80f - input.worldPos.y * 2.10f);
@@ -85,9 +86,15 @@ SceneOutput main(PS_INPUT input) {
         float backSSS = pow(saturate(dot(V, -L)), 3.0f) * 0.24f * hemi * cloudShadow;
         lit += albedo * float3(0.45f, 0.58f, 0.18f) * backSSS * 2.2f;
     }
+    if (isPolished) {
+        float3 H = normalize(L + V);
+        float spec = pow(saturate(dot(N, H)), 42.0f) * 0.28f * shadow * cloudShadow;
+        lit += float3(1.08f, 1.02f, 0.88f) * spec;
+    }
 
     float rim = pow(1.0f - saturate(dot(N, V)), 3.2f) * saturate(N.y) * 0.16f * shadow * cloudShadow;
-    lit += float3(0.75f, 0.90f, 0.65f) * rim;
+    float3 rimColor = isPolished ? float3(1.00f, 0.95f, 0.84f) : float3(0.75f, 0.90f, 0.65f);
+    lit += rimColor * rim;
 
     float dist = distance(CameraPos.xyz, input.worldPos);
     float fog = smoothstep(24.0f, 118.0f, dist) * 0.44f * CameraPos.w;

@@ -57,8 +57,8 @@ float TerrainNoise(float2 p) {
  * @return 陰影・刈り目・大気遠近を適用したピクセルカラー
  */
 SceneOutput main(PS_INPUT input) {
-    float bunkerW = smoothstep(0.42f, 0.76f, input.Color.r) *
-                    smoothstep(0.05f, 0.16f, input.Color.r - input.Color.b);
+    float bunkerW = smoothstep(0.32f, 0.58f, input.Color.r) *
+                    smoothstep(0.04f, 0.14f, input.Color.r - input.Color.b);
     float waterW = smoothstep(0.42f, 0.72f, input.Color.b) *
                    smoothstep(0.10f, 0.40f, input.Color.b - input.Color.r);
     float grassW = saturate(1.0f - bunkerW - waterW);
@@ -84,6 +84,13 @@ SceneOutput main(PS_INPUT input) {
     float stripe = sin(worldXZ.x * 1.85f + sin(worldXZ.y * 0.08f) * 1.4f);
     float hillCrest = saturate(input.WorldPos.y * 0.11f);
     float gentleSlope = smoothstep(0.74f, 0.95f, input.Normal.y);
+    float bgPathX = lerp(0.5f, -5.8f, smoothstep(9.0f, 22.0f, worldXZ.y)) +
+                    1.4f * sin(worldXZ.y * 0.18f);
+    float bgFairwayMask = (1.0f - smoothstep(3.0f, 5.2f, abs(worldXZ.x - bgPathX))) *
+                          smoothstep(7.0f, 11.0f, worldXZ.y) *
+                          (1.0f - smoothstep(29.0f, 33.0f, worldXZ.y)) *
+                          gentleSlope;
+    fairwayMask = saturate(max(fairwayMask, bgFairwayMask * 0.85f));
     float bgWingMask = max(smoothstep(2.0f, 10.0f, worldXZ.y),
                            smoothstep(9.0f, 18.0f, abs(worldXZ.x)) *
                                (1.0f - smoothstep(20.0f, 36.0f, abs(worldXZ.x)))) *
@@ -111,11 +118,28 @@ SceneOutput main(PS_INPUT input) {
         (1.0f + greenStripe + (fineNoise - 0.5f) * 0.04f) * texContrast;
     grassAlbedo = lerp(grassAlbedo, manicuredAlbedo, manicuredMask);
 
+    float2 dGreen = (worldXZ - float2(-5.8f, 21.6f)) / float2(4.8f, 3.3f);
+    float gAng = atan2(dGreen.y, dGreen.x);
+    float nDist = length(dGreen) / (1.0f + 0.14f * sin(gAng * 2.0f - 0.6f));
+    float distGreenMask = smoothstep(1.06f, 0.84f, nDist);
+    float distCollarMask = smoothstep(1.36f, 1.10f, nDist) * (1.0f - distGreenMask);
+    float valleyStripe = (sin(worldXZ.x * 2.6f) * 0.55f +
+                          sin((worldXZ.x * 0.707f + worldXZ.y * 0.707f) * 2.6f) * 0.45f) *
+                         0.042f;
+    float3 distGreenAlbedo = float3(0.26f, 0.49f, 0.16f) *
+                             (1.0f + valleyStripe + (fineNoise - 0.5f) * 0.04f) * texContrast;
+    float3 distCollarAlbedo = float3(0.20f, 0.40f, 0.13f) *
+                              (1.0f + (fineNoise - 0.5f) * 0.05f) * texContrast;
+    grassAlbedo = lerp(grassAlbedo, distCollarAlbedo, distCollarMask);
+    grassAlbedo = lerp(grassAlbedo, distGreenAlbedo, distGreenMask);
+
     float sandRipple = sin(dot(worldXZ, float2(0.85f, 0.52f)) * 9.5f +
                            TerrainNoise(worldXZ * 1.4f) * 1.8f);
     float sandGrain = TerrainHash(floor(worldXZ * 48.0f));
+    float bunkerLipAo = lerp(0.84f, 1.0f, smoothstep(0.35f, 0.82f, bunkerW));
     float3 bunkerAlbedo = float3(0.90f, 0.84f, 0.68f) *
-                          (0.95f + sandRipple * 0.03f + (sandGrain - 0.5f) * 0.06f);
+                          (0.95f + sandRipple * 0.03f + (sandGrain - 0.5f) * 0.06f) *
+                          bunkerLipAo;
     float wetSand = smoothstep(0.02f, 0.38f, waterW);
     bunkerAlbedo = lerp(bunkerAlbedo, bunkerAlbedo * float3(0.68f, 0.65f, 0.60f), wetSand);
     float3 waterAlbedo = float3(0.07f, 0.24f, 0.32f);

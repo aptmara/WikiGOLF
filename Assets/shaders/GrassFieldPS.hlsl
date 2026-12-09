@@ -98,6 +98,14 @@ SceneOutput main(PS_INPUT input) {
     if (GrassTitleGust.w > 0.001f) {
         finalColor += float3(0.96f, 1.02f, 0.62f) *
                       (backlight * 1.25f + tipWeight * 0.09f + wakeShimmer * 0.24f) * baseColor;
+        float2 valleyXZ = input.worldPos.xz;
+        float valleyMask = smoothstep(6.0f, 9.5f, valleyXZ.y) *
+                           (1.0f - smoothstep(29.0f, 34.0f, valleyXZ.y)) *
+                           (1.0f - smoothstep(10.5f, 14.5f, abs(valleyXZ.x)));
+        float valleyStripe = (sin(valleyXZ.x * 2.6f) * 0.55f +
+                              sin((valleyXZ.x * 0.707f + valleyXZ.y * 0.707f) * 2.6f) * 0.45f) *
+                             0.045f;
+        finalColor *= (1.0f + valleyStripe * valleyMask);
     }
 
     float3 H = normalize(L + V);

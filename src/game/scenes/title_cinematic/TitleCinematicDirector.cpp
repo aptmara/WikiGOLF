@@ -552,14 +552,14 @@ void TitleCinematicDirector::CreateRibbonsAndPond(core::GameContext &ctx) {
 
   std::vector<graphics::Vertex> shaftVerts;
   std::vector<uint32_t> shaftIndices;
-  constexpr float kShaftY[4] = {4.8f, 1.8f, -1.8f, -4.8f};
-  constexpr float kShaftA[4] = {0.0f, 0.22f, 0.22f, 0.0f};
+  constexpr float kShaftY[4] = {6.2f, 2.0f, -2.0f, -5.0f};
+  constexpr float kShaftA[4] = {0.0f, 0.44f, 0.38f, 0.0f};
   shaftVerts.reserve(8);
   shaftIndices.reserve(18);
   for (int row = 0; row < 4; ++row) {
     for (int col = 0; col < 2; ++col) {
       graphics::Vertex v{};
-      v.position = {col == 0 ? -1.35f : 1.35f, kShaftY[row], 0.0f};
+      v.position = {col == 0 ? -2.10f : 2.10f, kShaftY[row], 0.0f};
       v.normal = {0.0f, 0.0f, -1.0f};
       v.texCoord = {col == 0 ? 0.0f : 1.0f, 0.25f};
       v.color = {1.0f, 1.0f, 1.0f, kShaftA[row]};
@@ -1806,7 +1806,7 @@ void TitleCinematicDirector::UpdateBallAndRibbons(
     const bool shockActive = shockAge >= 0.0f && shockAge < 2.65f;
     meadowMr->isVisible = shockActive;
     if (shockActive) {
-      const float shockRadius = 0.8f + shockAge * 5.6f;
+      const float shockRadius = 6.5f + shockAge * 8.2f;
       std::vector<XMFLOAT3> pts;
       pts.reserve(m_meadowShockRing.segmentCount + 1);
       for (size_t i = 0; i <= m_meadowShockRing.segmentCount; ++i) {
@@ -1816,12 +1816,12 @@ void TitleCinematicDirector::UpdateBallAndRibbons(
             2.0f * kPi;
         const float wx = std::cos(ang) * shockRadius;
         const float wz = std::sin(ang) * shockRadius;
-        pts.push_back({wx, SampleGroundY(ctx, wx, wz) + 0.24f, wz});
+        pts.push_back({wx, SampleGroundY(ctx, wx, wz) + 0.34f, wz});
       }
       const float shockFade = Smooth(0.0f, 0.14f, shockAge) *
                               (1.0f - Smooth(0.55f, 2.55f, shockAge));
-      const float w = 0.26f * (0.45f + 0.55f * shockFade);
-      const XMFLOAT4 goldCol{1.38f, 1.12f, 0.44f, shockFade * 0.78f};
+      const float w = 0.48f * (0.45f + 0.55f * shockFade);
+      const XMFLOAT4 goldCol{1.42f, 1.16f, 0.48f, shockFade * 0.84f};
       const XMFLOAT4 cyanCol{0.58f, 1.05f, 1.32f, shockFade * 0.62f};
       UpdateRibbonGeometry(ctx, m_meadowShockRing, pts, camPos, w, w, goldCol,
                            goldCol);
@@ -1882,7 +1882,7 @@ void TitleCinematicDirector::UpdateBallAndRibbons(
       (t < 4.10f) ? Smooth(0.0f, 0.45f, t) * (1.0f - Smooth(2.75f, 3.95f, t))
                   : 0.0f;
   constexpr XMFLOAT3 kShaftCenters[3] = {
-      {-5.8f, 4.6f, -45.5f}, {4.8f, 5.2f, -39.5f}, {-1.8f, 5.4f, -33.5f}};
+      {-4.8f, 4.4f, -45.0f}, {3.8f, 4.9f, -40.5f}, {-1.2f, 5.2f, -34.5f}};
   const XMVECTOR sunAxis =
       XMVector3Normalize(XMVectorSet(0.42f, 0.56f, 0.71f, 0.0f));
   for (size_t s = 0; s < m_sunShafts.size(); ++s) {
@@ -1917,9 +1917,9 @@ void TitleCinematicDirector::UpdateBallAndRibbons(
       tr->scale = {1.0f + 0.15f * static_cast<float>(s), 1.0f, 1.0f};
       XMStoreFloat4(&tr->rotation, XMQuaternionRotationMatrix(rot));
       const float pulse =
-          0.36f +
+          0.44f +
           0.08f * std::sin(m_sceneClock * 1.1f + static_cast<float>(s) * 2.1f);
-      mr->color = {1.18f, 1.02f, 0.68f, shaftEnv * pulse};
+      mr->color = {1.26f, 1.08f, 0.72f, shaftEnv * pulse};
     }
   }
 }
@@ -2125,11 +2125,11 @@ void TitleCinematicDirector::UpdateShardsAndParticles(
     const float cdy = tr->position.y - camPos.y;
     const float cdz = tr->position.z - camPos.z;
     const float distToCam = std::sqrt(cdx * cdx + cdy * cdy + cdz * cdz);
-    if (distToCam < 2.65f) {
+    if (distToCam < 3.65f) {
       mr->isVisible = false;
       continue;
     }
-    const float camSafeScale = Smooth(2.65f, 3.85f, distToCam);
+    const float camSafeScale = Smooth(3.65f, 5.20f, distToCam);
     const float s = shard.scale * (1.0f - 0.65f * gather) * camSafeScale;
     tr->scale = {s, s * 1.28f, 1.0f};
     const XMVECTOR axis = XMVector3Normalize(XMLoadFloat3(&shard.spinAxis));
@@ -2561,7 +2561,7 @@ void TitleCinematicDirector::UpdateGrassWindAndImpulses(
   gust.ballGust = {ballPos.x, ballPos.z, ballGustStrength, 2.2f};
   if (t >= kGlobeAppearTime && t < kGlobeAppearTime + 2.85f) {
     const float shockAge = t - kGlobeAppearTime;
-    const float shockRadius = 0.8f + shockAge * 5.6f;
+    const float shockRadius = 6.5f + shockAge * 8.2f;
     const float shockStrength =
         Smooth(0.0f, 0.14f, shockAge) *
         (1.0f - Smooth(0.85f, 2.75f, shockAge)) * 1.25f;

@@ -496,7 +496,89 @@ float SampleGroundHeight(core::GameContext &ctx, float x, float z,
   return fallbackY;
 }
 
+resources::MeshHandle GetOrCreateAzaleaMesh(core::GameContext &ctx) {
+  constexpr const char *kName = "TitleCourseAzalea";
+  if (const auto cached = ctx.resource.FindMesh(kName); cached.IsValid()) {
+    return cached;
+  }
+
+  std::vector<graphics::Vertex> verts;
+  std::vector<uint32_t> indices;
+
+  struct ShrubBlob {
+    XMFLOAT3 center;
+    float rx;
+    float ry;
+    float rz;
+    float seed;
+  };
+  const std::array<ShrubBlob, 3> leafBlobs = {{
+      {{0.00f, 0.36f, 0.00f}, 0.78f, 0.42f, 0.72f, 1.2f},
+      {{-0.42f, 0.28f, 0.18f}, 0.56f, 0.34f, 0.52f, 3.1f},
+      {{0.44f, 0.30f, -0.16f}, 0.58f, 0.36f, 0.54f, 5.4f},
+  }};
+  const XMFLOAT3 leafBot{0.06f, 0.19f, 0.08f};
+  const XMFLOAT3 leafMid{0.11f, 0.29f, 0.11f};
+  const XMFLOAT3 leafTop{0.17f, 0.38f, 0.14f};
+  for (const auto &b : leafBlobs) {
+    AppendOrganicBlob(verts, indices, b.center, b.rx, b.ry, b.rz, 8, 12,
+                      b.seed, leafBot, leafMid, leafTop);
+  }
+
+  const std::array<ShrubBlob, 4> flowerBlobs = {{
+      {{-0.22f, 0.62f, 0.12f}, 0.44f, 0.30f, 0.42f, 2.3f},
+      {{0.26f, 0.66f, -0.10f}, 0.46f, 0.32f, 0.44f, 4.7f},
+      {{0.02f, 0.78f, -0.16f}, 0.42f, 0.30f, 0.40f, 6.8f},
+      {{-0.06f, 0.56f, 0.34f}, 0.40f, 0.28f, 0.38f, 8.9f},
+  }};
+  const XMFLOAT3 flBot{0.74f, 0.34f, 0.46f};
+  const XMFLOAT3 flMid{0.95f, 0.56f, 0.68f};
+  const XMFLOAT3 flTop{0.99f, 0.84f, 0.88f};
+  for (const auto &b : flowerBlobs) {
+    AppendOrganicBlob(verts, indices, b.center, b.rx, b.ry, b.rz, 8, 12,
+                      b.seed, flBot, flMid, flTop);
+  }
+
+  FinalizeNormals(verts);
+  return ctx.resource.CreateDynamicMesh(kName, verts, indices);
+}
+
 } // namespace
+
+resources::MeshHandle GetOrCreateHeroTeeMesh(core::GameContext &ctx) {
+  constexpr const char *kName = "TitleHeroGolfTee";
+  if (const auto cached = ctx.resource.FindMesh(kName); cached.IsValid()) {
+    return cached;
+  }
+
+  std::vector<graphics::Vertex> verts;
+  std::vector<uint32_t> indices;
+  const std::vector<RingSpec> profile = {
+      {-0.960f, 0.006f, {0.76f, 0.67f, 0.52f}, 0.0f},
+      {-0.820f, 0.028f, {0.82f, 0.74f, 0.60f}, 0.0f},
+      {-0.450f, 0.046f, {0.88f, 0.82f, 0.70f}, 0.0f},
+      {-0.050f, 0.058f, {0.93f, 0.89f, 0.80f}, 0.0f},
+      {0.160f, 0.064f, {0.95f, 0.92f, 0.84f}, 0.0f},
+      {0.175f, 0.068f, {0.90f, 0.74f, 0.30f}, 0.0f},
+      {0.245f, 0.071f, {0.94f, 0.79f, 0.36f}, 0.0f},
+      {0.258f, 0.071f, {0.95f, 0.92f, 0.85f}, 0.0f},
+      {0.266f, 0.071f, {0.95f, 0.92f, 0.85f}, 0.0f},
+      {0.275f, 0.072f, {0.95f, 0.81f, 0.38f}, 0.0f},
+      {0.292f, 0.073f, {0.95f, 0.81f, 0.38f}, 0.0f},
+      {0.305f, 0.075f, {0.95f, 0.92f, 0.85f}, 0.0f},
+      {0.360f, 0.088f, {0.96f, 0.93f, 0.87f}, 0.0f},
+      {0.440f, 0.155f, {0.97f, 0.95f, 0.90f}, 0.0f},
+      {0.505f, 0.255f, {0.98f, 0.96f, 0.92f}, 0.0f},
+      {0.525f, 0.285f, {0.96f, 0.94f, 0.89f}, 0.0f},
+      {0.510f, 0.235f, {0.84f, 0.80f, 0.72f}, 0.0f},
+      {0.470f, 0.080f, {0.78f, 0.74f, 0.66f}, 0.0f},
+  };
+  AppendLatheSection(verts, indices, profile, 24, 1.0f, 0.0f, true, -0.02f,
+                     {0.76f, 0.67f, 0.52f}, true, -0.01f,
+                     {0.76f, 0.72f, 0.64f});
+  FinalizeNormals(verts);
+  return ctx.resource.CreateDynamicMesh(kName, verts, indices);
+}
 
 void PopulateTitleCourseScenery(core::GameContext &ctx,
                                 ecs::EntityOwner &owner,
@@ -508,6 +590,7 @@ void PopulateTitleCourseScenery(core::GameContext &ctx,
   const auto cypressMesh = GetOrCreateCypressMesh(ctx);
   const auto oakMesh = GetOrCreateOakMesh(ctx);
   const auto reedMesh = GetOrCreateReedClusterMesh(ctx);
+  const auto azaleaMesh = GetOrCreateAzaleaMesh(ctx);
   const auto cylinderMesh = ctx.resource.LoadMesh("builtin/cylinder");
   const auto sphereMesh = ctx.resource.LoadMesh("builtin/sphere");
 
@@ -570,8 +653,8 @@ void PopulateTitleCourseScenery(core::GameContext &ctx,
     mr.isVisible = true;
   }
 
-  constexpr std::array<XMFLOAT2, 3> kFlagPositions = {
-      {{-5.2f, -48.5f}, {-5.6f, -25.0f}, {8.5f, -15.5f}}};
+  constexpr std::array<XMFLOAT2, 4> kFlagPositions = {
+      {{-5.2f, -48.5f}, {-5.6f, -25.0f}, {8.5f, -15.5f}, {-7.2f, 21.0f}}};
   for (const auto &fp : kFlagPositions) {
     const float groundY =
         SampleGroundHeight(ctx, fp.x, fp.y, layout.terrainOffsetY);
@@ -603,6 +686,41 @@ void PopulateTitleCourseScenery(core::GameContext &ctx,
     holeMr.isTransparent = false;
     holeMr.keepsVisibleAtDistance = true;
     holeMr.isVisible = true;
+  }
+
+  constexpr std::array<XMFLOAT2, 8> kAzaleaCoords = {{
+      {-12.4f, 16.0f}, {-15.8f, 19.5f}, {-11.5f, 22.8f}, {-18.2f, 25.2f},
+      {12.2f, 15.2f},  {15.4f, 18.8f},  {11.8f, 22.2f},  {17.6f, 24.8f},
+  }};
+  for (size_t i = 0; i < kAzaleaCoords.size(); ++i) {
+    const auto &ap = kAzaleaCoords[i];
+    const float idxF = static_cast<float>(i);
+    const float h1 = std::fmod(std::sin(idxF * 31.71f) * 17329.4f, 1.0f);
+    const float u1 = h1 < 0.0f ? (h1 + 1.0f) : h1;
+    const float h2 = std::fmod(std::sin(idxF * 59.17f) * 24183.7f, 1.0f);
+    const float u2 = h2 < 0.0f ? (h2 + 1.0f) : h2;
+    const float groundY =
+        SampleGroundHeight(ctx, ap.x, ap.y, layout.terrainOffsetY);
+    const float scale = 0.95f + 0.40f * u1;
+    const float yaw = u2 * 2.0f * kPi;
+
+    const auto shrub = owner.Create(ctx.world);
+    auto &tr = ctx.world.Add<components::Transform>(shrub);
+    tr.position = {ap.x, groundY - 0.04f, ap.y};
+    tr.scale = {scale, scale, scale};
+    XMStoreFloat4(&tr.rotation,
+                  XMQuaternionRotationRollPitchYaw(0.0f, yaw, 0.0f));
+    auto &mr = ctx.world.Add<components::MeshRenderer>(shrub);
+    mr.mesh = azaleaMesh;
+    mr.shader = sceneryShader;
+    mr.color = {0.94f + 0.10f * u1, 0.86f + 0.16f * u2, 0.88f + 0.12f * u2,
+                1.0f};
+    mr.customFlags = {1.0f, 0.0f, 0.0f, 0.0f};
+    mr.castShadow = true;
+    mr.isTransparent = false;
+    mr.boundsScale = 2.0f;
+    mr.keepsVisibleAtDistance = true;
+    mr.isVisible = true;
   }
 
   constexpr std::array<XMFLOAT2, 2> kStakeCoords = {
