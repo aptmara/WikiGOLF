@@ -38,6 +38,55 @@ float PaperGrain(float2 uv) {
     return frac(sin(dot(p, float2(12.9898f, 78.233f))) * 43758.5453f);
 }
 
+float JigsawHash(float2 p) {
+    return frac(sin(dot(p, float2(127.1f, 311.7f))) * 43758.5453f);
+}
+
+float JigsawEdgeDir(float2 edgeId) {
+    return JigsawHash(edgeId) < 0.5f ? -1.0f : 1.0f;
+}
+
+float JigsawKnob(float t) {
+    float s = sin(t * 3.14159265f);
+    float d = (t - 0.5f) / 0.19f;
+    return s * s * exp(-d * d) * 0.25f;
+}
+
+void EvalJigsawGrid(float2 uv, out float2 pieceId, out float seamDist) {
+    float2 p = uv * float2(10.0f, 6.0f);
+    float2 cell0 = floor(p);
+    float2 f = frac(p);
+
+    float tabL = (cell0.x > 0.5f) ? JigsawEdgeDir(cell0) * JigsawKnob(f.y) : 0.0f;
+    float tabR = (cell0.x < 8.5f)
+                     ? JigsawEdgeDir(cell0 + float2(1.0f, 0.0f)) * JigsawKnob(f.y)
+                     : 0.0f;
+    float tabB = (cell0.y > 0.5f)
+                     ? JigsawEdgeDir(cell0 + float2(37.0f, 19.0f)) * JigsawKnob(f.x)
+                     : 0.0f;
+    float tabT = (cell0.y < 4.5f)
+                     ? JigsawEdgeDir(cell0 + float2(37.0f, 20.0f)) * JigsawKnob(f.x)
+                     : 0.0f;
+
+    float dxL = f.x - tabL;
+    float dxR = (1.0f - f.x) + tabR;
+    float dyB = f.y - tabB;
+    float dyT = (1.0f - f.y) + tabT;
+
+    pieceId = cell0;
+    if (dxL < 0.0f) {
+        pieceId.x -= 1.0f;
+    } else if (dxR < 0.0f) {
+        pieceId.x += 1.0f;
+    } else if (dyB < 0.0f) {
+        pieceId.y -= 1.0f;
+    } else if (dyT < 0.0f) {
+        pieceId.y += 1.0f;
+    }
+
+    seamDist = min(min(abs(dxL), abs(dxR)), min(abs(dyB), abs(dyT)));
+}
+
 /**
  * @brief 3D記事ページ本体およびパズル紙片を描画します。
  * @param input ピクセル入力情報
@@ -109,9 +158,10 @@ SceneOutput main(PS_INPUT input, bool isFront : SV_IsFrontFace) {
     float border = 1.0f - smoothstep(0.012f, 0.018f, min(borderX, borderY));
     albedo = lerp(albedo, float3(0.88f, 0.74f, 0.32f), border * 0.88f);
 
+    float faceWeight = isFront ? 1.0f : 0.42f;
     float3 lit = albedo * (ambient + lightColor * (wrapDiff * 0.54f * shadow + backSSS)) +
-                 float3(1.0f, 0.98f, 0.92f) * paperSpec;
-    lit += envColor * (fresnel * 0.14f + border * 0.36f);
+                 float3(1.0f, 0.98f, 0.92f) * (paperSpec * faceWeight);
+    lit += envColor * (fresnel * 0.14f * faceWeight + border * 0.36f);
 
     float linkGlow = max(ArticleOverlayUv.x, 0.0f);
     if (linkGlow > 0.001f) {
@@ -136,30 +186,36 @@ SceneOutput main(PS_INPUT input, bool isFront : SV_IsFrontFace) {
     }
 
     float morph = saturate(ArticleOverlayUv.w);
-    if (morph > 0.001f) {
-        float jigU = sin(uv.y * 37.7f) * 0.015f;
-        float jigV = cos(uv.x * 37.7f) * 0.015f;
-        float lonLine = 1.0f - smoothstep(0.0f, 0.018f, abs(frac((uv.x + jigU) * 10.0f) - 0.5f));
-        float latLine = 1.0f - smoothstep(0.0f, 0.018f, abs(frac((uv.y + jigV) * 6.0f) - 0.5f));
-        float grid = max(lonLine, latLine);
-        float3 morphGlow = lerp(float3(0.32f, 0.78f, 1.32f),
-                                float3(1.24f, 1.02f, 0.42f), 0.62f);
-        lit = lerp(lit, albedo * 0.90f + float3(0.92f, 0.96f, 1.0f) * 0.10f, morph * 0.24f);
-        lit += morphGlow * (grid * 0.68f + fresnel * 0.34f) * morph;
+    float reveal = saturate(input.color.a);
+    float2 jigsawId = 0.0f;
+    float jigsawSeamDist = 1.0f;
+    if (morph > 0.001f || reveal < 0.999f) {
+        EvalJigsawGrid(uv, jigsawId, jigsawSeamDist);
     }
 
-    float reveal = saturate(input.color.a);
+    if (morph > 0.001f) {
+        float grid = 1.0f - smoothstep(0.012f, 0.034f, jigsawSeamDist);
+        float3 morphGlow = lerp(float3(0.32f, 0.78f, 1.32f),
+                                float3(1.22f, 0.96f, 0.38f), 0.62f);
+        lit = lerp(lit, albedo * 0.90f + float3(0.92f, 0.96f, 1.0f) * 0.10f, morph * 0.24f);
+        lit += morphGlow * (grid * 0.62f + fresnel * 0.34f * faceWeight) * morph;
+    }
+
     if (reveal < 0.999f) {
-        float2 cell = floor(uv * float2(14.0f, 9.0f));
-        float cellRand = frac(sin(dot(cell, float2(127.1f, 311.7f))) * 43758.5453f);
-        float tileOrder = lerp(cellRand, 1.0f - uv.y * 0.45f - abs(uv.x - 0.5f) * 0.45f, 0.52f);
+        float pieceRand = JigsawHash(jigsawId);
+        float tileOrder = lerp(pieceRand, 1.0f - uv.y * 0.45f - abs(uv.x - 0.5f) * 0.45f, 0.52f);
         float cutoff = 1.0f - reveal;
         float delta = tileOrder - cutoff;
         clip(delta);
-        float burn = (1.0f - smoothstep(0.0f, 0.16f, delta)) * smoothstep(0.0f, 0.06f, 1.0f - reveal);
-        float3 edgeTint = lerp(float3(1.16f, 0.76f, 0.14f), float3(0.18f, 0.76f, 1.26f),
-                               step(0.72f, frac(cellRand * 7.3f)));
-        lit = lerp(lit, edgeTint, burn * 0.86f) + edgeTint * (burn * 0.24f);
+        float dissolveNear =
+            (1.0f - smoothstep(0.0f, 0.085f, delta)) * smoothstep(0.0f, 0.06f, 1.0f - reveal);
+        float edgeMask = 1.0f - smoothstep(0.0f, 0.14f, jigsawSeamDist);
+        float edgeBurn = dissolveNear * edgeMask;
+        float bodyShimmer = dissolveNear * 0.18f;
+        float3 edgeTint = lerp(float3(1.22f, 0.90f, 0.30f), float3(0.28f, 0.82f, 1.24f),
+                               step(0.72f, frac(pieceRand * 7.3f)));
+        lit = lerp(lit, edgeTint, saturate(edgeBurn * 0.88f + bodyShimmer)) +
+              edgeTint * (edgeBurn * 0.28f);
     }
 
     return MakeSceneOutput(float4(min(lit, 1.42f), 1.0f), kCameraOnlyVelocity);

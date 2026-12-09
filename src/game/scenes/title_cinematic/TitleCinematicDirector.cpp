@@ -222,11 +222,11 @@ void TitleCinematicDirector::BuildTimelines(core::GameContext &ctx) {
     m_camPosSpline.AddKey(t, {x, y, z});
   }
   m_camPosSpline.AddKey(3.85f, {teeX - 2.45f, teeGroundY + 0.92f, teeZ - 2.95f});
-  m_camPosSpline.AddKey(4.55f, {teeX - 2.10f, teeGroundY + 1.05f, teeZ - 1.35f});
-  m_camPosSpline.AddKey(5.55f, {-3.7f, 2.05f, -37.5f});
+  m_camPosSpline.AddKey(4.55f, {teeX - 2.15f, teeGroundY + 1.12f, teeZ - 1.80f});
+  m_camPosSpline.AddKey(5.55f, {-4.05f, 2.55f, -38.8f});
   m_camPosSpline.AddKey(6.35f, {-3.3f, 1.75f, -32.2f});
   m_camPosSpline.AddKey(
-      7.15f, {-1.55f, m_refs.terrainLayout.pondWaterLevelY + 0.58f, -29.9f});
+      7.15f, {-1.75f, m_refs.terrainLayout.pondWaterLevelY + 0.66f, -30.5f});
   m_camPosSpline.AddKey(
       7.75f, {-1.25f, m_refs.terrainLayout.pondWaterLevelY + 0.96f, -27.6f});
   m_camPosSpline.AddKey(8.45f, {-1.2f, 2.55f, -27.2f});
@@ -246,8 +246,8 @@ void TitleCinematicDirector::BuildTimelines(core::GameContext &ctx) {
     m_camLookSpline.AddKey(t, {x, y, z});
   }
   m_camLookSpline.AddKey(3.20f, {teeX, teeGroundY + 0.50f, teeZ + 0.6f});
-  m_camLookSpline.AddKey(4.20f, {teeX + 0.3f, teeGroundY + 0.65f, teeZ + 1.2f});
-  m_camLookSpline.AddKey(5.65f, {hit0.x, hit0.y + 0.65f, hit0.z});
+  m_camLookSpline.AddKey(4.20f, {teeX + 0.3f, teeGroundY + 0.78f, teeZ + 1.2f});
+  m_camLookSpline.AddKey(5.65f, {hit0.x, hit0.y + 1.25f, hit0.z});
   m_camLookSpline.AddKey(kWaterSkip1Time, skip1Pos);
   m_camLookSpline.AddKey(kWaterSkip2Time, skip2Pos);
   m_camLookSpline.AddKey(8.55f, {hit1.x, hit1.y + 0.75f, hit1.z});
@@ -261,12 +261,12 @@ void TitleCinematicDirector::BuildTimelines(core::GameContext &ctx) {
   m_shotTeeEntity = m_owner.Create(ctx.world);
   auto &teeTr = ctx.world.Add<components::Transform>(m_shotTeeEntity);
   teeTr.position = {teeX, teeGroundY + 0.11f, teeZ};
-  teeTr.scale = {0.06f, 0.24f, 0.06f};
+  teeTr.scale = {0.036f, 0.22f, 0.036f};
   auto &teeMr = ctx.world.Add<components::MeshRenderer>(m_shotTeeEntity);
   teeMr.mesh = ctx.resource.LoadMesh("builtin/cylinder");
   teeMr.shader = ctx.resource.LoadShader(
       "Basic", L"Assets/shaders/BasicVS.hlsl", L"Assets/shaders/BasicPS.hlsl");
-  teeMr.color = {0.96f, 0.96f, 0.92f, 1.0f};
+  teeMr.color = {0.94f, 0.88f, 0.72f, 1.0f};
   teeMr.isVisible = true;
 
   m_shotBallEntity = m_owner.Create(ctx.world);
@@ -831,7 +831,7 @@ bool TitleCinematicDirector::Update(core::GameContext &ctx, float dt) {
   UpdateAudioCues(ctx, prevT, m_time);
 
   const float globeReveal = Smooth(kGlobeAppearTime, kGlobeAppearTime + 0.95f, m_time);
-  const float teeRise = Smooth(kGlobeAppearTime + 0.15f, kGlobeAppearTime + 1.15f, m_time);
+  const float teeRise = Smooth(kGlobeAppearTime, kGlobeAppearTime + 0.72f, m_time);
   const float birthGlow =
       Smooth(kGlobeAppearTime, kGlobeAppearTime + 0.30f, m_time) *
       (1.0f - Smooth(kGlobeAppearTime + 1.15f, kGlobeAppearTime + 2.55f, m_time));
@@ -1158,7 +1158,8 @@ void TitleCinematicDirector::UpdateBallAndRibbons(
   for (size_t a = 0; a < 2; ++a) {
     const float startT = m_pages[a].hitTime;
     const float grow = Smooth(startT, startT + 0.58f, t);
-    const float fade = 1.0f - Smooth(12.2f, 13.4f, t);
+    const float nextHit = m_pages[a + 1].hitTime;
+    const float fade = 1.0f - Smooth(nextHit - 0.38f, nextHit + 0.08f, t);
     const float alpha = grow * fade;
     if (auto *mr =
             ctx.world.Get<components::MeshRenderer>(m_linkArches[a].entity)) {
@@ -1360,7 +1361,7 @@ void TitleCinematicDirector::UpdateBallAndRibbons(
             XMQuaternionRotationAxis(toCam, (t - 13.15f) * 0.16f);
         XMStoreFloat4(&rayTr->rotation, XMQuaternionMultiply(billQ, spinQ));
       }
-      rayMr->color = {1.0f, 1.0f, 1.0f, rayEnv * 0.85f};
+      rayMr->color = {1.0f, 0.94f, 0.80f, rayEnv * 0.62f};
     }
   }
 }
@@ -1374,7 +1375,7 @@ void TitleCinematicDirector::UpdateArticlePages(core::GameContext &ctx,
   constexpr float kLiftSwirl[3] = {1.10f, 1.35f, 0.35f};
   constexpr float kForwardSwirl[3] = {0.40f, 0.40f, -0.35f};
 
-  const float morph = Smooth(10.85f, 13.35f, t);
+  const float morph = Smooth(10.85f, 13.20f, t);
   const float handoffFade = 1.0f - Smooth(13.25f, 14.05f, t);
   const float unifiedSpin = 0.35f * Smooth(11.60f, 13.95f, t);
   const XMFLOAT3 targetCenter{0.0f, 2.70f, 0.0f};
@@ -2078,7 +2079,7 @@ void TitleCinematicDirector::UpdatePostProcess(core::GameContext &ctx, float t) 
   const float baseBloom = 0.22f * (1.0f - endMix) + 0.18f * endMix;
   const float bloom =
       baseBloom + 0.20f * impactPulse * (1.0f - endMix) + 0.065f * climaxBell;
-  const float bloomThresh = 0.72f * (1.0f - endMix) + 0.76f * endMix;
+  const float bloomThresh = 0.86f * (1.0f - endMix) + 0.92f * endMix;
   const float bloomSpread = (1.35f + 0.35f * impactPulse) * (1.0f - endMix) + 1.15f * endMix;
 
   ctx.postProcess->SetColorGrading(tint, 1.0f, sat, contrast);
@@ -2093,7 +2094,7 @@ void TitleCinematicDirector::ResetTitlePostProcess(core::GameContext &ctx) {
   }
   ctx.postProcess->SetColorGrading({1.0f, 1.0f, 1.0f}, 1.0f, 1.04f, 1.02f);
   ctx.postProcess->SetVignette(0.18f, 0.75f, 0.48f);
-  ctx.postProcess->SetBloom(0.18f, 0.76f, 1.15f);
+  ctx.postProcess->SetBloom(0.18f, 0.92f, 1.15f);
   ctx.postProcess->SetCinematicEffects(0.0f, 0.0f);
 }
 
