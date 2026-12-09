@@ -137,6 +137,25 @@ int main() {
     EvaluatePageToSphereMorph(0.5f, 0.5f, kWidth, kHeight, kRadius, 1.0f, 1.5f, pos, norm);
     Check(NearlyEqual(pos.z, -kRadius) && NearlyEqual(norm.z, -1.0f),
           "sphere front center faces camera (-Z)");
+
+    constexpr float kTwoPiThirds = 2.0943951f;
+    XMFLOAT3 secPos{}, secNorm{};
+    EvaluatePageToSphereSectorMorph(0.5f, 0.5f, kWidth, kHeight, kRadius, 1.0f,
+                                    2.32f, 0.0f, 0.24f, secPos, secNorm);
+    Check(NearlyEqual(secPos.z, -kRadius) && NearlyEqual(secNorm.z, -1.0f),
+          "front sector center faces camera (-Z)");
+
+    XMFLOAT3 leftPos{}, rightPos{};
+    EvaluatePageToSphereSectorMorph(0.5f, 0.5f, kWidth, kHeight, kRadius, 1.0f,
+                                    2.32f, -kTwoPiThirds, 0.24f, leftPos, secNorm);
+    EvaluatePageToSphereSectorMorph(0.5f, 0.5f, kWidth, kHeight, kRadius, 1.0f,
+                                    2.32f, kTwoPiThirds, 0.24f, rightPos, secNorm);
+    Check(leftPos.x < -0.5f && rightPos.x > 0.5f && leftPos.z > 0.0f &&
+              rightPos.z > 0.0f,
+          "left and right 120-degree sectors cover back hemispheres");
+    Check(NearlyEqual(Length(leftPos), kRadius, 0.01f) &&
+              NearlyEqual(Length(rightPos), kRadius, 0.01f),
+          "sector morph places centers on target radius");
   }
 
   {

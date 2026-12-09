@@ -252,8 +252,10 @@ namespace detail {
 
 inline DirectX::XMFLOAT3 EvaluateMorphPoint(float u, float v, float width,
                                             float height, float radius,
-                                            float morphAlpha,
-                                            float swirlTurns) {
+                                            float morphAlpha, float swirlTurns,
+                                            float sectorSpanRad = 6.28318530718f,
+                                            float centerThetaRad = 0.0f,
+                                            float latScale = 1.0f) {
   constexpr float kPi = 3.14159265358979323846f;
   const float a = std::clamp(morphAlpha, 0.0f, 1.0f);
   const float s = a * a * (3.0f - 2.0f * a);
@@ -264,14 +266,61 @@ inline DirectX::XMFLOAT3 EvaluateMorphPoint(float u, float v, float width,
 
   const float swirl = swirlTurns * 2.0f * kPi * std::sin(a * kPi) *
                       (0.5f + 0.5f * std::sin(v * kPi));
-  const float theta = (u - 0.5f) * 2.0f * kPi + swirl;
-  const float phi = (0.5f - v) * kPi;
+  const float theta = centerThetaRad + (u - 0.5f) * sectorSpanRad + swirl;
+  const float phi = (0.5f - v) * (latScale * kPi);
   const float cosPhi = std::cos(phi);
   const float x1 = radius * cosPhi * std::sin(theta);
   const float y1 = radius * std::sin(phi);
   const float z1 = -radius * cosPhi * std::cos(theta);
 
   return {x0 + (x1 - x0) * s, y0 + (y1 - y0) * s, z0 + (z1 - z0) * s};
+}
+
+inline void EvaluateMorphWithNormal(float u, float v, float width, float height,
+                                    float radius, float morphAlpha,
+                                    float swirlTurns, float sectorSpanRad,
+                                    float centerThetaRad, float latScale,
+                                    DirectX::XMFLOAT3 &outPos,
+                                    DirectX::XMFLOAT3 &outNormal) {
+  using namespace DirectX;
+  outPos = EvaluateMorphPoint(u, v, width, height, radius, morphAlpha,
+                              swirlTurns, sectorSpanRad, centerThetaRad,
+                              latScale);
+
+  constexpr float kEps = 1.0e-3f;
+  const float u0 = std::max(0.0f, u - kEps);
+  const float u1 = std::min(1.0f, u + kEps);
+  const float v0 = std::max(0.0f, v - kEps);
+  const float v1 = std::min(1.0f, v + kEps);
+
+  const XMFLOAT3 pu0 = EvaluateMorphPoint(u0, v, width, height, radius,
+                                          morphAlpha, swirlTurns, sectorSpanRad,
+                                          centerThetaRad, latScale);
+  const XMFLOAT3 pu1 = EvaluateMorphPoint(u1, v, width, height, radius,
+                                          morphAlpha, swirlTurns, sectorSpanRad,
+                                          centerThetaRad, latScale);
+  const XMFLOAT3 pv0 = EvaluateMorphPoint(u, v0, width, height, radius,
+                                          morphAlpha, swirlTurns, sectorSpanRad,
+                                          centerThetaRad, latScale);
+  const XMFLOAT3 pv1 = EvaluateMorphPoint(u, v1, width, height, radius,
+                                          morphAlpha, swirlTurns, sectorSpanRad,
+                                          centerThetaRad, latScale);
+
+  const XMVECTOR dPdu = XMVectorSubtract(XMLoadFloat3(&pu1), XMLoadFloat3(&pu0));
+  const XMVECTOR dPdv = XMVectorSubtract(XMLoadFloat3(&pv1), XMLoadFloat3(&pv0));
+  XMVECTOR n = XMVector3Cross(dPdu, dPdv);
+  if (XMVectorGetX(XMVector3LengthSq(n)) < 1.0e-10f) {
+    const float len = std::sqrt(outPos.x * outPos.x + outPos.y * outPos.y +
+                                outPos.z * outPos.z);
+    if (len > 1.0e-5f) {
+      outNormal = {outPos.x / len, outPos.y / len, outPos.z / len};
+    } else {
+      outNormal = {0.0f, 0.0f, -1.0f};
+    }
+    return;
+  }
+  n = XMVector3Normalize(n);
+  XMStoreFloat3(&outNormal, n);
 }
 
 } // namespace detail
@@ -293,40 +342,32 @@ inline void EvaluatePageToSphereMorph(float u, float v, float width,
                                       float morphAlpha, float swirlTurns,
                                       DirectX::XMFLOAT3 &outPos,
                                       DirectX::XMFLOAT3 &outNormal) {
-  using namespace DirectX;
-  outPos = detail::EvaluateMorphPoint(u, v, width, height, radius, morphAlpha,
-                                       swirlTurns);
+  detail::EvaluateMorphWithNormal(u, v, width, height, radius, morphAlpha,
+                                  swirlTurns, 6.28318530718f, 0.0f, 1.0f,
+                                  outPos, outNormal);
+}
 
-  constexpr float kEps = 1.0e-3f;
-  const float u0 = std::max(0.0f, u - kEps);
-  const float u1 = std::min(1.0f, u + kEps);
-  const float v0 = std::max(0.0f, v - kEps);
-  const float v1 = std::min(1.0f, v + kEps);
-
-  const XMFLOAT3 pu0 = detail::EvaluateMorphPoint(u0, v, width, height, radius,
-                                                  morphAlpha, swirlTurns);
-  const XMFLOAT3 pu1 = detail::EvaluateMorphPoint(u1, v, width, height, radius,
-                                                  morphAlpha, swirlTurns);
-  const XMFLOAT3 pv0 = detail::EvaluateMorphPoint(u, v0, width, height, radius,
-                                                  morphAlpha, swirlTurns);
-  const XMFLOAT3 pv1 = detail::EvaluateMorphPoint(u, v1, width, height, radius,
-                                                  morphAlpha, swirlTurns);
-
-  const XMVECTOR dPdu = XMVectorSubtract(XMLoadFloat3(&pu1), XMLoadFloat3(&pu0));
-  const XMVECTOR dPdv = XMVectorSubtract(XMLoadFloat3(&pv1), XMLoadFloat3(&pv0));
-  XMVECTOR n = XMVector3Cross(dPdu, dPdv);
-  if (XMVectorGetX(XMVector3LengthSq(n)) < 1.0e-10f) {
-    const float len = std::sqrt(outPos.x * outPos.x + outPos.y * outPos.y +
-                                outPos.z * outPos.z);
-    if (len > 1.0e-5f) {
-      outNormal = {outPos.x / len, outPos.y / len, outPos.z / len};
-    } else {
-      outNormal = {0.0f, 0.0f, -1.0f};
-    }
-    return;
-  }
-  n = XMVector3Normalize(n);
-  XMStoreFloat3(&outNormal, n);
+/**
+ * @brief 指定経度セクター角の球帯へモーフィング位置と単位法線を算出します。
+ * @param u テクスチャU座標 [0, 1]
+ * @param v テクスチャV座標 [0, 1]
+ * @param width 平面状態でのページ幅
+ * @param height 平面状態でのページ高さ
+ * @param radius 球面状態での半径
+ * @param morphAlpha 変形率 (0: 平面, 1: 球面)
+ * @param sectorSpanRad 球面収束時の経度幅（ラジアン）
+ * @param centerThetaRad 球面収束時の中心経度角（ラジアン）
+ * @param swirlTurns 変形途中の螺旋ひねり回数
+ * @param outPos 算出されたローカル座標
+ * @param outNormal 算出された単位法線ベクトル
+ */
+inline void EvaluatePageToSphereSectorMorph(
+    float u, float v, float width, float height, float radius, float morphAlpha,
+    float sectorSpanRad, float centerThetaRad, float swirlTurns,
+    DirectX::XMFLOAT3 &outPos, DirectX::XMFLOAT3 &outNormal) {
+  detail::EvaluateMorphWithNormal(u, v, width, height, radius, morphAlpha,
+                                  swirlTurns, sectorSpanRad, centerThetaRad,
+                                  0.86f, outPos, outNormal);
 }
 
 /** @brief 2Dばね格子による離散波動布シミュレーション */

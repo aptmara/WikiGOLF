@@ -75,7 +75,8 @@ void TitleArticlePageMesh::TriggerImpact(const DirectX::XMFLOAT2 &impactUv,
 
 void TitleArticlePageMesh::Update(core::GameContext &ctx, float dt, float time,
                                   float windStrength, float morphAlpha,
-                                  float curlAmount, float unfoldAlpha) {
+                                  float curlAmount, float unfoldAlpha,
+                                  float sectorSpanRad, float centerThetaRad) {
   using namespace DirectX;
   if (dt > 0.0f) {
     m_cloth.Step(dt, time, windStrength);
@@ -99,8 +100,9 @@ void TitleArticlePageMesh::Update(core::GameContext &ctx, float dt, float time,
       const size_t idx = static_cast<size_t>(r) * stride + c;
 
       XMFLOAT3 pos{}, morphNorm{};
-      EvaluatePageToSphereMorph(u, v, m_width, m_height, m_sphereRadius,
-                                morphAlpha, 0.42f, pos, morphNorm);
+      EvaluatePageToSphereSectorMorph(u, v, m_width, m_height, m_sphereRadius,
+                                      morphAlpha, sectorSpanRad, centerThetaRad,
+                                      0.24f, pos, morphNorm);
 
       if (unfold < 0.999f) {
         pos.x *= scaleX;

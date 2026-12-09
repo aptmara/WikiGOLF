@@ -75,5 +75,17 @@ SceneOutput main(PS_INPUT input) {
     float rim = pow(1.0f - saturate(dot(N, V)), 3.8f) * 0.18f;
     lit += float3(1.0f, 0.99f, 0.94f) * spec + float3(1.0f, 0.96f, 0.86f) * rim;
 
-    return MakeSceneOutput(float4(min(lit, 1.18f), input.color.a), kCameraOnlyVelocity);
+    float birthGlow = saturate(ArticleOverlayUv.x);
+    if (birthGlow > 0.001f) {
+        float sweepY = saturate(ArticleOverlayUv.y);
+        float band = exp(-pow((input.worldPos.y - (2.70f + (sweepY - 0.5f) * 3.4f)) * 2.2f, 2.0f));
+        float ndv = saturate(dot(N, V));
+        float fresnelBirth = pow(1.0f - ndv, 2.3f);
+        lit *= lerp(1.0f, 0.88f, birthGlow * (1.0f - fresnelBirth));
+        lit += float3(1.12f, 0.80f, 0.22f) * fresnelBirth * birthGlow * 0.54f;
+        lit += float3(0.38f, 0.82f, 1.18f) * band * birthGlow * 0.34f * (1.0f - ndv * 0.45f);
+    }
+
+    float maxCap = lerp(1.18f, 1.28f, birthGlow);
+    return MakeSceneOutput(float4(min(lit, maxCap), input.color.a), kCameraOnlyVelocity);
 }

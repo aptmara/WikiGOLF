@@ -142,5 +142,19 @@ SceneOutput main(PS_INPUT input, bool isFront : SV_IsFrontFace) {
         lit += morphGlow * (grid * 0.82f + fresnel * 0.72f) * morph;
     }
 
-    return MakeSceneOutput(float4(min(lit, 1.42f), input.color.a), kCameraOnlyVelocity);
+    float reveal = saturate(input.color.a);
+    if (reveal < 0.999f) {
+        float2 cell = floor(uv * float2(14.0f, 9.0f));
+        float cellRand = frac(sin(dot(cell, float2(127.1f, 311.7f))) * 43758.5453f);
+        float tileOrder = lerp(cellRand, 1.0f - uv.y * 0.45f - abs(uv.x - 0.5f) * 0.45f, 0.52f);
+        float cutoff = 1.0f - reveal;
+        float delta = tileOrder - cutoff;
+        clip(delta);
+        float burn = (1.0f - smoothstep(0.0f, 0.16f, delta)) * smoothstep(0.0f, 0.06f, 1.0f - reveal);
+        float3 edgeTint = lerp(float3(1.16f, 0.76f, 0.14f), float3(0.18f, 0.76f, 1.26f),
+                               step(0.72f, frac(cellRand * 7.3f)));
+        lit = lerp(lit, edgeTint, burn * 0.86f) + edgeTint * (burn * 0.24f);
+    }
+
+    return MakeSceneOutput(float4(min(lit, 1.42f), 1.0f), kCameraOnlyVelocity);
 }

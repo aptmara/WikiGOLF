@@ -182,6 +182,7 @@ private:
   std::vector<std::pair<float, DirectX::XMFLOAT3>> m_clubTrailSamples;
   std::array<RibbonStrip, 2> m_linkArches;
   std::array<RibbonStrip, 4> m_windRibbons;
+  std::array<RibbonStrip, 2> m_orbitalRings;
 
   std::vector<PaperShard> m_shards;
   std::vector<ecs::Entity> m_grassParticles;

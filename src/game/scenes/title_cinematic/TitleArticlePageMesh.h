@@ -51,7 +51,8 @@ public:
    * @brief バネ布物理・巻物展開・ページめくり・球面モーフィングを評価して頂点を更新します。
    */
   void Update(core::GameContext &ctx, float dt, float time, float windStrength,
-              float morphAlpha, float curlAmount, float unfoldAlpha);
+              float morphAlpha, float curlAmount, float unfoldAlpha,
+              float sectorSpanRad = 6.2831853f, float centerThetaRad = 0.0f);
 
   /** @brief リンクUV位置が指定ワールド座標に一致するページ中心座標を算出します。 */
   static DirectX::XMFLOAT3 ComputeCenterForLinkPoint(
