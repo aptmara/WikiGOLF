@@ -51,7 +51,8 @@ void AccumulateSkipGradient(float2 wp, float2 center, float age, float speed,
 
     grad += dir * ((slope1 + slope2) * 0.062f * strength);
     float crest = max(0.0f, cos(d1 * 5.2f)) * env1 + max(0.0f, cos(d2 * 4.8f)) * env2;
-    foam += saturate(crest * 0.58f);
+    float splashCore = exp(-r * r * 2.2f) * exp(-age * 2.6f);
+    foam += saturate(pow(saturate(crest), 2.8f) * 0.42f + splashCore * 0.55f);
 }
 
 /**
@@ -71,12 +72,12 @@ SceneOutput main(PS_INPUT input) {
     float2 wp = input.worldPos.xz;
 
     float2 grad = float2(
-        cos(wp.x * 2.3f + wp.y * 0.9f + time * 1.9f) * 0.055f +
-            cos(wp.x * 4.8f - wp.y * 3.1f - time * 2.7f) * 0.032f +
-            cos(wp.x * 9.5f + wp.y * 6.4f + time * 3.8f) * 0.015f,
-        sin(wp.y * 2.6f - wp.x * 1.1f - time * 1.6f) * 0.052f +
-            sin(wp.y * 5.2f + wp.x * 2.7f + time * 2.4f) * 0.028f +
-            sin(wp.y * 10.2f - wp.x * 5.8f - time * 3.4f) * 0.014f);
+        cos(wp.x * 2.3f + wp.y * 0.9f + time * 1.9f) * 0.022f +
+            cos(wp.x * 4.8f - wp.y * 3.1f - time * 2.7f) * 0.015f +
+            cos(wp.x * 9.5f + wp.y * 6.4f + time * 3.8f) * 0.009f,
+        sin(wp.y * 2.6f - wp.x * 1.1f - time * 1.6f) * 0.020f +
+            sin(wp.y * 5.2f + wp.x * 2.7f + time * 2.4f) * 0.013f +
+            sin(wp.y * 10.2f - wp.x * 5.8f - time * 3.4f) * 0.008f);
 
     float foam = 0.0f;
     float2 skip1XZ = ArticleOverlayUv.xy;
@@ -99,7 +100,7 @@ SceneOutput main(PS_INPUT input) {
             float perp = length(rel - dir * clamp(along, 0.0f, segLen));
             float wakeMask = exp(-perp * perp * 6.5f) *
                              (1.0f - smoothstep(0.6f, 4.5f, skip1Age));
-            foam += wakeMask * 0.36f;
+            foam += wakeMask * 0.24f;
         }
     }
 
@@ -107,13 +108,29 @@ SceneOutput main(PS_INPUT input) {
     float3 V = normalize(CameraPos.xyz - input.worldPos);
     float3 L = normalize(-LightDir.xyz);
 
-    float fresnel = 0.06f + 0.90f * pow(1.0f - saturate(dot(N, V)), 4.2f);
+    float fresnel = 0.08f + 0.88f * pow(1.0f - saturate(dot(N, V)), 3.8f);
     float3 R = reflect(-V, N);
+    float3 rDir = normalize(R);
     float3 envRefl = g_EnvMap.Sample(g_Sampler, R).rgb;
 
+    float rSun = saturate(dot(rDir, L));
+    envRefl += float3(1.08f, 0.96f, 0.78f) * (pow(rSun, 24.0f) * 0.22f + pow(rSun, 180.0f) * 0.65f);
+
+    float az = atan2(R.z, R.x);
+    float ridgeH = 0.14f + 0.05f * sin(az * 3.0f + 0.7f) + 0.03f * sin(az * 9.0f - 1.2f);
+    float hillMask = 1.0f - smoothstep(ridgeH - 0.04f, ridgeH + 0.04f, R.y);
+    float3 hillRefl = lerp(float3(0.09f, 0.24f, 0.10f),
+                           float3(0.18f, 0.39f, 0.14f), saturate(R.y * 5.0f + 0.2f));
+    envRefl = lerp(envRefl, hillRefl, hillMask * 0.68f);
+
+    float pDot0 = saturate(dot(rDir, normalize(float3(-0.4f, 2.95f, -30.6f) - input.worldPos)));
+    float pDot1 = saturate(dot(rDir, normalize(float3(2.6f, 3.45f, -19.8f) - input.worldPos)));
+    float pageRefl = pow(pDot0, 22.0f) + pow(pDot1, 22.0f);
+    envRefl += float3(0.95f, 0.97f, 1.02f) * pageRefl * 0.28f;
+
     float shallowFactor = smoothstep(0.25f, 0.92f, organicR);
-    float3 deepCol = float3(0.03f, 0.21f, 0.36f);
-    float3 shallowCol = float3(0.14f, 0.50f, 0.58f);
+    float3 deepCol = float3(0.02f, 0.16f, 0.28f);
+    float3 shallowCol = float3(0.12f, 0.44f, 0.48f);
     float shadow = SampleShadow(input.shadowPosition, N, LightDir.xyz, ShadowParams.x);
     float causticWave = sin(wp.x * 2.4f + time * 1.7f) *
                         cos(wp.y * 2.6f - time * 1.4f) * 0.5f + 0.5f;
@@ -124,8 +141,8 @@ SceneOutput main(PS_INPUT input) {
                        float3(0.22f, 0.68f, 0.72f) * caustic;
 
     float3 H = normalize(L + V);
-    float specSharp = pow(saturate(dot(N, H)), 220.0f) * 1.75f * shadow;
-    float specBroad = pow(saturate(dot(N, H)), 42.0f) * 0.28f * shadow;
+    float specSharp = pow(saturate(dot(N, H)), 320.0f) * 2.15f * shadow;
+    float specBroad = pow(saturate(dot(N, H)), 48.0f) * 0.20f * shadow;
     float shoreFoam = smoothstep(0.76f, 0.93f, organicR) *
                       (1.0f - smoothstep(0.93f, 1.0f, organicR)) * 0.16f;
     float3 foamCol = float3(0.92f, 0.97f, 1.0f) * saturate(foam + shoreFoam);

@@ -179,6 +179,7 @@ private:
   std::array<PageActor, 3> m_pages;
   RibbonStrip m_ballRibbon;
   RibbonStrip m_clubRibbon;
+  RibbonStrip m_impactShockRing;
   std::vector<std::pair<float, DirectX::XMFLOAT3>> m_clubTrailSamples;
   std::array<RibbonStrip, 2> m_linkArches;
   std::array<RibbonStrip, 4> m_windRibbons;

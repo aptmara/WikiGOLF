@@ -80,9 +80,9 @@ PS_INPUT main(VS_INPUT input) {
     float4 worldPos = mul(float4(input.position, 1.0f), World);
     float time = LightDir.w;
 
-    float h = sin(worldPos.x * 1.15f + time * 1.45f) * 0.011f +
-              cos(worldPos.z * 1.35f - time * 1.15f) * 0.009f +
-              sin((worldPos.x * 0.7f - worldPos.z * 0.8f) * 1.6f + time * 2.1f) * 0.005f;
+    float h = sin(worldPos.x * 1.15f + time * 1.45f) * 0.0055f +
+              cos(worldPos.z * 1.35f - time * 1.15f) * 0.0045f +
+              sin((worldPos.x * 0.7f - worldPos.z * 0.8f) * 1.6f + time * 2.1f) * 0.0028f;
 
     float2 skip1XZ = ArticleOverlayUv.xy;
     float2 skip2XZ = MaterialFlags.zw;
@@ -90,7 +90,7 @@ PS_INPUT main(VS_INPUT input) {
     float skip2Age = ArticleOverlayUv.w;
 
     h += EvalSkipWave(worldPos.xz, skip1XZ, skip1Age, 6.0f, 0.095f);
-    h += EvalSkipWave(worldPos.xz, skip2XZ, skip2Age, 5.6f, 0.085f);
+    h += EvalSkipWave(worldPos.xz, skip2XZ, skip2Age, 5.6f, 0.088f);
     h += EvalKelvinWake(worldPos.xz, skip1XZ, skip2XZ, skip1Age, skip2Age);
 
     worldPos.y += h;

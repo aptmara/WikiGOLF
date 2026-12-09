@@ -416,6 +416,7 @@ void TitleCinematicDirector::CreateRibbonsAndPond(core::GameContext &ctx) {
 
   m_ballRibbon = CreateRibbonStrip(ctx, 64, ribbonShader);
   m_clubRibbon = CreateRibbonStrip(ctx, 20, ribbonShader);
+  m_impactShockRing = CreateRibbonStrip(ctx, 32, ribbonShader);
   for (auto &arch : m_linkArches) {
     arch = CreateRibbonStrip(ctx, 32, ribbonShader);
   }
@@ -660,7 +661,7 @@ void TitleCinematicDirector::CreateShardsAndParticles(core::GameContext &ctx) {
     auto &mr = ctx.world.Add<components::MeshRenderer>(e);
     mr.mesh = cylMesh;
     mr.shader = particleShader;
-    mr.customFlags = {game::particle::shape::kGroundRing, 0.72f, 0.0f, 0.0f};
+    mr.customFlags = {game::particle::shape::kGroundRing, 0.90f, 0.0f, 0.0f};
     mr.color = {0.85f, 0.95f, 1.0f, 0.0f};
     mr.isTransparent = true;
     mr.blendMode = components::BlendMode::Alpha;
@@ -866,8 +867,11 @@ void TitleCinematicDirector::UpdateCamera(core::GameContext &ctx, float t) {
   const XMVECTOR acc = XMLoadFloat3(&posSample.acceleration);
   const float lateralAccel = XMVectorGetX(XMVector3Dot(acc, right));
   const float bankMask = (1.0f - Smooth(12.2f, 15.0f, t));
+  const float glideRoll =
+      std::sin(t * 2.15f) * 0.055f * Smooth(0.15f, 0.65f, t) *
+      (1.0f - Smooth(2.35f, 3.15f, t));
   const float bankAngle =
-      std::clamp(-lateralAccel * 0.028f, -0.16f, 0.16f) * bankMask;
+      std::clamp(-lateralAccel * 0.028f, -0.16f, 0.16f) * bankMask + glideRoll;
   const XMVECTOR bankedUp = XMVector3Rotate(
       worldUp, XMQuaternionRotationAxis(fwd, bankAngle));
 
@@ -1196,6 +1200,53 @@ void TitleCinematicDirector::UpdateBallAndRibbons(
                              : XMFLOAT4{0.42f, 0.94f, 1.48f, orbEnv * 0.62f};
     const float w = r == 0 ? 0.088f : 0.072f;
     UpdateRibbonGeometry(ctx, m_orbitalRings[r], pts, camPos, w, w, col, col);
+  }
+
+  if (auto *shockMr =
+          ctx.world.Get<components::MeshRenderer>(m_impactShockRing.entity)) {
+    const float shockAge = t - kShotImpactTime;
+    shockMr->isVisible = shockAge >= 0.0f && shockAge < 0.42f;
+    if (shockMr->isVisible) {
+      const auto launchSample =
+          m_ballSpline.Evaluate(kShotImpactTime + 0.02f);
+      XMVECTOR launchDir = XMLoadFloat3(&launchSample.tangent);
+      if (XMVectorGetX(XMVector3LengthSq(launchDir)) < 1.0e-6f) {
+        launchDir = XMVectorSet(0.0f, 0.3f, 1.0f, 0.0f);
+      }
+      launchDir = XMVector3Normalize(launchDir);
+      XMVECTOR refUp = XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f);
+      if (std::abs(XMVectorGetX(XMVector3Dot(launchDir, refUp))) > 0.96f) {
+        refUp = XMVectorSet(1.0f, 0.0f, 0.0f, 0.0f);
+      }
+      const XMVECTOR uAxis = XMVector3Normalize(XMVector3Cross(refUp, launchDir));
+      const XMVECTOR vAxis = XMVector3Normalize(XMVector3Cross(launchDir, uAxis));
+
+      const XMFLOAT3 teeBallOrigin{teeX, teeGroundY + 0.24f, teeZ};
+      const XMVECTOR centerVec = XMVectorAdd(
+          XMLoadFloat3(&teeBallOrigin),
+          XMVectorScale(launchDir, 0.12f + shockAge * 2.2f));
+      const float r = 0.14f + Smooth(0.0f, 0.42f, shockAge) * 1.10f;
+
+      std::vector<XMFLOAT3> pts;
+      pts.reserve(m_impactShockRing.segmentCount + 1);
+      for (size_t i = 0; i <= m_impactShockRing.segmentCount; ++i) {
+        const float ang =
+            (static_cast<float>(i) /
+             static_cast<float>(m_impactShockRing.segmentCount)) *
+            2.0f * kPi;
+        const XMVECTOR offset = XMVectorAdd(
+            XMVectorScale(uAxis, std::cos(ang) * r),
+            XMVectorScale(vAxis, std::sin(ang) * r));
+        XMFLOAT3 p{};
+        XMStoreFloat3(&p, XMVectorAdd(centerVec, offset));
+        pts.push_back(p);
+      }
+      const float shockFade = 1.0f - Smooth(0.06f, 0.42f, shockAge);
+      const float w = 0.095f * (0.35f + 0.65f * shockFade);
+      const XMFLOAT4 shockCol{1.45f, 1.28f, 0.72f, shockFade * 0.88f};
+      UpdateRibbonGeometry(ctx, m_impactShockRing, pts, camPos, w, w, shockCol,
+                           shockCol);
+    }
   }
 }
 
@@ -1567,8 +1618,8 @@ void TitleCinematicDirector::UpdateShardsAndParticles(
     const size_t group = r / 2;
     const size_t ringInGroup = r % 2;
     const float ringAge =
-        (t - skipTimes[group]) - static_cast<float>(ringInGroup) * 0.18f;
-    const bool ringActive = ringAge >= 0.0f && ringAge < 1.85f;
+        (t - skipTimes[group]) - static_cast<float>(ringInGroup) * 0.16f;
+    const bool ringActive = ringAge >= 0.0f && ringAge < 1.05f;
     auto *mr = ctx.world.Get<components::MeshRenderer>(m_waterRings[r]);
     auto *tr = ctx.world.Get<components::Transform>(m_waterRings[r]);
     if (!mr || !tr) {
@@ -1576,9 +1627,9 @@ void TitleCinematicDirector::UpdateShardsAndParticles(
     }
     mr->isVisible = ringActive;
     if (ringActive) {
-      const float ringFade = 1.0f - Smooth(0.25f, 1.85f, ringAge);
-      const float dia = 1.25f + ringAge * 4.0f;
-      mr->color = {0.88f, 0.96f, 1.0f, ringFade * (group == 0 ? 0.72f : 0.64f)};
+      const float ringFade = 1.0f - Smooth(0.18f, 1.05f, ringAge);
+      const float dia = 0.42f + Smooth(0.0f, 1.05f, ringAge) * 1.45f;
+      mr->color = {0.88f, 0.96f, 1.0f, ringFade * (group == 0 ? 0.50f : 0.44f)};
       tr->position = {skipOrigins[group].x,
                       m_refs.terrainLayout.pondWaterLevelY + 0.03f,
                       skipOrigins[group].z};
@@ -1658,18 +1709,19 @@ void TitleCinematicDirector::UpdateShardsAndParticles(
       continue;
     }
     const bool isMist = (i >= 22);
+    const float dTime = divotAge + 0.045f;
     const float divotFade = 1.0f - Smooth(0.25f, 1.10f, divotAge);
     mr->color.w = divotFade * (isMist ? 0.42f : 0.92f);
     const float spreadAngle =
         ((static_cast<float>(i % 7) - 3.0f) / 3.0f) * 0.72f + 0.20f;
     const float speed =
-        (isMist ? 1.4f : 2.6f) + static_cast<float>(i % 5) * 0.75f;
-    const float vy = (isMist ? 1.8f : 3.4f) + static_cast<float>(i % 4) * 0.65f;
-    tr->position = {divotTeeX + std::sin(spreadAngle) * speed * divotAge,
-                    divotBaseY + vy * divotAge - 6.2f * divotAge * divotAge * 0.5f,
-                    divotTeeZ + std::cos(spreadAngle) * speed * divotAge};
+        (isMist ? 1.9f : 3.3f) + static_cast<float>(i % 5) * 0.75f;
+    const float vy = (isMist ? 2.4f : 4.3f) + static_cast<float>(i % 4) * 0.65f;
+    tr->position = {divotTeeX + std::sin(spreadAngle) * speed * dTime,
+                    divotBaseY + vy * dTime - 6.2f * dTime * dTime * 0.5f,
+                    divotTeeZ + std::cos(spreadAngle) * speed * dTime};
     const XMVECTOR roll = XMQuaternionRotationAxis(
-        XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f), divotAge * (isMist ? 1.2f : 8.5f) + static_cast<float>(i));
+        XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f), dTime * (isMist ? 1.2f : 8.5f) + static_cast<float>(i));
     XMStoreFloat4(&tr->rotation, XMQuaternionMultiply(XMLoadFloat4(&camRot), roll));
     if (isMist) {
       const float sz = 0.16f + Smooth(0.0f, 1.10f, divotAge) * 0.26f;
@@ -2113,6 +2165,7 @@ void TitleCinematicDirector::SkipToEnd(core::GameContext &ctx) {
   m_clubTrailSamples.clear();
   for (const auto e : {m_shotBallEntity, m_shotTeeEntity, m_golferEntity,
                        m_ballRibbon.entity, m_clubRibbon.entity,
+                       m_impactShockRing.entity,
                        m_linkArches[0].entity, m_linkArches[1].entity,
                        m_windRibbons[0].entity, m_windRibbons[1].entity,
                        m_windRibbons[2].entity, m_windRibbons[3].entity,
