@@ -722,7 +722,7 @@ void PopulateTitleCourseScenery(core::GameContext &ctx,
   constexpr std::array<XMFLOAT2, 12> kAzaleaCoords = {{
       {-12.4f, 16.0f}, {-15.8f, 19.5f}, {-11.5f, 22.8f}, {-18.2f, 25.2f},
       {12.2f, 15.2f},  {15.4f, 18.8f},  {11.8f, 22.2f},  {17.6f, 24.8f},
-      {-12.8f, -50.5f}, {12.5f, -49.0f}, {-12.2f, -41.5f}, {12.8f, -41.0f},
+      {-14.8f, -51.5f}, {13.8f, -49.5f}, {-13.6f, -41.5f}, {13.8f, -41.0f},
   }};
   for (size_t i = 0; i < kAzaleaCoords.size(); ++i) {
     const auto &ap = kAzaleaCoords[i];
@@ -733,7 +733,7 @@ void PopulateTitleCourseScenery(core::GameContext &ctx,
     const float u2 = h2 < 0.0f ? (h2 + 1.0f) : h2;
     const float groundY =
         SampleGroundHeight(ctx, ap.x, ap.y, layout.terrainOffsetY);
-    const float scale = 0.95f + 0.40f * u1;
+    const float scale = (i >= 8) ? (0.62f + 0.16f * u1) : (0.95f + 0.40f * u1);
     const float yaw = u2 * 2.0f * kPi;
 
     const auto shrub = owner.Create(ctx.world);

@@ -1304,7 +1304,7 @@ void TitleCinematicDirector::CreateAzaleaPetals(core::GameContext &ctx) {
     mr.mesh = m_azaleaPetalMesh;
     mr.shader = sceneryShader;
     mr.color = kTints[i % 3];
-    mr.customFlags = {0.0f, 0.0f, 0.0f, 0.0f};
+    mr.customFlags = {1.0f, 1.0f, 0.0f, 0.0f};
     mr.twoSided = true;
     mr.castShadow = false;
     mr.isTransparent = false;
@@ -1864,7 +1864,7 @@ void TitleCinematicDirector::UpdateBallAndRibbons(
         const float spiralAngle =
             u * 2.4f * kPi + t * 3.8f +
             static_cast<float>(k) * (2.0f * kPi / 3.0f);
-        const float spiralR = 0.85f * env * tightScale;
+        const float spiralR = 1.15f * env * tightScale;
         const float px =
             pStart.x + (pEnd.x - pStart.x) * u + std::cos(spiralAngle) * spiralR;
         const float py = pStart.y + (pEnd.y - pStart.y) * u +
@@ -1873,9 +1873,9 @@ void TitleCinematicDirector::UpdateBallAndRibbons(
             pStart.z + (pEnd.z - pStart.z) * u + std::sin(spiralAngle) * spiralR;
         pts.push_back({px, py, pz});
       }
-      UpdateRibbonGeometry(ctx, m_windRibbons[k], pts, camPos, 0.065f, 0.135f,
-                           {0.42f, 0.94f, 1.48f, convAlpha * 0.72f},
-                           {1.42f, 1.16f, 0.48f, convAlpha * 0.86f});
+      UpdateRibbonGeometry(ctx, m_windRibbons[k], pts, camPos, 0.085f, 0.165f,
+                           {0.46f, 0.98f, 1.55f, convAlpha * 0.85f},
+                           {1.48f, 1.22f, 0.54f, convAlpha * 0.94f});
     }
   }
 

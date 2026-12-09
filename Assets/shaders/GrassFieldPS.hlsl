@@ -106,6 +106,14 @@ SceneOutput main(PS_INPUT input) {
                               sin((valleyXZ.x * 0.707f + valleyXZ.y * 0.707f) * 2.6f) * 0.45f) *
                              0.045f;
         finalColor *= (1.0f + valleyStripe * valleyMask);
+        float dewDistMask = (1.0f - smoothstep(5.5f, 13.5f, distance(GrassCamera.xyz, input.worldPos)));
+        if (dewDistMask > 0.01f && tipWeight > 0.65f) {
+            float dewCell = GrassTitleHash(floor(input.worldPos.xz * 18.0f));
+            float dewTwinkle = 0.55f + 0.45f * sin(GrassLight.w * 5.2f + dewCell * 37.0f);
+            float dewSpec = pow(saturate(dewCell), 22.0f) * smoothstep(0.65f, 0.98f, tipWeight) *
+                            dewDistMask * dewTwinkle * (0.55f + wakeShimmer * 1.45f) * shadow * cloudShadow;
+            finalColor += float3(1.18f, 1.16f, 0.98f) * dewSpec * 0.85f;
+        }
     }
 
     float3 H = normalize(L + V);

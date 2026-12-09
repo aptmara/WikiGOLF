@@ -120,6 +120,8 @@ float4 main(PS_INPUT input) : SV_TARGET {
         color.rgb = lerp(color.rgb, cumCol, cumAlpha);
     }
 
+    float horizonWarm = pow(1.0f - abs(viewDir.y), 6.0f) * pow(dotSun, 2.5f) * 0.20f;
+    color.rgb += float3(1.08f, 0.90f, 0.66f) * horizonWarm;
     color.rgb += float3(1.04f, 0.92f, 0.72f) * (sunMieBroad + sunMieTight);
     color.rgb += float3(1.00f, 0.98f, 0.90f) * cloudness * (sunMieBroad * 0.9f + sunMieTight * 0.6f);
     color.rgb += float3(1.12f, 1.06f, 0.92f) * sunDisc * 0.95f;

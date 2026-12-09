@@ -51,16 +51,21 @@ float SceneryNoise(float2 p) {
 /**
  * @brief コース景観ピクセルシェーダーメインエントリ
  * @param input ピクセル入力情報
+ * @param isFront 表面フラグ
  * @return 半球光・木葉SSS・大気遠近フォグを適用したピクセルカラー
  */
-SceneOutput main(PS_INPUT input) {
+SceneOutput main(PS_INPUT input, bool isFront : SV_IsFrontFace) {
     float3 N = normalize(input.normal);
+    N = isFront ? N : -N;
     float3 L = normalize(-LightDir.xyz);
     float3 V = normalize(CameraPos.xyz - input.worldPos);
 
     float3 albedo = saturate(input.color.rgb);
-    bool isFoliage = (MaterialFlags.z > 0.5f);
-    bool isPolished = (!isFoliage && MaterialFlags.w > 0.5f);
+    bool flagZ = (MaterialFlags.z > 0.5f);
+    bool flagW = (MaterialFlags.w > 0.5f);
+    bool isPetal = (flagZ && flagW);
+    bool isFoliage = (flagZ && !flagW);
+    bool isPolished = (!flagZ && flagW);
     if (isFoliage) {
         float nMacro = SceneryNoise(input.worldPos.xz * 0.85f + input.worldPos.y * 0.35f);
         float nMicro = SceneryNoise(input.worldPos.xz * 3.80f - input.worldPos.y * 2.10f);
@@ -69,12 +74,16 @@ SceneOutput main(PS_INPUT input) {
     }
 
     float hemi = N.y * 0.5f + 0.5f;
-    float3 ambient = lerp(float3(0.16f, 0.25f, 0.14f),
-                          float3(0.36f, 0.48f, 0.54f), hemi);
+    float3 ambient = isPetal
+        ? float3(0.56f, 0.52f, 0.58f)
+        : lerp(float3(0.16f, 0.25f, 0.14f),
+               float3(0.36f, 0.48f, 0.54f), hemi);
 
-    float wrapDiff = saturate((dot(N, L) + 0.28f) / 1.28f);
+    float wrapDiff = isPetal
+        ? saturate(abs(dot(N, L)) * 0.55f + 0.45f)
+        : saturate((dot(N, L) + 0.28f) / 1.28f);
     float shadowVis = SampleShadow(input.shadowPosition, N, LightDir.xyz, ShadowParams.x);
-    float shadow = lerp(0.54f, 1.0f, shadowVis);
+    float shadow = isPetal ? lerp(0.82f, 1.0f, shadowVis) : lerp(0.54f, 1.0f, shadowVis);
     float2 cloudUv = input.worldPos.xz * 0.024f + float2(LightDir.w * 0.014f, LightDir.w * 0.007f);
     float cloudGobo = SceneryNoise(cloudUv) * 0.65f + SceneryNoise(cloudUv * 2.1f) * 0.35f;
     float cloudShadow = lerp(0.87f, 1.05f, smoothstep(0.30f, 0.74f, cloudGobo));
@@ -86,6 +95,10 @@ SceneOutput main(PS_INPUT input) {
         float backSSS = pow(saturate(dot(V, -L)), 3.0f) * 0.24f * hemi * cloudShadow;
         lit += albedo * float3(0.45f, 0.58f, 0.18f) * backSSS * 2.2f;
     }
+    if (isPetal) {
+        float petalSSS = pow(saturate(dot(V, -L)), 2.2f) * 0.34f * cloudShadow;
+        lit += albedo * float3(1.08f, 0.92f, 0.95f) * petalSSS;
+    }
     if (isPolished) {
         float3 H = normalize(L + V);
         float spec = pow(saturate(dot(N, H)), 42.0f) * 0.28f * shadow * cloudShadow;
@@ -93,7 +106,9 @@ SceneOutput main(PS_INPUT input) {
     }
 
     float rim = pow(1.0f - saturate(dot(N, V)), 3.2f) * saturate(N.y) * 0.16f * shadow * cloudShadow;
-    float3 rimColor = isPolished ? float3(1.00f, 0.95f, 0.84f) : float3(0.75f, 0.90f, 0.65f);
+    float3 rimColor = isPetal
+        ? float3(1.05f, 0.94f, 0.96f)
+        : (isPolished ? float3(1.00f, 0.95f, 0.84f) : float3(0.75f, 0.90f, 0.65f));
     lit += rimColor * rim;
 
     float dist = distance(CameraPos.xyz, input.worldPos);
