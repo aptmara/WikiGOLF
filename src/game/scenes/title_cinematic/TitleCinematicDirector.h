@@ -152,6 +152,7 @@ private:
   std::array<PageActor, 3> m_pages;
   RibbonStrip m_ballRibbon;
   std::array<RibbonStrip, 2> m_linkArches;
+  std::array<RibbonStrip, 2> m_windRibbons;
 
   std::vector<PaperShard> m_shards;
   std::vector<ecs::Entity> m_grassParticles;

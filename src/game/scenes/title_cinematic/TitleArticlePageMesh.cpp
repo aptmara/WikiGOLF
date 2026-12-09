@@ -84,7 +84,7 @@ void TitleArticlePageMesh::Update(core::GameContext &ctx, float time,
 
       XMFLOAT3 pos{}, morphNorm{};
       EvaluatePageToSphereMorph(u, v, m_width, m_height, m_sphereRadius,
-                                morphAlpha, 1.25f, pos, morphNorm);
+                                morphAlpha, 0.42f, pos, morphNorm);
 
       if (planeWeight > 0.001f) {
         const float pin =
