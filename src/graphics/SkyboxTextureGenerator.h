@@ -131,6 +131,17 @@ public:
       Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> &outSRV);
 
   /**
+   * @brief 側面青空画像から天頂・地底を連続補間したシームレスキューブマップを構築します。
+   * @param device DirectX11デバイス
+   * @param filePath 側面画像ファイルパス
+   * @param outSRV 生成されたキューブマップSRV
+   * @return 成功ならtrue
+   */
+  bool LoadSeamlessSkyCubemapFromSideFile(
+      ID3D11Device *device, const std::wstring &filePath,
+      Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> &outSRV);
+
+  /**
    * @brief ページ情報からテーマを判定
    * @param pageTitle ページタイトル
    * @param pageExtract ページ抜粋

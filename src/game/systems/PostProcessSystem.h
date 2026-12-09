@@ -114,7 +114,18 @@ public:
   void SetColorGrading(const DirectX::XMFLOAT3 &tint, float brightness, float saturation,
                        float contrast) {
     m_constants.colorTint = {tint.x, tint.y, tint.z, brightness};
-    m_constants.colorParams = {saturation, contrast, 0, 0};
+    m_constants.colorParams.x = saturation;
+    m_constants.colorParams.y = contrast;
+  }
+
+  /**
+   * @brief シネマティック用ラジアルブラーと色収差を設定します
+   * @param radialBlur ラジアルブラー強度 (0〜1)
+   * @param chromaticAberration 色収差強度
+  */
+  void SetCinematicEffects(float radialBlur, float chromaticAberration) {
+    m_constants.colorParams.z = std::clamp(radialBlur, 0.0f, 1.0f);
+    m_constants.colorParams.w = std::clamp(chromaticAberration, 0.0f, 0.05f);
   }
 
   /**

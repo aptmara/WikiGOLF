@@ -116,7 +116,7 @@ void TitleScene::OnEnter(core::GameContext &ctx) {
         LOG_INFO("TitleScene", "Step 11: LoadCubemapFromSingleFile");
         graphics::SkyboxTextureGenerator gen;
         Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> cubemapSRV;
-        gen.LoadCubemapFromSingleFile(ctx.graphics.GetDevice(), L"Assets/textures/skybox_default_px_1767953230432.png", cubemapSRV);
+        gen.LoadSeamlessSkyCubemapFromSideFile(ctx.graphics.GetDevice(), L"Assets/textures/skybox_default_px_1767953230432.png", cubemapSRV);
 
         LOG_INFO("TitleScene", "Async load finished");
         CoUninitialize();

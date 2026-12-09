@@ -232,7 +232,7 @@ void ShadowRenderSystem(core::GameContext &ctx) {
       [&](ecs::Entity, components::Transform &transform,
           components::MeshRenderer &renderer) {
         if (!renderer.isVisible || renderer.isTransparent ||
-            renderer.color.w <= 0.01f) {
+            !renderer.castShadow || renderer.color.w <= 0.01f) {
           return;
         }
 

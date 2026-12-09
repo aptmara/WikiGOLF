@@ -20,7 +20,7 @@ cbuffer PostProcessConstants : register(b0) {
   float4 fogColor;       /**< RGB + density */
   float4 fogParams;      /**< start, end, 0, 0 */
   float4 colorTint;      /**< RGB + brightness */
-  float4 colorParams;    /**< saturation, contrast, 0, 0 */
+  float4 colorParams;    /**< saturation, contrast, radialBlur, chromaticAberration */
   float4 vignetteParams; /**< intensity, radius, softness, 0 */
   float4 timeParams;     /**< time, bloomIntensity, bloomThreshold, bloomSpread */
   float4 depthParams;    /**< nearZ, farZ, hasDepth(1/0), 0 */
@@ -96,6 +96,28 @@ float4 main(PSInput input) : SV_TARGET {
   // シーンカラー取得
   float4 sceneColor = sceneTexture.Sample(samplerState, uv);
   float3 color = sceneColor.rgb;
+
+  float radialBlur = saturate(colorParams.z);
+  float chroma = max(colorParams.w, 0.0);
+  if (radialBlur > 0.001 || chroma > 0.0001) {
+    float2 toEdge = uv - 0.5;
+    float edgeDist = length(toEdge);
+    if (radialBlur > 0.001) {
+      float blurSpan = radialBlur * 0.045 * smoothstep(0.10, 0.72, edgeDist);
+      float3 accum = color;
+      [unroll]
+      for (int k = 1; k <= 5; ++k) {
+        float frac = (float)k / 5.0;
+        accum += sceneTexture.Sample(samplerState, uv - toEdge * (blurSpan * frac)).rgb;
+      }
+      color = accum / 6.0;
+    }
+    if (chroma > 0.0001) {
+      float2 shift = toEdge * (chroma * smoothstep(0.15, 0.70, edgeDist));
+      color.r = sceneTexture.Sample(samplerState, uv + shift).r;
+      color.b = sceneTexture.Sample(samplerState, uv - shift).b;
+    }
+  }
   
   // === 霧効果（深度バッファが読める場合のみ。MSAA有効時は常に無効） ===
   if (depthParams.z > 0.5) {

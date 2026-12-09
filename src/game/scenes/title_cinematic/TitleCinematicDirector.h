@@ -114,6 +114,8 @@ private:
                             DirectX::XMFLOAT3 &outBallPos, bool &outBallActive);
   void UpdateShardsAndParticles(core::GameContext &ctx, float t,
                                 const DirectX::XMFLOAT3 &camPos);
+  void UpdatePostProcess(core::GameContext &ctx, float t);
+  void ResetTitlePostProcess(core::GameContext &ctx);
   void UpdateAudioCues(core::GameContext &ctx, float prevT, float t);
   void ApplyUiReveal(core::GameContext &ctx, float reveal);
   RibbonStrip CreateRibbonStrip(core::GameContext &ctx, size_t segmentCount,
@@ -155,6 +157,7 @@ private:
   std::vector<ecs::Entity> m_grassParticles;
   std::vector<ecs::Entity> m_motes;
   std::vector<ecs::Entity> m_waterDrops;
+  std::array<ecs::Entity, 2> m_waterRings{};
   std::array<SparkBurst, 5> m_bursts;
 };
 

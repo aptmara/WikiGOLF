@@ -23,6 +23,7 @@
 #include "../../systems/GrassFieldBuilder.h"
 #include "../../systems/GrassFieldRenderer.h"
 #include "../../systems/ParticleShapes.h"
+#include "../../systems/PostProcessSystem.h"
 #include "../../utils/SoundCues.h"
 #include <algorithm>
 #include <cmath>
@@ -246,7 +247,8 @@ void TitleCinematicDirector::BuildTimelines(core::GameContext &ctx) {
   auto &ballMr = ctx.world.Add<components::MeshRenderer>(m_shotBallEntity);
   ballMr.mesh = ctx.resource.LoadMesh("Assets/models/golfball.glb");
   ballMr.shader = ctx.resource.LoadShader(
-      "Basic", L"Assets/shaders/BasicVS.hlsl", L"Assets/shaders/BasicPS.hlsl");
+      "TitleReflective", L"Assets/shaders/TitleReflectiveVS.hlsl",
+      L"Assets/shaders/TitleReflectivePS.hlsl");
   ballMr.normalMapSRV =
       ctx.resource.LoadTextureSRV("Assets/models/golfball_n.png");
   ballMr.hasNormalMap = static_cast<bool>(ballMr.normalMapSRV);
@@ -331,6 +333,7 @@ void TitleCinematicDirector::CreateArticlePages(core::GameContext &ctx) {
     mr.textureSRV = page.texture.srv;
     mr.hasTexture = static_cast<bool>(page.texture.srv);
     mr.twoSided = true;
+    mr.castShadow = false;
     mr.isTransparent = false;
     mr.boundsScale = 24.0f;
     mr.keepsVisibleAtDistance = true;
@@ -348,20 +351,60 @@ void TitleCinematicDirector::CreateRibbonsAndPond(core::GameContext &ctx) {
     arch = CreateRibbonStrip(ctx, 32, ribbonShader);
   }
 
+  constexpr int kPondRes = 48;
+  const int pondStride = kPondRes + 1;
+  std::vector<graphics::Vertex> pondVerts(static_cast<size_t>(pondStride) *
+                                          pondStride);
+  for (int rz = 0; rz <= kPondRes; ++rz) {
+    const float v = static_cast<float>(rz) / static_cast<float>(kPondRes);
+    for (int cx = 0; cx <= kPondRes; ++cx) {
+      const float u = static_cast<float>(cx) / static_cast<float>(kPondRes);
+      const size_t idx = static_cast<size_t>(rz) * pondStride + cx;
+      auto &vert = pondVerts[idx];
+      vert.position = {u - 0.5f, 0.0f, 0.5f - v};
+      vert.normal = {0.0f, 1.0f, 0.0f};
+      vert.texCoord = {u, v};
+      vert.color = {1.0f, 1.0f, 1.0f, 1.0f};
+      vert.tangent = {1.0f, 0.0f, 0.0f};
+      vert.bitangent = {0.0f, 0.0f, -1.0f};
+    }
+  }
+  std::vector<uint32_t> pondIndices;
+  pondIndices.reserve(static_cast<size_t>(kPondRes) * kPondRes * 6);
+  for (int rz = 0; rz < kPondRes; ++rz) {
+    for (int cx = 0; cx < kPondRes; ++cx) {
+      const uint32_t i00 = static_cast<uint32_t>(rz * pondStride + cx);
+      const uint32_t i10 = i00 + 1u;
+      const uint32_t i01 = i00 + static_cast<uint32_t>(pondStride);
+      const uint32_t i11 = i01 + 1u;
+      pondIndices.push_back(i00);
+      pondIndices.push_back(i10);
+      pondIndices.push_back(i01);
+      pondIndices.push_back(i10);
+      pondIndices.push_back(i11);
+      pondIndices.push_back(i01);
+    }
+  }
+
   m_pondEntity = m_owner.Create(ctx.world);
   auto &pondTr = ctx.world.Add<components::Transform>(m_pondEntity);
   pondTr.position = {m_refs.terrainLayout.pondCenterXZ.x,
                      m_refs.terrainLayout.pondWaterLevelY,
                      m_refs.terrainLayout.pondCenterXZ.y};
-  pondTr.scale = {m_refs.terrainLayout.pondRadiusX * 2.15f, 1.0f,
-                  m_refs.terrainLayout.pondRadiusZ * 2.15f};
+  pondTr.scale = {m_refs.terrainLayout.pondRadiusX * 2.30f, 1.0f,
+                  m_refs.terrainLayout.pondRadiusZ * 2.30f};
   auto &pondMr = ctx.world.Add<components::MeshRenderer>(m_pondEntity);
-  pondMr.mesh = ctx.resource.LoadMesh("builtin/plane");
-  pondMr.shader = ctx.resource.LoadShader(
-      "Basic", L"Assets/shaders/BasicVS.hlsl", L"Assets/shaders/BasicPS.hlsl");
-  pondMr.color = {0.14f, 0.48f, 0.76f, 0.78f};
+  pondMr.mesh =
+      ctx.resource.CreateDynamicMesh("TitlePondWater", pondVerts, pondIndices);
+  pondMr.shader = ctx.resource.LoadShader("TitleWater",
+                                          L"Assets/shaders/TitleWaterVS.hlsl",
+                                          L"Assets/shaders/TitleWaterPS.hlsl");
+  pondMr.color = {1.0f, 1.0f, 1.0f, 1.0f};
   pondMr.isTransparent = true;
   pondMr.blendMode = components::BlendMode::Alpha;
+  pondMr.castShadow = false;
+  pondMr.boundsScale = 2.0f;
+  pondMr.articleOverlayUv = {1.1f, -26.5f, -1.0f, 1.0f};
   pondMr.isVisible = true;
 }
 
@@ -415,6 +458,7 @@ void TitleCinematicDirector::CreateShardsAndParticles(core::GameContext &ctx) {
       mr.textureSRV = page.texture.srv;
       mr.hasTexture = static_cast<bool>(page.texture.srv);
       mr.twoSided = true;
+      mr.castShadow = false;
       mr.isTransparent = false;
       mr.boundsScale = 6.0f;
       mr.isVisible = false;
@@ -463,8 +507,26 @@ void TitleCinematicDirector::CreateShardsAndParticles(core::GameContext &ctx) {
   for (int i = 0; i < 28; ++i) {
     const float shape = (i % 4 == 0) ? game::particle::shape::kSoftCloud
                                      : game::particle::shape::kWaterDrop;
-    m_waterDrops.push_back(
-        makeParticle(shape, 0.0f, {0.72f, 0.92f, 1.15f, 0.0f}));
+    const auto e = makeParticle(shape, 0.0f, {0.88f, 0.96f, 1.0f, 0.0f});
+    if (auto *mr = ctx.world.Get<components::MeshRenderer>(e)) {
+      mr->blendMode = components::BlendMode::Alpha;
+    }
+    m_waterDrops.push_back(e);
+  }
+  auto cylMesh = ctx.resource.LoadMesh("builtin/cylinder");
+  for (size_t r = 0; r < m_waterRings.size(); ++r) {
+    const auto e = m_owner.Create(ctx.world);
+    ctx.world.Add<components::Transform>(e);
+    auto &mr = ctx.world.Add<components::MeshRenderer>(e);
+    mr.mesh = cylMesh;
+    mr.shader = particleShader;
+    mr.customFlags = {game::particle::shape::kGroundRing, 0.72f, 0.0f, 0.0f};
+    mr.color = {0.85f, 0.95f, 1.0f, 0.0f};
+    mr.isTransparent = true;
+    mr.blendMode = components::BlendMode::Alpha;
+    mr.keepsVisibleAtDistance = true;
+    mr.isVisible = false;
+    m_waterRings[r] = e;
   }
 
   const XMFLOAT3 burstCenters[5] = {
@@ -534,11 +596,12 @@ bool TitleCinematicDirector::Update(core::GameContext &ctx, float dt) {
 
   UpdateArticlePages(ctx, m_time);
   UpdateShardsAndParticles(ctx, m_time, camPos);
+  UpdatePostProcess(ctx, m_time);
   UpdateAudioCues(ctx, prevT, m_time);
 
   const float globeReveal = Smooth(kGlobeAppearTime, kGlobeAppearTime + 1.15f, m_time);
   if (auto *globe = ctx.world.Get<components::Transform>(m_refs.globeEntity)) {
-    const float s = 3.42f * globeReveal;
+    const float s = 3.42f * (0.93f + 0.07f * globeReveal);
     globe->scale = {s, s, s};
     XMStoreFloat4(&globe->rotation, XMQuaternionRotationRollPitchYaw(
                                         XMConvertToRadians(15.0f),
@@ -580,6 +643,7 @@ bool TitleCinematicDirector::Update(core::GameContext &ctx, float dt) {
   ApplyUiReveal(ctx, uiReveal);
 
   if (m_time >= kDuration) {
+    ResetTitlePostProcess(ctx);
     for (const auto e : m_refs.menuButtons) {
       if (auto *btn = ctx.world.Get<components::UIButton>(e)) {
         btn->visible = true;
@@ -692,6 +756,10 @@ void TitleCinematicDirector::UpdateBallAndRibbons(
     core::GameContext &ctx, float t, const XMFLOAT3 &camPos,
     XMFLOAT3 &outBallPos, bool &outBallActive) {
   outBallActive = t >= kShotImpactTime && t <= 12.28f;
+  if (auto *pondMr = ctx.world.Get<components::MeshRenderer>(m_pondEntity)) {
+    const float skipAge = (t >= kWaterSkipTime) ? (t - kWaterSkipTime) : -1.0f;
+    pondMr->articleOverlayUv = {1.1f, -26.5f, skipAge, 1.0f};
+  }
   if (auto *teeMr = ctx.world.Get<components::MeshRenderer>(m_shotTeeEntity)) {
     teeMr->isVisible = t < 9.5f;
     teeMr->color.w = 1.0f - Smooth(6.5f, 9.0f, t);
@@ -942,7 +1010,8 @@ void TitleCinematicDirector::UpdateShardsAndParticles(core::GameContext &ctx,
       continue;
     }
     const float fade = 1.0f - Smooth(0.25f, 1.35f, skipAge);
-    mr->color.w = fade * 0.88f;
+    const bool isMist = (i % 4 == 0);
+    mr->color.w = fade * (isMist ? 0.36f : 0.85f);
     const float angle = static_cast<float>(i) * 2.399963f;
     const float speed = 1.8f + static_cast<float>(i % 6) * 0.65f;
     const float vy = 2.8f + static_cast<float>(i % 5) * 0.65f;
@@ -950,8 +1019,28 @@ void TitleCinematicDirector::UpdateShardsAndParticles(core::GameContext &ctx,
                     skipOrigin.y + vy * skipAge - 4.8f * skipAge * skipAge,
                     skipOrigin.z + std::sin(angle) * speed * skipAge + 1.2f * skipAge};
     tr->rotation = camRot;
-    const float sz = (i % 4 == 0 ? 0.42f : 0.14f) * (0.6f + 0.6f * fade);
+    const float sz = (isMist ? 0.26f : 0.12f) * (0.6f + 0.6f * fade);
     tr->scale = {sz, sz, sz};
+  }
+
+  for (size_t r = 0; r < m_waterRings.size(); ++r) {
+    const float ringAge = skipAge - static_cast<float>(r) * 0.18f;
+    const bool ringActive = ringAge >= 0.0f && ringAge < 1.85f;
+    auto *mr = ctx.world.Get<components::MeshRenderer>(m_waterRings[r]);
+    auto *tr = ctx.world.Get<components::Transform>(m_waterRings[r]);
+    if (!mr || !tr) {
+      continue;
+    }
+    mr->isVisible = ringActive;
+    if (ringActive) {
+      const float ringFade = 1.0f - Smooth(0.25f, 1.85f, ringAge);
+      const float dia = 1.4f + ringAge * 4.2f;
+      mr->color = {0.88f, 0.96f, 1.0f, ringFade * 0.72f};
+      tr->position = {skipOrigin.x, m_refs.terrainLayout.pondWaterLevelY + 0.03f,
+                      skipOrigin.z};
+      tr->rotation = {0.0f, 0.0f, 0.0f, 1.0f};
+      tr->scale = {dia, 0.02f, dia};
+    }
   }
 
   for (const auto &burst : m_bursts) {
@@ -1043,6 +1132,62 @@ void TitleCinematicDirector::UpdateGrassWindAndImpulses(
     imp.strength = 1.0f;
     game::systems::AddGrassImpulse(ctx, imp);
   }
+}
+
+void TitleCinematicDirector::UpdatePostProcess(core::GameContext &ctx, float t) {
+  if (!ctx.postProcess) {
+    return;
+  }
+  const float dawnMix = 1.0f - Smooth(2.2f, 4.2f, t);
+  const float endMix = Smooth(13.8f, 15.6f, t);
+
+  const float skyR = 1.00f + 0.03f * dawnMix;
+  const float skyG = 1.01f;
+  const float skyB = 0.96f + 0.06f * (1.0f - dawnMix);
+  const XMFLOAT3 tint{skyR + (1.0f - skyR) * endMix,
+                      skyG + (1.0f - skyG) * endMix,
+                      skyB + (1.0f - skyB) * endMix};
+
+  const float sat = (1.10f - 0.02f * (1.0f - dawnMix)) * (1.0f - endMix) + 1.04f * endMix;
+  const float contrast = 1.05f * (1.0f - endMix) + 1.02f * endMix;
+  const float vignette = (0.28f - 0.06f * (1.0f - dawnMix)) * (1.0f - endMix) + 0.18f * endMix;
+
+  const auto cuePulse = [t](float start, float rate) {
+    if (t < start) {
+      return 0.0f;
+    }
+    const float age = t - start;
+    return std::min(age / 0.05f, 1.0f) * std::exp(-age * rate);
+  };
+  const float impactPulse =
+      std::max({cuePulse(kShotImpactTime, 3.2f), cuePulse(5.80f, 3.4f),
+                cuePulse(kWaterSkipTime, 3.4f), cuePulse(8.65f, 3.4f),
+                cuePulse(10.60f, 3.2f), cuePulse(kGlobeAppearTime, 2.2f)});
+  const float glideBlur =
+      0.36f * Smooth(0.15f, 0.85f, t) * (1.0f - Smooth(2.55f, 3.35f, t));
+  const float radialBlur = std::clamp(
+      (glideBlur + 0.36f * impactPulse) * (1.0f - endMix), 0.0f, 0.55f);
+  const float chroma = std::clamp(0.006f * impactPulse * (1.0f - endMix), 0.0f, 0.012f);
+
+  const float baseBloom = 0.22f * (1.0f - endMix) + 0.18f * endMix;
+  const float bloom = baseBloom + 0.20f * impactPulse * (1.0f - endMix);
+  const float bloomThresh = 0.72f * (1.0f - endMix) + 0.76f * endMix;
+  const float bloomSpread = (1.35f + 0.35f * impactPulse) * (1.0f - endMix) + 1.15f * endMix;
+
+  ctx.postProcess->SetColorGrading(tint, 1.0f, sat, contrast);
+  ctx.postProcess->SetVignette(vignette, 0.74f, 0.48f);
+  ctx.postProcess->SetBloom(bloom, bloomThresh, bloomSpread);
+  ctx.postProcess->SetCinematicEffects(radialBlur, chroma);
+}
+
+void TitleCinematicDirector::ResetTitlePostProcess(core::GameContext &ctx) {
+  if (!ctx.postProcess) {
+    return;
+  }
+  ctx.postProcess->SetColorGrading({1.0f, 1.0f, 1.0f}, 1.0f, 1.04f, 1.02f);
+  ctx.postProcess->SetVignette(0.18f, 0.75f, 0.48f);
+  ctx.postProcess->SetBloom(0.18f, 0.76f, 1.15f);
+  ctx.postProcess->SetCinematicEffects(0.0f, 0.0f);
 }
 
 void TitleCinematicDirector::UpdateAudioCues(core::GameContext &ctx,
@@ -1205,6 +1350,11 @@ void TitleCinematicDirector::SkipToEnd(core::GameContext &ctx) {
       mr->isVisible = false;
     }
   }
+  for (const auto e : m_waterRings) {
+    if (auto *mr = ctx.world.Get<components::MeshRenderer>(e)) {
+      mr->isVisible = false;
+    }
+  }
   for (const auto &b : m_bursts) {
     if (auto *mr = ctx.world.Get<components::MeshRenderer>(b.halo)) {
       mr->isVisible = false;
@@ -1216,6 +1366,7 @@ void TitleCinematicDirector::SkipToEnd(core::GameContext &ctx) {
     }
   }
 
+  ResetTitlePostProcess(ctx);
   ApplyUiReveal(ctx, 1.0f);
   for (const auto e : m_refs.menuButtons) {
     if (auto *btn = ctx.world.Get<components::UIButton>(e)) {
@@ -1227,11 +1378,15 @@ void TitleCinematicDirector::SkipToEnd(core::GameContext &ctx) {
 }
 
 void TitleCinematicDirector::Shutdown(core::GameContext &ctx) {
+  if (ctx.postProcess) {
+    ctx.postProcess->ResetToDefaults();
+  }
   m_owner.DestroyAll(ctx.world);
   m_shards.clear();
   m_grassParticles.clear();
   m_motes.clear();
   m_waterDrops.clear();
+  m_waterRings.fill(0);
   m_finished = false;
 }
 

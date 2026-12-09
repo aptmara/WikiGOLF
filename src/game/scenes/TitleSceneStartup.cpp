@@ -81,7 +81,7 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
   {
     graphics::SkyboxTextureGenerator gen;
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> cubemapSRV;
-    bool ok = gen.LoadCubemapFromSingleFile(
+    bool ok = gen.LoadSeamlessSkyCubemapFromSideFile(
         ctx.graphics.GetDevice(),
         L"Assets/textures/skybox_default_px_1767953230432.png",
         cubemapSRV);
@@ -164,8 +164,10 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
 
   auto &globeMr = ctx.world.Add<components::MeshRenderer>(m_globeEntity);
   game::systems::ApplyGlobeModel(globeMr, ctx.resource);
-  globeMr.shader = basicShader;
-  globeMr.color = {0.95f, 0.95f, 0.98f, 1.0f}; // 少し白く
+  globeMr.shader = ctx.resource.LoadShader(
+      "TitleReflective", L"Assets/shaders/TitleReflectiveVS.hlsl",
+      L"Assets/shaders/TitleReflectivePS.hlsl");
+  globeMr.color = {0.96f, 0.97f, 1.0f, 1.0f};
   globeMr.isVisible = true;
 
   // 白いティー（球体を縦に伸ばしてティーに見立てる）

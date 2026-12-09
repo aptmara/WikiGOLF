@@ -225,6 +225,103 @@ bool SkyboxTextureGenerator::LoadCubemapFromSingleFile(
   return CreateCubemapTexture(device, faceData, skybox_detail::kDefaultFaceSize, outSRV);
 }
 
+bool SkyboxTextureGenerator::LoadSeamlessSkyCubemapFromSideFile(
+    ID3D11Device *device, const std::wstring &filePath,
+    ComPtr<ID3D11ShaderResourceView> &outSRV) {
+
+  const int faceSize = skybox_detail::kDefaultFaceSize;
+  std::vector<uint8_t> side;
+  if (!skybox_detail::LoadFaceFromFile(filePath, faceSize, side)) {
+    return false;
+  }
+
+  const auto blendChannel = [](uint8_t a, uint8_t b, float t) {
+    const float v = static_cast<float>(a) +
+                    (static_cast<float>(b) - static_cast<float>(a)) * t;
+    return static_cast<uint8_t>(std::clamp(v + 0.5f, 0.0f, 255.0f));
+  };
+
+  float topSum[3] = {0.0f, 0.0f, 0.0f};
+  float botSum[3] = {0.0f, 0.0f, 0.0f};
+  const int bottomRow = faceSize - 1;
+  for (int x = 0; x < faceSize; ++x) {
+    const size_t topIdx = static_cast<size_t>(x) * 4;
+    const size_t botIdx =
+        (static_cast<size_t>(bottomRow) * faceSize + x) * 4;
+    for (int c = 0; c < 3; ++c) {
+      topSum[c] += static_cast<float>(side[topIdx + c]);
+      botSum[c] += static_cast<float>(side[botIdx + c]);
+    }
+  }
+  const float invW = 1.0f / static_cast<float>(faceSize);
+  const uint8_t topAvg[3] = {
+      static_cast<uint8_t>(std::clamp(topSum[0] * invW, 0.0f, 255.0f)),
+      static_cast<uint8_t>(std::clamp(topSum[1] * invW, 0.0f, 255.0f)),
+      static_cast<uint8_t>(std::clamp(topSum[2] * invW, 0.0f, 255.0f))};
+  const uint8_t botAvg[3] = {
+      static_cast<uint8_t>(std::clamp(botSum[0] * invW, 0.0f, 255.0f)),
+      static_cast<uint8_t>(std::clamp(botSum[1] * invW, 0.0f, 255.0f)),
+      static_cast<uint8_t>(std::clamp(botSum[2] * invW, 0.0f, 255.0f))};
+  const uint8_t zenith[3] = {
+      static_cast<uint8_t>(std::clamp(topSum[0] * invW * 0.74f, 0.0f, 255.0f)),
+      static_cast<uint8_t>(std::clamp(topSum[1] * invW * 0.85f, 0.0f, 255.0f)),
+      static_cast<uint8_t>(std::clamp(topSum[2] * invW * 1.03f, 0.0f, 255.0f))};
+
+  constexpr int kSeamBlendRows = 12;
+  for (int y = 0; y < kSeamBlendRows; ++y) {
+    const float topMix =
+        1.0f - static_cast<float>(y) / static_cast<float>(kSeamBlendRows);
+    const float sTop = topMix * topMix * (3.0f - 2.0f * topMix);
+    const int yb = faceSize - 1 - y;
+    for (int x = 0; x < faceSize; ++x) {
+      const size_t iTop = (static_cast<size_t>(y) * faceSize + x) * 4;
+      const size_t iBot = (static_cast<size_t>(yb) * faceSize + x) * 4;
+      for (int c = 0; c < 3; ++c) {
+        side[iTop + c] = blendChannel(side[iTop + c], topAvg[c], sTop);
+        side[iBot + c] = blendChannel(side[iBot + c], botAvg[c], sTop);
+      }
+    }
+  }
+
+  std::vector<uint8_t> sideFlip(side.size());
+  for (int y = 0; y < faceSize; ++y) {
+    for (int x = 0; x < faceSize; ++x) {
+      const size_t src = (static_cast<size_t>(y) * faceSize + (faceSize - 1 - x)) * 4;
+      const size_t dst = (static_cast<size_t>(y) * faceSize + x) * 4;
+      sideFlip[dst + 0] = side[src + 0];
+      sideFlip[dst + 1] = side[src + 1];
+      sideFlip[dst + 2] = side[src + 2];
+      sideFlip[dst + 3] = side[src + 3];
+    }
+  }
+
+  std::vector<uint8_t> topFace(side.size(), 255);
+  std::vector<uint8_t> bottomFace(side.size(), 255);
+  for (int y = 0; y < faceSize; ++y) {
+    const float v = (static_cast<float>(y) + 0.5f) / static_cast<float>(faceSize) * 2.0f - 1.0f;
+    for (int x = 0; x < faceSize; ++x) {
+      const float u = (static_cast<float>(x) + 0.5f) / static_cast<float>(faceSize) * 2.0f - 1.0f;
+      const float edge = std::max(std::abs(u), std::abs(v));
+      const float rawT = std::clamp(edge / 0.85f, 0.0f, 1.0f);
+      const float smoothT = rawT * rawT * (3.0f - 2.0f * rawT);
+      const size_t dst = (static_cast<size_t>(y) * faceSize + x) * 4;
+      for (int c = 0; c < 3; ++c) {
+        topFace[dst + c] = blendChannel(zenith[c], topAvg[c], smoothT);
+        bottomFace[dst + c] = botAvg[c];
+      }
+    }
+  }
+
+  std::vector<std::vector<uint8_t>> faceData(6);
+  faceData[0] = sideFlip;
+  faceData[1] = sideFlip;
+  faceData[2] = std::move(topFace);
+  faceData[3] = std::move(bottomFace);
+  faceData[4] = side;
+  faceData[5] = std::move(side);
+  return CreateCubemapTexture(device, faceData, faceSize, outSRV);
+}
+
 bool SkyboxTextureGenerator::CreateCubemapTexture(
     ID3D11Device *device, const std::vector<std::vector<uint8_t>> &faceData,
     int faceSize, ComPtr<ID3D11ShaderResourceView> &outSRV) {
