@@ -36,6 +36,23 @@ float SampleGrassShadow(float4 shadowPosition, float3 normal) {
     return lerp(0.38f, 1.0f, visibility);
 }
 
+float GrassTitleHash(float2 p) {
+    p = frac(p * float2(123.34f, 456.21f));
+    p += dot(p, p + 45.32f);
+    return frac(p.x * p.y);
+}
+
+float GrassTitleNoise(float2 p) {
+    float2 i = floor(p);
+    float2 f = frac(p);
+    float a = GrassTitleHash(i);
+    float b = GrassTitleHash(i + float2(1.0f, 0.0f));
+    float c = GrassTitleHash(i + float2(0.0f, 1.0f));
+    float d = GrassTitleHash(i + float2(1.0f, 1.0f));
+    float2 u = f * f * (3.0f - 2.0f * f);
+    return lerp(lerp(a, b, u.x), lerp(c, d, u.x), u.y);
+}
+
 [earlydepthstencil]
 SceneOutput main(PS_INPUT input) {
     float tipWeight = saturate(input.color.a);
@@ -60,16 +77,27 @@ SceneOutput main(PS_INPUT input) {
     float3 ambient = float3(0.27f, 0.31f, 0.24f) * ao;
     float3 lightColor = float3(1.0f, 0.97f, 0.88f);
     float shadow = SampleGrassShadow(input.shadowPosition, N);
+    float cloudShadow = 1.0f;
+    float wakeShimmer = 0.0f;
     if (GrassTitleGust.w > 0.001f) {
         ambient = lerp(float3(0.22f, 0.32f, 0.18f), float3(0.38f, 0.48f, 0.44f), tipWeight) * ao;
         shadow = lerp(0.56f, 1.0f, saturate((shadow - 0.38f) / 0.62f));
+        float2 cloudUv = input.worldPos.xz * 0.024f + float2(GrassLight.w * 0.014f, GrassLight.w * 0.007f);
+        float cloudGobo = GrassTitleNoise(cloudUv) * 0.65f + GrassTitleNoise(cloudUv * 2.1f) * 0.35f;
+        cloudShadow = lerp(0.87f, 1.05f, smoothstep(0.30f, 0.74f, cloudGobo));
+        if (GrassTitleGust.z > 0.10f) {
+            float gustDist = distance(input.worldPos.xz, GrassTitleGust.xy);
+            float wakeEnv = exp(-pow((gustDist - 2.6f) / 2.2f, 2.0f));
+            wakeShimmer = wakeEnv * saturate(GrassTitleGust.z) * tipWeight;
+        }
     }
-    float3 lit = ambient + lightColor * lerp(wrap, diffuse, 0.58f) * ao * shadow;
+    float3 lit = ambient + lightColor * lerp(wrap, diffuse, 0.58f) * ao * shadow * cloudShadow;
 
     float3 baseColor = input.color.rgb;
     float3 finalColor = baseColor * lit + lightColor * backlight * baseColor;
     if (GrassTitleGust.w > 0.001f) {
-        finalColor += float3(0.96f, 1.02f, 0.62f) * (backlight * 1.25f + tipWeight * 0.09f) * baseColor;
+        finalColor += float3(0.96f, 1.02f, 0.62f) *
+                      (backlight * 1.25f + tipWeight * 0.09f + wakeShimmer * 0.24f) * baseColor;
     }
 
     float3 H = normalize(L + V);

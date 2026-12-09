@@ -90,7 +90,7 @@ void AppendLatheSection(std::vector<graphics::Vertex> &verts,
       const float rActual = ring.radius * mod;
       const float yDrop =
           (ring.waveAmp > 0.0f && r == 0)
-              ? -0.10f * std::max(0.0f, std::cos(ang * freq + phaseOffset))
+              ? -0.14f * std::max(0.0f, std::cos(ang * freq + phaseOffset))
               : 0.0f;
       AppendVertex(verts,
                    {rActual * std::cos(ang), ring.y + yDrop,
@@ -146,6 +146,136 @@ void FinalizeNormals(std::vector<graphics::Vertex> &verts) {
   }
 }
 
+void AppendTaperedSegment(std::vector<graphics::Vertex> &verts,
+                          std::vector<uint32_t> &indices, const XMFLOAT3 &start,
+                          const XMFLOAT3 &end, float rStart, float rEnd,
+                          int slices, const XMFLOAT3 &colStart,
+                          const XMFLOAT3 &colEnd, bool closeBottom,
+                          bool closeTop) {
+  const XMVECTOR pA = XMLoadFloat3(&start);
+  const XMVECTOR pB = XMLoadFloat3(&end);
+  const XMVECTOR diff = XMVectorSubtract(pB, pA);
+  if (XMVectorGetX(XMVector3LengthSq(diff)) < 1.0e-6f || slices < 3) {
+    return;
+  }
+  const XMVECTOR dir = XMVector3Normalize(diff);
+  const XMVECTOR ref =
+      std::abs(XMVectorGetY(dir)) < 0.90f ? XMVectorSet(0, 1, 0, 0) : XMVectorSet(1, 0, 0, 0);
+  const XMVECTOR uAxis = XMVector3Normalize(XMVector3Cross(dir, ref));
+  const XMVECTOR vAxis = XMVector3Normalize(XMVector3Cross(uAxis, dir));
+
+  const int stride = slices + 1;
+  const uint32_t baseIdx = static_cast<uint32_t>(verts.size());
+
+  for (int r = 0; r < 2; ++r) {
+    const XMVECTOR center = (r == 0) ? pA : pB;
+    const float rad = (r == 0) ? rStart : rEnd;
+    const XMFLOAT3 &col = (r == 0) ? colStart : colEnd;
+    const float vCoord = static_cast<float>(r);
+    for (int s = 0; s <= slices; ++s) {
+      const float uCoord = static_cast<float>(s) / static_cast<float>(slices);
+      const float ang = uCoord * 2.0f * kPi;
+      const XMVECTOR radial = XMVectorAdd(
+          XMVectorScale(uAxis, std::cos(ang) * rad),
+          XMVectorScale(vAxis, std::sin(ang) * rad));
+      XMFLOAT3 pos{};
+      XMStoreFloat3(&pos, XMVectorAdd(center, radial));
+      AppendVertex(verts, pos, {uCoord, vCoord}, col);
+    }
+  }
+
+  for (int s = 0; s < slices; ++s) {
+    const uint32_t b0 = baseIdx + static_cast<uint32_t>(s);
+    const uint32_t b1 = b0 + 1;
+    const uint32_t t0 = b0 + stride;
+    const uint32_t t1 = t0 + 1;
+    EmitTriangle(verts, indices, b0, t0, t1);
+    EmitTriangle(verts, indices, b0, t1, b1);
+  }
+
+  if (closeBottom) {
+    const uint32_t botIdx = AppendVertex(verts, start, {0.5f, 0.0f}, colStart);
+    for (int s = 0; s < slices; ++s) {
+      EmitTriangle(verts, indices, botIdx, baseIdx + s, baseIdx + s + 1);
+    }
+  }
+  if (closeTop) {
+    const uint32_t topIdx = AppendVertex(verts, end, {0.5f, 1.0f}, colEnd);
+    const uint32_t topStart = baseIdx + static_cast<uint32_t>(stride);
+    for (int s = 0; s < slices; ++s) {
+      EmitTriangle(verts, indices, topIdx, topStart + s + 1, topStart + s);
+    }
+  }
+}
+
+void AppendOrganicBlob(std::vector<graphics::Vertex> &verts,
+                       std::vector<uint32_t> &indices, const XMFLOAT3 &center,
+                       float rx, float ry, float rz, int rings, int slices,
+                       float seed, const XMFLOAT3 &colBottom,
+                       const XMFLOAT3 &colMid, const XMFLOAT3 &colTop) {
+  if (rings < 2 || slices < 3) {
+    return;
+  }
+  const auto lerpColor = [](const XMFLOAT3 &a, const XMFLOAT3 &b, float t) {
+    return XMFLOAT3{a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t,
+                    a.z + (b.z - a.z) * t};
+  };
+  const int stride = slices + 1;
+  const uint32_t baseIdx = static_cast<uint32_t>(verts.size());
+
+  for (int r = 0; r < rings; ++r) {
+    const float tLat = static_cast<float>(r) / static_cast<float>(rings - 1);
+    const float phi = (-0.43f + 0.86f * tLat) * kPi;
+    const float cosPhi = std::cos(phi);
+    const float sinPhi = std::sin(phi);
+    const float h = std::clamp(sinPhi * 0.5f + 0.5f, 0.0f, 1.0f);
+    const XMFLOAT3 col = (h < 0.5f) ? lerpColor(colBottom, colMid, h * 2.0f)
+                                    : lerpColor(colMid, colTop, (h - 0.5f) * 2.0f);
+    for (int s = 0; s <= slices; ++s) {
+      const float uCoord = static_cast<float>(s) / static_cast<float>(slices);
+      const float ang = uCoord * 2.0f * kPi;
+      const float dx = cosPhi * std::cos(ang);
+      const float dy = sinPhi;
+      const float dz = cosPhi * std::sin(ang);
+      const float mod = std::max(
+          0.72f,
+          1.0f + 0.14f * std::sin(ang * 3.0f + seed + dy * 2.4f) +
+              0.09f * std::cos(ang * 5.0f - seed * 1.7f + phi * 2.0f) +
+              0.06f * std::sin(dy * 7.0f + seed * 2.3f));
+      AppendVertex(verts,
+                   {center.x + dx * rx * mod, center.y + dy * ry * mod,
+                    center.z + dz * rz * mod},
+                   {uCoord, tLat}, col);
+    }
+  }
+
+  for (int r = 0; r + 1 < rings; ++r) {
+    for (int s = 0; s < slices; ++s) {
+      const uint32_t b0 = baseIdx + static_cast<uint32_t>(r) * stride + s;
+      const uint32_t b1 = b0 + 1;
+      const uint32_t t0 = b0 + stride;
+      const uint32_t t1 = t0 + 1;
+      EmitTriangle(verts, indices, b0, t0, t1);
+      EmitTriangle(verts, indices, b0, t1, b1);
+    }
+  }
+
+  const float botMod = std::max(0.72f, 1.0f + 0.06f * std::sin(-7.0f + seed * 2.3f));
+  const uint32_t botIdx = AppendVertex(
+      verts, {center.x, center.y - ry * botMod, center.z}, {0.5f, 0.0f}, colBottom);
+  for (int s = 0; s < slices; ++s) {
+    EmitTriangle(verts, indices, botIdx, baseIdx + s, baseIdx + s + 1);
+  }
+
+  const float topMod = std::max(0.72f, 1.0f + 0.06f * std::sin(7.0f + seed * 2.3f));
+  const uint32_t topIdx = AppendVertex(
+      verts, {center.x, center.y + ry * topMod, center.z}, {0.5f, 1.0f}, colTop);
+  const uint32_t topStart = baseIdx + static_cast<uint32_t>(rings - 1) * stride;
+  for (int s = 0; s < slices; ++s) {
+    EmitTriangle(verts, indices, topIdx, topStart + s + 1, topStart + s);
+  }
+}
+
 resources::MeshHandle GetOrCreatePineMesh(core::GameContext &ctx) {
   constexpr const char *kName = "TitleCoursePineTree";
   if (const auto cached = ctx.resource.FindMesh(kName); cached.IsValid()) {
@@ -156,13 +286,14 @@ resources::MeshHandle GetOrCreatePineMesh(core::GameContext &ctx) {
   std::vector<uint32_t> indices;
 
   const std::vector<RingSpec> trunk = {
-      {-0.35f, 0.26f, {0.30f, 0.20f, 0.13f}, 0.0f},
-      {0.45f, 0.19f, {0.36f, 0.24f, 0.16f}, 0.0f},
-      {1.55f, 0.13f, {0.40f, 0.27f, 0.18f}, 0.0f},
-      {2.40f, 0.07f, {0.42f, 0.29f, 0.19f}, 0.0f},
+      {-0.38f, 0.34f, {0.28f, 0.19f, 0.12f}, 0.0f},
+      {0.08f, 0.24f, {0.33f, 0.22f, 0.14f}, 0.0f},
+      {0.85f, 0.17f, {0.37f, 0.25f, 0.16f}, 0.0f},
+      {1.75f, 0.12f, {0.40f, 0.27f, 0.18f}, 0.0f},
+      {2.65f, 0.07f, {0.42f, 0.29f, 0.19f}, 0.0f},
   };
-  AppendLatheSection(verts, indices, trunk, 8, 1.0f, 0.0f, false, 0.0f,
-                     {0.30f, 0.20f, 0.13f}, true, 0.05f, {0.42f, 0.29f, 0.19f});
+  AppendLatheSection(verts, indices, trunk, 10, 1.0f, 0.0f, false, 0.0f,
+                     {0.28f, 0.19f, 0.12f}, true, 0.05f, {0.42f, 0.29f, 0.19f});
 
   struct TierSpec {
     float yBot;
@@ -174,25 +305,27 @@ resources::MeshHandle GetOrCreatePineMesh(core::GameContext &ctx) {
     XMFLOAT3 colMid;
     XMFLOAT3 colTop;
   };
-  const std::array<TierSpec, 4> tiers = {{
-      {1.60f, 3.05f, 2.05f, 0.42f, 0.0f, {0.10f, 0.24f, 0.11f}, {0.20f, 0.44f, 0.17f}, {0.30f, 0.54f, 0.20f}},
-      {2.60f, 4.10f, 1.68f, 0.34f, 0.9f, {0.12f, 0.27f, 0.12f}, {0.22f, 0.47f, 0.18f}, {0.32f, 0.56f, 0.21f}},
-      {3.65f, 5.15f, 1.28f, 0.24f, 1.8f, {0.15f, 0.31f, 0.14f}, {0.25f, 0.50f, 0.19f}, {0.34f, 0.58f, 0.22f}},
-      {4.65f, 6.20f, 0.85f, 0.04f, 2.7f, {0.18f, 0.36f, 0.15f}, {0.28f, 0.53f, 0.20f}, {0.36f, 0.60f, 0.22f}},
+  const std::array<TierSpec, 6> tiers = {{
+      {1.45f, 2.75f, 2.15f, 0.62f, 0.00f, {0.08f, 0.20f, 0.11f}, {0.17f, 0.39f, 0.16f}, {0.26f, 0.49f, 0.19f}},
+      {2.20f, 3.55f, 1.88f, 0.52f, 0.65f, {0.09f, 0.23f, 0.12f}, {0.19f, 0.43f, 0.17f}, {0.28f, 0.51f, 0.19f}},
+      {2.95f, 4.30f, 1.58f, 0.42f, 1.30f, {0.11f, 0.26f, 0.12f}, {0.22f, 0.46f, 0.18f}, {0.30f, 0.53f, 0.20f}},
+      {3.70f, 5.00f, 1.28f, 0.32f, 1.95f, {0.13f, 0.29f, 0.13f}, {0.24f, 0.49f, 0.19f}, {0.32f, 0.55f, 0.20f}},
+      {4.45f, 5.70f, 0.96f, 0.20f, 2.60f, {0.15f, 0.33f, 0.14f}, {0.26f, 0.52f, 0.19f}, {0.33f, 0.57f, 0.21f}},
+      {5.18f, 6.45f, 0.62f, 0.04f, 3.25f, {0.18f, 0.37f, 0.15f}, {0.29f, 0.54f, 0.20f}, {0.34f, 0.58f, 0.21f}},
   }};
 
   for (size_t t = 0; t < tiers.size(); ++t) {
     const auto &tier = tiers[t];
     const float yMid = 0.5f * (tier.yBot + tier.yTop);
-    const float rMid = 0.5f * (tier.rBot + tier.rTop) * 0.96f;
+    const float rMid = 0.5f * (tier.rBot + tier.rTop) * 0.95f;
     const std::vector<RingSpec> rings = {
-        {tier.yBot, tier.rBot, tier.colBot, 0.12f},
-        {yMid, rMid, tier.colMid, 0.08f},
+        {tier.yBot, tier.rBot, tier.colBot, 0.14f},
+        {yMid, rMid, tier.colMid, 0.09f},
         {tier.yTop, tier.rTop, tier.colTop, 0.03f},
     };
-    AppendLatheSection(verts, indices, rings, 12, 5.0f, tier.phase, true,
-                       0.22f, {0.08f, 0.20f, 0.10f}, t + 1 == tiers.size(),
-                       0.14f, tier.colTop);
+    AppendLatheSection(verts, indices, rings, 20, 7.0f, tier.phase, true,
+                       0.24f, {0.07f, 0.18f, 0.09f}, t + 1 == tiers.size(),
+                       0.16f, tier.colTop);
   }
 
   FinalizeNormals(verts);
@@ -209,27 +342,131 @@ resources::MeshHandle GetOrCreateCypressMesh(core::GameContext &ctx) {
   std::vector<uint32_t> indices;
 
   const std::vector<RingSpec> trunk = {
-      {-0.35f, 0.18f, {0.30f, 0.20f, 0.13f}, 0.0f},
-      {0.55f, 0.14f, {0.35f, 0.24f, 0.16f}, 0.0f},
+      {-0.38f, 0.22f, {0.29f, 0.19f, 0.12f}, 0.0f},
+      {0.48f, 0.15f, {0.35f, 0.24f, 0.16f}, 0.0f},
       {1.35f, 0.10f, {0.39f, 0.27f, 0.18f}, 0.0f},
   };
-  AppendLatheSection(verts, indices, trunk, 8, 1.0f, 0.0f, false, 0.0f,
-                     {0.30f, 0.20f, 0.13f}, true, 0.04f, {0.39f, 0.27f, 0.18f});
+  AppendLatheSection(verts, indices, trunk, 10, 1.0f, 0.0f, false, 0.0f,
+                     {0.29f, 0.19f, 0.12f}, true, 0.04f, {0.39f, 0.27f, 0.18f});
 
   const std::vector<RingSpec> canopy = {
-      {1.00f, 0.42f, {0.08f, 0.22f, 0.12f}, 0.14f},
-      {1.80f, 0.88f, {0.11f, 0.27f, 0.13f}, 0.16f},
-      {2.35f, 0.68f, {0.13f, 0.30f, 0.14f}, 0.14f},
-      {3.20f, 0.98f, {0.16f, 0.36f, 0.16f}, 0.16f},
-      {3.90f, 0.74f, {0.18f, 0.39f, 0.17f}, 0.14f},
-      {4.75f, 0.88f, {0.21f, 0.44f, 0.18f}, 0.15f},
-      {5.55f, 0.62f, {0.24f, 0.48f, 0.19f}, 0.14f},
-      {6.45f, 0.44f, {0.26f, 0.50f, 0.20f}, 0.12f},
-      {7.35f, 0.14f, {0.28f, 0.52f, 0.21f}, 0.04f},
+      {0.95f, 0.42f, {0.08f, 0.21f, 0.11f}, 0.10f},
+      {1.70f, 0.86f, {0.10f, 0.26f, 0.13f}, 0.13f},
+      {2.30f, 0.68f, {0.12f, 0.30f, 0.14f}, 0.11f},
+      {3.05f, 0.96f, {0.15f, 0.35f, 0.15f}, 0.13f},
+      {3.75f, 0.74f, {0.17f, 0.38f, 0.16f}, 0.11f},
+      {4.55f, 0.86f, {0.20f, 0.43f, 0.18f}, 0.12f},
+      {5.30f, 0.66f, {0.22f, 0.46f, 0.19f}, 0.11f},
+      {6.05f, 0.50f, {0.25f, 0.49f, 0.20f}, 0.11f},
+      {6.75f, 0.32f, {0.27f, 0.52f, 0.20f}, 0.10f},
+      {7.45f, 0.12f, {0.29f, 0.54f, 0.21f}, 0.10f},
   };
-  AppendLatheSection(verts, indices, canopy, 12, 6.0f, 0.35f, true, 0.15f,
-                     {0.07f, 0.19f, 0.10f}, true, 0.28f,
-                     {0.28f, 0.52f, 0.21f});
+  AppendLatheSection(verts, indices, canopy, 20, 5.0f, 0.35f, true, 0.16f,
+                     {0.07f, 0.18f, 0.09f}, true, 0.26f,
+                     {0.29f, 0.54f, 0.21f});
+
+  FinalizeNormals(verts);
+  return ctx.resource.CreateDynamicMesh(kName, verts, indices);
+}
+
+resources::MeshHandle GetOrCreateOakMesh(core::GameContext &ctx) {
+  constexpr const char *kName = "TitleCourseOakTree";
+  if (const auto cached = ctx.resource.FindMesh(kName); cached.IsValid()) {
+    return cached;
+  }
+
+  std::vector<graphics::Vertex> verts;
+  std::vector<uint32_t> indices;
+
+  const std::vector<RingSpec> trunk = {
+      {-0.38f, 0.38f, {0.27f, 0.18f, 0.11f}, 0.0f},
+      {0.25f, 0.26f, {0.32f, 0.22f, 0.14f}, 0.0f},
+      {1.45f, 0.21f, {0.36f, 0.25f, 0.16f}, 0.0f},
+      {2.65f, 0.17f, {0.38f, 0.27f, 0.18f}, 0.0f},
+  };
+  AppendLatheSection(verts, indices, trunk, 10, 1.0f, 0.0f, false, 0.0f,
+                     {0.27f, 0.18f, 0.11f}, true, 0.06f, {0.38f, 0.27f, 0.18f});
+
+  AppendTaperedSegment(verts, indices, {0.0f, 1.85f, 0.0f},
+                       {-1.15f, 2.95f, 0.42f}, 0.14f, 0.07f, 8,
+                       {0.34f, 0.24f, 0.15f}, {0.38f, 0.27f, 0.18f}, false, true);
+  AppendTaperedSegment(verts, indices, {0.0f, 2.05f, 0.0f},
+                       {1.12f, 3.08f, -0.36f}, 0.13f, 0.06f, 8,
+                       {0.35f, 0.24f, 0.16f}, {0.38f, 0.27f, 0.18f}, false, true);
+
+  struct BlobSpec {
+    XMFLOAT3 center;
+    float rx;
+    float ry;
+    float rz;
+    float seed;
+  };
+  const std::array<BlobSpec, 7> blobs = {{
+      {{0.00f, 3.85f, 0.00f}, 1.55f, 1.18f, 1.50f, 0.4f},
+      {{-1.35f, 3.25f, 0.45f}, 1.18f, 0.92f, 1.14f, 1.7f},
+      {{1.32f, 3.38f, -0.40f}, 1.18f, 0.90f, 1.14f, 2.9f},
+      {{0.58f, 3.35f, 1.25f}, 1.08f, 0.86f, 1.06f, 4.1f},
+      {{-0.55f, 3.45f, -1.20f}, 1.10f, 0.88f, 1.08f, 5.3f},
+      {{-0.52f, 4.78f, 0.22f}, 1.16f, 0.98f, 1.12f, 6.5f},
+      {{0.55f, 4.70f, -0.20f}, 1.12f, 0.94f, 1.08f, 7.8f},
+  }};
+  const XMFLOAT3 colBot{0.09f, 0.25f, 0.10f};
+  const XMFLOAT3 colMid{0.23f, 0.49f, 0.16f};
+  const XMFLOAT3 colTop{0.39f, 0.62f, 0.21f};
+  for (const auto &b : blobs) {
+    AppendOrganicBlob(verts, indices, b.center, b.rx, b.ry, b.rz, 10, 16,
+                      b.seed, colBot, colMid, colTop);
+  }
+
+  FinalizeNormals(verts);
+  return ctx.resource.CreateDynamicMesh(kName, verts, indices);
+}
+
+resources::MeshHandle GetOrCreateReedClusterMesh(core::GameContext &ctx) {
+  constexpr const char *kName = "TitlePondReedCluster";
+  if (const auto cached = ctx.resource.FindMesh(kName); cached.IsValid()) {
+    return cached;
+  }
+
+  std::vector<graphics::Vertex> verts;
+  std::vector<uint32_t> indices;
+
+  const std::array<float, 7> heights = {
+      {0.58f, 0.86f, 0.72f, 1.04f, 0.65f, 0.94f, 0.78f}};
+  const std::array<float, 7> leans = {
+      {0.18f, 0.12f, 0.22f, 0.08f, 0.20f, 0.14f, 0.16f}};
+  const XMFLOAT3 colRoot{0.14f, 0.31f, 0.11f};
+  const XMFLOAT3 colMid{0.25f, 0.46f, 0.16f};
+  const XMFLOAT3 colTip{0.32f, 0.54f, 0.19f};
+  const XMFLOAT3 colCattail{0.36f, 0.20f, 0.10f};
+
+  for (int i = 0; i < 7; ++i) {
+    const float ang = static_cast<float>(i) * (2.0f * kPi / 7.0f) + 0.25f;
+    const float bx = std::cos(ang) * (0.04f + 0.03f * static_cast<float>(i % 3));
+    const float bz = std::sin(ang) * (0.04f + 0.03f * static_cast<float>(i % 3));
+    const float h = heights[i];
+    const float lean = leans[i];
+    const XMFLOAT3 base{bx, 0.0f, bz};
+    const XMFLOAT3 mid{bx + std::cos(ang) * lean * 0.42f, h * 0.52f,
+                       bz + std::sin(ang) * lean * 0.42f};
+    const XMFLOAT3 tip{bx + std::cos(ang) * lean, h,
+                       bz + std::sin(ang) * lean};
+    AppendTaperedSegment(verts, indices, base, mid, 0.017f, 0.012f, 4, colRoot,
+                         colMid, false, false);
+    AppendTaperedSegment(verts, indices, mid, tip, 0.012f, 0.004f, 4, colMid,
+                         colTip, false, true);
+
+    if (i == 1 || i == 3) {
+      const auto lerpPt = [](const XMFLOAT3 &a, const XMFLOAT3 &b, float t) {
+        return XMFLOAT3{a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t,
+                        a.z + (b.z - a.z) * t};
+      };
+      const XMFLOAT3 podA = lerpPt(mid, tip, 0.36f);
+      const XMFLOAT3 podB = lerpPt(mid, tip, 0.74f);
+      AppendTaperedSegment(verts, indices, podA, podB, 0.024f, 0.024f, 6,
+                           colCattail, colCattail, true, true);
+    }
+  }
 
   FinalizeNormals(verts);
   return ctx.resource.CreateDynamicMesh(kName, verts, indices);
@@ -269,6 +506,8 @@ void PopulateTitleCourseScenery(core::GameContext &ctx,
       L"Assets/shaders/TitleSceneryPS.hlsl");
   const auto pineMesh = GetOrCreatePineMesh(ctx);
   const auto cypressMesh = GetOrCreateCypressMesh(ctx);
+  const auto oakMesh = GetOrCreateOakMesh(ctx);
+  const auto reedMesh = GetOrCreateReedClusterMesh(ctx);
   const auto cylinderMesh = ctx.resource.LoadMesh("builtin/cylinder");
   const auto sphereMesh = ctx.resource.LoadMesh("builtin/sphere");
 
@@ -310,7 +549,7 @@ void PopulateTitleCourseScenery(core::GameContext &ctx,
     const float yaw = u2 * 2.0f * kPi;
     const float groundY =
         SampleGroundHeight(ctx, spot.x, spot.z, layout.terrainOffsetY);
-    const bool isCypress = (i % 3 == 1);
+    const size_t species = i % 3;
 
     const auto e = owner.Create(ctx.world);
     auto &tr = ctx.world.Add<components::Transform>(e);
@@ -319,7 +558,7 @@ void PopulateTitleCourseScenery(core::GameContext &ctx,
     XMStoreFloat4(&tr.rotation, XMQuaternionRotationRollPitchYaw(0.0f, yaw, 0.0f));
 
     auto &mr = ctx.world.Add<components::MeshRenderer>(e);
-    mr.mesh = isCypress ? cypressMesh : pineMesh;
+    mr.mesh = (species == 0) ? oakMesh : ((species == 1) ? cypressMesh : pineMesh);
     mr.shader = sceneryShader;
     mr.color = {0.90f + 0.18f * u1, 0.94f + 0.12f * u2, 0.88f + 0.16f * u1,
                 1.0f};
@@ -440,6 +679,110 @@ void PopulateTitleCourseScenery(core::GameContext &ctx,
     const float sideSign = (f % 2 == 0) ? 1.0f : -1.0f;
     const float fx = sideSign * (4.2f + u * 7.0f);
     spawnFlower(30 + f, fx, fz);
+  }
+
+  std::vector<float> safePondAngles;
+  safePondAngles.reserve(64);
+  for (int k = 0; k < 64; ++k) {
+    const float a = static_cast<float>(k) / 64.0f * (2.0f * kPi);
+    const float pondJitter = 1.0f + 0.11f * std::sin(a * 3.0f + 0.6f) +
+                             0.06f * std::cos(a * 5.0f - 1.1f);
+    const float wx =
+        layout.pondCenterXZ.x + std::cos(a) * layout.pondRadiusX * pondJitter * 1.035f;
+    const float wz =
+        layout.pondCenterXZ.y + std::sin(a) * layout.pondRadiusZ * pondJitter * 1.035f;
+    if (std::abs(wx - layout.pondCenterXZ.x) < 2.4f) {
+      continue;
+    }
+    if (wz < layout.pondCenterXZ.y - 2.6f &&
+        std::abs(wx - layout.pondCenterXZ.x) < 4.0f) {
+      continue;
+    }
+    safePondAngles.push_back(a);
+  }
+
+  if (!safePondAngles.empty()) {
+    for (int r = 0; r < 16; ++r) {
+      const float idxF = static_cast<float>(r);
+      const float h1 = std::fmod(std::sin(idxF * 37.19f) * 14891.2f, 1.0f);
+      const float u1 = h1 < 0.0f ? (h1 + 1.0f) : h1;
+      const float h2 = std::fmod(std::sin(idxF * 63.47f) * 23179.6f, 1.0f);
+      const float u2 = h2 < 0.0f ? (h2 + 1.0f) : h2;
+      const size_t angleIdx =
+          (static_cast<size_t>(r) * safePondAngles.size()) / 16u;
+      const float a = safePondAngles[angleIdx];
+      const float pondJitter = 1.0f + 0.11f * std::sin(a * 3.0f + 0.6f) +
+                               0.06f * std::cos(a * 5.0f - 1.1f);
+      const float normDist = 1.01f + 0.05f * u1;
+      const float wx = layout.pondCenterXZ.x +
+                       std::cos(a) * layout.pondRadiusX * pondJitter * normDist;
+      const float wz = layout.pondCenterXZ.y +
+                       std::sin(a) * layout.pondRadiusZ * pondJitter * normDist;
+      if (std::abs(wx - layout.pondCenterXZ.x) < 2.4f ||
+          (wz < layout.pondCenterXZ.y - 2.6f &&
+           std::abs(wx - layout.pondCenterXZ.x) < 4.0f)) {
+        continue;
+      }
+      const float groundY =
+          SampleGroundHeight(ctx, wx, wz, layout.pondWaterLevelY);
+      const float scale = 0.90f + 0.35f * u2;
+      const auto e = owner.Create(ctx.world);
+      auto &tr = ctx.world.Add<components::Transform>(e);
+      tr.position = {wx, groundY - 0.02f, wz};
+      tr.scale = {scale, scale, scale};
+      XMStoreFloat4(&tr.rotation,
+                    XMQuaternionRotationRollPitchYaw(0.0f, u1 * 2.0f * kPi, 0.0f));
+      auto &mr = ctx.world.Add<components::MeshRenderer>(e);
+      mr.mesh = reedMesh;
+      mr.shader = sceneryShader;
+      mr.color = {0.92f + 0.12f * u1, 0.96f + 0.10f * u2, 0.88f + 0.10f * u1, 1.0f};
+      mr.customFlags = {1.0f, 0.0f, 0.0f, 0.0f};
+      mr.castShadow = true;
+      mr.isTransparent = false;
+      mr.boundsScale = 2.0f;
+      mr.keepsVisibleAtDistance = true;
+      mr.isVisible = true;
+    }
+
+    for (int s = 0; s < 14; ++s) {
+      const float idxF = static_cast<float>(s);
+      const float h1 = std::fmod(std::sin(idxF * 53.11f) * 19471.7f, 1.0f);
+      const float u1 = h1 < 0.0f ? (h1 + 1.0f) : h1;
+      const float h2 = std::fmod(std::sin(idxF * 89.29f) * 31907.3f, 1.0f);
+      const float u2 = h2 < 0.0f ? (h2 + 1.0f) : h2;
+      const size_t angleIdx =
+          ((static_cast<size_t>(s) * 2u + 1u) * safePondAngles.size()) / 28u;
+      const float a = safePondAngles[std::min(angleIdx, safePondAngles.size() - 1u)];
+      const float pondJitter = 1.0f + 0.11f * std::sin(a * 3.0f + 0.6f) +
+                               0.06f * std::cos(a * 5.0f - 1.1f);
+      const float normDist = 1.00f + 0.06f * u1;
+      const float wx = layout.pondCenterXZ.x +
+                       std::cos(a) * layout.pondRadiusX * pondJitter * normDist;
+      const float wz = layout.pondCenterXZ.y +
+                       std::sin(a) * layout.pondRadiusZ * pondJitter * normDist;
+      if (std::abs(wx - layout.pondCenterXZ.x) < 2.4f ||
+          (wz < layout.pondCenterXZ.y - 2.6f &&
+           std::abs(wx - layout.pondCenterXZ.x) < 4.0f)) {
+        continue;
+      }
+      const float groundY =
+          SampleGroundHeight(ctx, wx, wz, layout.pondWaterLevelY);
+      const auto e = owner.Create(ctx.world);
+      auto &tr = ctx.world.Add<components::Transform>(e);
+      tr.position = {wx, std::max(groundY, layout.pondWaterLevelY - 0.04f), wz};
+      tr.scale = {0.28f + 0.18f * u1, 0.11f + 0.07f * u2, 0.22f + 0.16f * u2};
+      XMStoreFloat4(&tr.rotation,
+                    XMQuaternionRotationRollPitchYaw(0.0f, u1 * 2.0f * kPi, 0.0f));
+      auto &mr = ctx.world.Add<components::MeshRenderer>(e);
+      mr.mesh = sphereMesh;
+      mr.shader = sceneryShader;
+      mr.color = {0.54f + 0.10f * u1, 0.52f + 0.09f * u1, 0.47f + 0.08f * u2, 1.0f};
+      mr.customFlags = {0.0f, 0.0f, 0.0f, 0.0f};
+      mr.castShadow = false;
+      mr.isTransparent = false;
+      mr.keepsVisibleAtDistance = true;
+      mr.isVisible = true;
+    }
   }
 }
 

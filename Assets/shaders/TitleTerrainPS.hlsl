@@ -74,6 +74,7 @@ SceneOutput main(PS_INPUT input) {
     float2 worldXZ = input.WorldPos.xz;
     float broadNoise = TerrainNoise(worldXZ * 0.22f);
     float fineNoise = TerrainNoise(worldXZ * 1.65f);
+    float microNoise = TerrainNoise(worldXZ * 5.8f);
 
     float uCourse = smoothstep(-40.0f, -8.0f, worldXZ.y);
     float pathX = lerp(-2.2f, 0.0f, uCourse) + 1.8f * sin(worldXZ.y * 0.12f);
@@ -81,11 +82,22 @@ SceneOutput main(PS_INPUT input) {
                         smoothstep(-43.0f, -38.0f, worldXZ.y) *
                         (1.0f - smoothstep(4.0f, 10.0f, worldXZ.y));
     float stripe = sin(worldXZ.x * 1.85f + sin(worldXZ.y * 0.08f) * 1.4f);
+    float hillCrest = saturate(input.WorldPos.y * 0.11f);
+    float gentleSlope = smoothstep(0.74f, 0.95f, input.Normal.y);
+    float bgWingMask = max(smoothstep(2.0f, 10.0f, worldXZ.y),
+                           smoothstep(9.0f, 18.0f, abs(worldXZ.x)) *
+                               (1.0f - smoothstep(20.0f, 36.0f, abs(worldXZ.x)))) *
+                       gentleSlope * (1.0f - fairwayMask);
+    float bgStripe = sin((worldXZ.x * 0.95f + worldXZ.y * 0.35f) * 0.72f +
+                         sin(worldXZ.y * 0.06f) * 1.3f);
 
-    float3 roughAlbedo = float3(0.24f, 0.43f, 0.14f) *
-                         (0.93f + broadNoise * 0.12f + (fineNoise - 0.5f) * 0.08f);
-    float3 fairwayAlbedo = float3(0.27f, 0.48f, 0.16f) *
-                           (1.0f + stripe * 0.045f + (fineNoise - 0.5f) * 0.06f);
+    float3 roughAlbedo = float3(0.20f, 0.39f, 0.12f) *
+                         (0.90f + broadNoise * 0.14f + (fineNoise - 0.5f) * 0.10f +
+                          (microNoise - 0.5f) * 0.10f + hillCrest * 0.10f) *
+                         (1.0f + bgStripe * 0.042f * bgWingMask);
+    float3 fairwayAlbedo = float3(0.25f, 0.46f, 0.15f) *
+                           (1.0f + stripe * 0.045f + (fineNoise - 0.5f) * 0.06f +
+                            (microNoise - 0.5f) * 0.05f);
     float3 grassAlbedo = lerp(roughAlbedo, fairwayAlbedo, fairwayMask) * texContrast;
 
     float teeBoxMask = smoothstep(2.5f, 1.7f, distance(worldXZ, float2(-2.2f, -39.5f)));
@@ -104,6 +116,8 @@ SceneOutput main(PS_INPUT input) {
     float sandGrain = TerrainHash(floor(worldXZ * 48.0f));
     float3 bunkerAlbedo = float3(0.90f, 0.84f, 0.68f) *
                           (0.95f + sandRipple * 0.03f + (sandGrain - 0.5f) * 0.06f);
+    float wetSand = smoothstep(0.02f, 0.38f, waterW);
+    bunkerAlbedo = lerp(bunkerAlbedo, bunkerAlbedo * float3(0.68f, 0.65f, 0.60f), wetSand);
     float3 waterAlbedo = float3(0.07f, 0.24f, 0.32f);
 
     float3 albedo = grassAlbedo * grassW + bunkerAlbedo * bunkerW + waterAlbedo * waterW;
@@ -118,15 +132,18 @@ SceneOutput main(PS_INPUT input) {
     float diff = saturate((dot(N, L) + 0.20f) / 1.20f);
     float shadowVis = SampleShadow(input.ShadowPos, N, LightDir.xyz, ShadowParams.x);
     float shadow = lerp(0.56f, 1.0f, shadowVis);
+    float2 cloudUv = worldXZ * 0.024f + float2(LightDir.w * 0.014f, LightDir.w * 0.007f);
+    float cloudGobo = TerrainNoise(cloudUv) * 0.65f + TerrainNoise(cloudUv * 2.1f) * 0.35f;
+    float cloudShadow = lerp(0.87f, 1.05f, smoothstep(0.30f, 0.74f, cloudGobo));
 
-    float3 lit = albedo * (ambient + float3(1.02f, 0.98f, 0.88f) * diff * 0.72f * shadow);
+    float3 lit = albedo * (ambient + float3(1.02f, 0.98f, 0.88f) * diff * 0.72f * shadow * cloudShadow);
 
     float3 H = normalize(L + V);
     float fairwaySheen = pow(saturate(dot(N, H)), 20.0f) *
-                         (0.035f + 0.025f * abs(stripe)) * fairwayMask * grassW;
+                         (0.035f + 0.025f * abs(stripe)) * fairwayMask * grassW * cloudShadow;
     float sandSparkle = pow(saturate(sandGrain), 18.0f) *
-                        pow(saturate(dot(N, V)), 4.0f) * 0.22f * bunkerW * shadow;
-    float rim = pow(1.0f - saturate(dot(N, V)), 3.2f) * saturate(N.y) * shadow;
+                        pow(saturate(dot(N, V)), 4.0f) * 0.22f * bunkerW * shadow * cloudShadow;
+    float rim = pow(1.0f - saturate(dot(N, V)), 3.2f) * saturate(N.y) * shadow * cloudShadow;
     lit += float3(1.02f, 0.98f, 0.86f) * (fairwaySheen + sandSparkle);
     lit += float3(0.36f, 0.46f, 0.20f) * rim * (1.0f - bunkerW) * 0.20f;
 

@@ -52,7 +52,7 @@ void AccumulateSkipGradient(float2 wp, float2 center, float age, float speed,
     grad += dir * ((slope1 + slope2) * 0.062f * strength);
     float crest = max(0.0f, cos(d1 * 5.2f)) * env1 + max(0.0f, cos(d2 * 4.8f)) * env2;
     float splashCore = exp(-r * r * 2.2f) * exp(-age * 2.6f);
-    foam += saturate(pow(saturate(crest), 2.8f) * 0.42f + splashCore * 0.55f);
+    foam += saturate(pow(saturate(crest), 2.8f) * 0.42f + splashCore * 0.32f);
 }
 
 /**
@@ -143,12 +143,17 @@ SceneOutput main(PS_INPUT input) {
     float3 H = normalize(L + V);
     float specSharp = pow(saturate(dot(N, H)), 320.0f) * 2.15f * shadow;
     float specBroad = pow(saturate(dot(N, H)), 48.0f) * 0.20f * shadow;
+    float sparkleA = sin(wp.x * 13.5f + wp.y * 8.2f + time * 4.4f);
+    float sparkleB = sin(wp.x * 9.8f - wp.y * 14.3f - time * 3.7f);
+    float sparklePattern = pow(saturate(sparkleA * sparkleB * 0.5f + 0.5f), 14.0f);
+    float diamondSparkle = sparklePattern * pow(saturate(dot(N, H)), 90.0f) * shadow * 2.4f;
+    float shoreWave = 0.13f + 0.07f * sin(ang * 14.0f + time * 1.4f);
     float shoreFoam = smoothstep(0.76f, 0.93f, organicR) *
-                      (1.0f - smoothstep(0.93f, 1.0f, organicR)) * 0.16f;
-    float3 foamCol = float3(0.92f, 0.97f, 1.0f) * saturate(foam + shoreFoam);
+                      (1.0f - smoothstep(0.93f, 1.0f, organicR)) * shoreWave;
+    float3 foamCol = float3(0.86f, 0.97f, 1.0f) * saturate(foam + shoreFoam);
 
     float3 color = lerp(waterBase, envRefl * 1.08f, fresnel) +
-                   float3(1.0f, 0.98f, 0.90f) * (specSharp + specBroad) +
+                   float3(1.0f, 0.98f, 0.90f) * (specSharp + specBroad + diamondSparkle) +
                    foamCol;
     float edgeAlpha = 1.0f - smoothstep(0.68f, 0.98f, organicR);
     float alpha = saturate(lerp(0.84f, 0.96f, fresnel) * edgeAlpha * MaterialColor.a);

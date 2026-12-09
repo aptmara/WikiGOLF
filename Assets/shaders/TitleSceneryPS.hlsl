@@ -31,6 +31,23 @@ struct PS_INPUT {
     float4 shadowPosition : TEXCOORD2;
 };
 
+float SceneryHash(float2 p) {
+    p = frac(p * float2(123.34f, 456.21f));
+    p += dot(p, p + 45.32f);
+    return frac(p.x * p.y);
+}
+
+float SceneryNoise(float2 p) {
+    float2 i = floor(p);
+    float2 f = frac(p);
+    float a = SceneryHash(i);
+    float b = SceneryHash(i + float2(1.0f, 0.0f));
+    float c = SceneryHash(i + float2(0.0f, 1.0f));
+    float d = SceneryHash(i + float2(1.0f, 1.0f));
+    float2 u = f * f * (3.0f - 2.0f * f);
+    return lerp(lerp(a, b, u.x), lerp(c, d, u.x), u.y);
+}
+
 /**
  * @brief コース景観ピクセルシェーダーメインエントリ
  * @param input ピクセル入力情報
@@ -44,8 +61,9 @@ SceneOutput main(PS_INPUT input) {
     float3 albedo = saturate(input.color.rgb);
     bool isFoliage = (MaterialFlags.z > 0.5f);
     if (isFoliage) {
-        float leafVar = 0.94f + 0.12f * sin(input.worldPos.x * 1.9f + input.worldPos.z * 1.5f) *
-                                       cos(input.worldPos.y * 2.4f);
+        float nMacro = SceneryNoise(input.worldPos.xz * 0.85f + input.worldPos.y * 0.35f);
+        float nMicro = SceneryNoise(input.worldPos.xz * 3.80f - input.worldPos.y * 2.10f);
+        float leafVar = 0.86f + nMacro * 0.18f + (nMicro - 0.5f) * 0.14f;
         albedo *= leafVar;
     }
 
@@ -56,16 +74,19 @@ SceneOutput main(PS_INPUT input) {
     float wrapDiff = saturate((dot(N, L) + 0.28f) / 1.28f);
     float shadowVis = SampleShadow(input.shadowPosition, N, LightDir.xyz, ShadowParams.x);
     float shadow = lerp(0.54f, 1.0f, shadowVis);
+    float2 cloudUv = input.worldPos.xz * 0.024f + float2(LightDir.w * 0.014f, LightDir.w * 0.007f);
+    float cloudGobo = SceneryNoise(cloudUv) * 0.65f + SceneryNoise(cloudUv * 2.1f) * 0.35f;
+    float cloudShadow = lerp(0.87f, 1.05f, smoothstep(0.30f, 0.74f, cloudGobo));
 
     float3 lightColor = float3(1.06f, 0.99f, 0.87f);
-    float3 lit = albedo * (ambient + lightColor * wrapDiff * 0.72f * shadow);
+    float3 lit = albedo * (ambient + lightColor * wrapDiff * 0.72f * shadow * cloudShadow);
 
     if (isFoliage) {
-        float backSSS = pow(saturate(dot(V, -L)), 3.0f) * 0.24f * hemi;
+        float backSSS = pow(saturate(dot(V, -L)), 3.0f) * 0.24f * hemi * cloudShadow;
         lit += albedo * float3(0.45f, 0.58f, 0.18f) * backSSS * 2.2f;
     }
 
-    float rim = pow(1.0f - saturate(dot(N, V)), 3.2f) * saturate(N.y) * 0.16f * shadow;
+    float rim = pow(1.0f - saturate(dot(N, V)), 3.2f) * saturate(N.y) * 0.16f * shadow * cloudShadow;
     lit += float3(0.75f, 0.90f, 0.65f) * rim;
 
     float dist = distance(CameraPos.xyz, input.worldPos);

@@ -41,6 +41,13 @@ float SkyNoise(float2 p) {
     return lerp(lerp(a, b, u.x), lerp(c, d, u.x), u.y);
 }
 
+float SkyFbm3(float2 p) {
+    float v = SkyNoise(p) * 0.54f;
+    v += SkyNoise(p * 2.07f + float2(3.7f, 1.9f)) * 0.30f;
+    v += SkyNoise(p * 4.21f - float2(2.3f, 5.1f)) * 0.16f;
+    return v;
+}
+
 /**
  * @brief タイトル用スカイボックスピクセルシェーダーメインエントリ
  * @param input ピクセル入力情報
@@ -85,6 +92,32 @@ float4 main(PS_INPUT input) : SV_TARGET {
         float3 cirrusCol = lerp(float3(0.95f, 0.98f, 1.02f),
                                 float3(1.06f, 0.98f, 0.84f), pow(dotSun, 4.0f));
         color.rgb = lerp(color.rgb, cirrusCol, cirrusMask * 0.22f);
+    }
+
+    if (viewDir.y > 0.010f && viewDir.y < 0.34f) {
+        float2 dirXZ = normalize(viewDir.xz + float2(1.0e-5f, 1.0e-5f));
+        float2 cumUv = float2(dirXZ.x * 3.1f + Time * 0.008f,
+                              dirXZ.y * 3.1f - Time * 0.004f) +
+                       float2(viewDir.y * 3.2f, -viewDir.y * 2.8f);
+        float cBase = SkyFbm3(cumUv * 1.15f);
+        float cDetail = SkyFbm3(cumUv * 2.55f + float2(7.1f, 3.4f));
+        float shape = cBase * 0.68f + cDetail * 0.32f;
+        float vertBand = smoothstep(0.015f, 0.075f, viewDir.y) *
+                         (1.0f - smoothstep(0.12f, 0.32f, viewDir.y));
+        float cumAlpha = smoothstep(0.46f, 0.72f, shape * (0.62f + 0.52f * vertBand)) *
+                         vertBand * 0.56f;
+
+        float2 sunOffsetUV = float2(sunDir.x * 0.09f, 0.14f);
+        float cLit = SkyFbm3((cumUv + sunOffsetUV) * 1.15f) * 0.68f +
+                     SkyFbm3((cumUv + sunOffsetUV) * 2.55f + float2(7.1f, 3.4f)) * 0.32f;
+        float shade = saturate(0.52f + (shape - cLit) * 2.6f + (viewDir.y - 0.04f) * 2.2f);
+
+        float3 cumBottomCol = float3(0.74f, 0.84f, 0.95f);
+        float3 cumTopCol = float3(1.02f, 1.00f, 0.96f);
+        float3 cumCol = lerp(cumBottomCol, cumTopCol, shade);
+        float silverLining = pow(dotSun, 10.0f) * (1.0f - cumAlpha * 0.6f) * 0.28f;
+        cumCol += float3(1.05f, 0.98f, 0.86f) * silverLining;
+        color.rgb = lerp(color.rgb, cumCol, cumAlpha);
     }
 
     color.rgb += float3(1.04f, 0.92f, 0.72f) * (sunMieBroad + sunMieTight);
