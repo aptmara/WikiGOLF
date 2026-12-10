@@ -82,17 +82,23 @@ void TitleCinematicBiomes::Update(core::GameContext &ctx, float t,
     const bool isRain = i < 100;
     const size_t local = isRain ? i : i - 100;
     const bool isMist = !isRain && mist > 0.01f;
+    const bool isLeaf = !isRain && !isMist && local < 48;
     const float strength = isRain ? rain : (isMist ? mist : pollen);
     mr->isVisible = strength > 0.01f;
     if (!mr->isVisible) continue;
     const float seed = static_cast<float>(local);
     const float x = (Fract(seed * 0.618034f + 0.13f) - 0.5f) * (isMist ? 24.0f : 12.0f);
     const float depth = (isMist ? 6.0f : 2.5f) + 15.0f * Fract(seed * 0.754878f + 0.23f);
-    const float phase = Fract(seed * 0.381966f + t * (isRain ? 1.8f : 0.18f));
+    const float phase = Fract(seed * 0.381966f +
+                              t * (isRain ? 1.8f : (isLeaf ? 0.23f + 0.04f * Fract(seed * 0.27f) : 0.18f)));
     const float y = isRain ? (0.5f - phase) * 9.0f
-                           : (phase - 0.5f) * (isMist ? 10.0f : 6.0f);
+                           : (isLeaf ? 0.5f - phase : phase - 0.5f) *
+                                 (isMist ? 10.0f : 6.0f);
     XMVECTOR pos = XMLoadFloat3(&camera);
-    pos = XMVectorAdd(pos, XMVectorScale(basis.r[0], x + (isRain ? phase * 0.7f : std::sin(t + seed) * 0.35f)));
+    const float drift = isRain ? phase * 0.7f :
+        (isLeaf ? 1.4f * phase + 0.60f * std::sin(t * 2.2f + seed * 1.7f)
+                : std::sin(t + seed) * 0.35f);
+    pos = XMVectorAdd(pos, XMVectorScale(basis.r[0], x + drift));
     pos = XMVectorAdd(pos, XMVectorScale(basis.r[1], y));
     pos = XMVectorAdd(pos, XMVectorScale(basis.r[2], depth));
     XMStoreFloat3(&tr->position, pos);
@@ -109,6 +115,21 @@ void TitleCinematicBiomes::Update(core::GameContext &ctx, float t,
       mr->customFlags = {game::particle::shape::kSoftCloud, 0.0f, 0.0f, 0.0f};
       mr->blendMode = components::BlendMode::Alpha;
       mr->color = {0.85f, 0.92f, 1.0f, strength * fade * 0.12f};
+    } else if (isLeaf) {
+      constexpr XMFLOAT4 colors[] = {{0.90f, 0.38f, 0.08f, 1.0f},
+                                     {0.95f, 0.66f, 0.16f, 1.0f},
+                                     {0.65f, 0.18f, 0.07f, 1.0f}};
+      const float size = 0.16f + 0.12f * Fract(seed * 0.31f);
+      tr->scale = {size * 1.35f, size, size};
+      const XMVECTOR flutter = XMQuaternionRotationRollPitchYaw(
+          0.65f * std::sin(t * 4.0f + seed), 0.0f,
+          t * (1.4f + 0.35f * Fract(seed * 0.19f)) + seed * 1.7f);
+      XMStoreFloat4(&tr->rotation, XMQuaternionMultiply(flutter, XMLoadFloat4(&rotation)));
+      mr->customFlags = {game::particle::shape::kGrassBlade, 0.0f, 0.0f, 0.0f};
+      mr->blendMode = components::BlendMode::Alpha;
+      mr->twoSided = true;
+      mr->color = colors[local % 3];
+      mr->color.w = strength * fade * 0.90f;
     } else {
       mr->blendMode = components::BlendMode::Add;
       const float size = 0.035f + 0.035f * Fract(seed * 0.31f);
