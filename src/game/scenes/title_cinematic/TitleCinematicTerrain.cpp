@@ -7,6 +7,8 @@
 #include "../../components/WikiComponents.h"
 #include <algorithm>
 #include <cmath>
+#include <utility>
+#include <vector>
 
 namespace game::scenes::title_cinematic {
 namespace {
@@ -211,6 +213,53 @@ BuildTitleCinematicTerrain(const TitleTerrainLayout &layout) {
   data.heightMap.swap(smoothed);
 
   game::systems::TerrainGenerator::RebuildMeshFromMaps(data);
+
+  std::vector<uint32_t> boundary;
+  boundary.reserve(static_cast<size_t>(2 * resX + 2 * resZ - 4));
+  for (int x = 0; x < resX; ++x) boundary.push_back(static_cast<uint32_t>(x));
+  for (int z = 1; z < resZ; ++z)
+    boundary.push_back(static_cast<uint32_t>(z * resX + resX - 1));
+  for (int x = resX - 2; x >= 0; --x)
+    boundary.push_back(static_cast<uint32_t>((resZ - 1) * resX + x));
+  for (int z = resZ - 2; z > 0; --z)
+    boundary.push_back(static_cast<uint32_t>(z * resX));
+
+  const std::vector<uint32_t> originalBoundary = boundary;
+  constexpr float distances[] = {15.0f, 40.0f, 80.0f, 140.0f, 220.0f};
+  for (const float distance : distances) {
+    std::vector<uint32_t> outer;
+    outer.reserve(boundary.size());
+    const float landscape = SmoothStep(0.0f, 140.0f, distance);
+    for (const auto index : originalBoundary) {
+      auto vert = data.vertices[index];
+      vert.position.x *= 1.0f + distance / halfW;
+      vert.position.z *= 1.0f + distance / halfD;
+      const float x = vert.position.x;
+      const float z = vert.position.z;
+      const float hills = 5.0f + 2.8f * std::sin(x * 0.027f + z * 0.018f) +
+                          1.8f * std::cos(z * 0.036f - x * 0.011f);
+      vert.position.y += hills * landscape;
+      vert.texCoord = {x / data.config.worldWidth + 0.5f,
+                       0.5f - z / data.config.worldDepth};
+      const float haze = 0.24f * SmoothStep(20.0f, 220.0f, distance);
+      vert.color.x += (0.50f - vert.color.x) * haze;
+      vert.color.y += (0.58f - vert.color.y) * haze;
+      vert.color.z += (0.46f - vert.color.z) * haze;
+      using namespace DirectX;
+      const XMVECTOR normal = XMVector3Normalize(XMVectorLerp(
+          XMLoadFloat3(&vert.normal), XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f), landscape));
+      XMStoreFloat3(&vert.normal, normal);
+      outer.push_back(static_cast<uint32_t>(data.vertices.size()));
+      data.vertices.push_back(vert);
+    }
+    for (size_t i = 0; i < boundary.size(); ++i) {
+      const size_t next = (i + 1) % boundary.size();
+      data.indices.insert(data.indices.end(),
+                          {boundary[i], outer[i], boundary[next],
+                           boundary[next], outer[i], outer[next]});
+    }
+    boundary = std::move(outer);
+  }
   return data;
 }
 
