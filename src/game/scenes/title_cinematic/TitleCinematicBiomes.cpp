@@ -58,8 +58,8 @@ void TitleCinematicBiomes::Update(core::GameContext &ctx, float t,
   using namespace DirectX;
   const float mist = Smooth(-4.85f, -4.35f, t) *
                      (1.0f - Smooth(-3.40f, -2.70f, t));
-  const float rain = Smooth(5.80f, 6.35f, t) * (1.0f - Smooth(8.30f, 8.90f, t));
-  const float pollen = Smooth(8.65f, 9.15f, t) * (1.0f - Smooth(10.40f, 11.10f, t));
+  const float rain = Smooth(5.80f, 6.60f, t) * (1.0f - Smooth(8.40f, 9.15f, t));
+  const float pollen = Smooth(8.65f, 9.35f, t) * (1.0f - Smooth(10.40f, 11.10f, t));
   if (auto *sky = ctx.world.Get<components::Skybox>(m_skybox)) {
     sky->brightness = m_skyBrightness * (1.0f - 0.45f * rain + 0.06f * pollen);
     sky->saturation = m_skySaturation * (1.0f - 0.38f * rain);

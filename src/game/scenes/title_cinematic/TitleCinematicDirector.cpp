@@ -2525,8 +2525,8 @@ void TitleCinematicDirector::UpdateBallAndRibbons(
     XMFLOAT3 &outBallPos, XMFLOAT3 &outBallVel, bool &outBallActive) {
   outBallActive = t >= kShotImpactTime && t <= 13.26f;
   if (auto *pondMr = ctx.world.Get<components::MeshRenderer>(m_pondEntity)) {
-    pondMr->color.x = Smooth(5.80f, 6.35f, t) *
-                      (1.0f - Smooth(8.30f, 8.90f, t));
+    pondMr->color.x = Smooth(5.80f, 6.60f, t) *
+                      (1.0f - Smooth(8.40f, 9.15f, t));
     const float skip1Age =
         (t >= kWaterSkip1Time) ? (t - kWaterSkip1Time) : -1.0f;
     const float skip2Age =
@@ -3989,9 +3989,9 @@ void TitleCinematicDirector::UpdatePostProcess(core::GameContext &ctx, float t) 
   const XMFLOAT3 baseTint{skyR + (endWarmTint.x - skyR) * endMix,
                           skyG + (endWarmTint.y - skyG) * endMix,
                           skyB + (endWarmTint.z - skyB) * endMix};
-  const float rainWorld = Smooth(5.80f, 6.35f, t) *
-                          (1.0f - Smooth(8.30f, 8.90f, t));
-  const float goldenWorld = Smooth(8.65f, 9.15f, t) *
+  const float rainWorld = Smooth(5.80f, 6.60f, t) *
+                          (1.0f - Smooth(8.40f, 9.15f, t));
+  const float goldenWorld = Smooth(8.65f, 9.35f, t) *
                             (1.0f - Smooth(10.40f, 11.10f, t));
   const XMFLOAT3 tint{baseTint.x + 0.045f * climaxBell - 0.18f * rainWorld + 0.06f * goldenWorld,
                       baseTint.y + 0.018f * climaxBell - 0.09f * rainWorld + 0.025f * goldenWorld,
