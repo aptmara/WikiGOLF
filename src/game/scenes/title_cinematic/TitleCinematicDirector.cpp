@@ -2696,10 +2696,10 @@ void TitleCinematicDirector::UpdateBallAndRibbons(
       XMStoreFloat3(&point, XMVectorAdd(center, offset));
       pts.push_back(point);
     }
-    const float ringWidth = age < 0.0f ? 0.07f : 0.24f;
+    const float ringWidth = age < 0.0f ? 0.045f : 0.13f;
     UpdateRibbonGeometry(ctx, ring, pts, camPos, ringWidth, ringWidth,
-                         {0.35f, 1.0f, 1.65f, envelope},
-                         {1.15f, 1.30f, 1.65f, envelope});
+                         {0.35f, 0.80f, 1.25f, envelope * 0.75f},
+                         {0.95f, 1.05f, 1.25f, envelope * 0.75f});
   }
 
   for (size_t r = 0; r < m_portalRings.size(); ++r) {
@@ -2741,10 +2741,13 @@ void TitleCinematicDirector::UpdateBallAndRibbons(
       XMStoreFloat3(&point, XMVectorAdd(center, offset));
       points.push_back(point);
     }
-    const float width = pageIndex == 2 ? 0.25f : 0.18f;
+    const float width = pageIndex == 2 ? 0.12f : 0.09f;
+    const XMFLOAT4 ringColor = pageIndex == 0
+        ? XMFLOAT4{0.30f, 0.78f, 1.30f, envelope * 0.68f}
+        : (pageIndex == 1 ? XMFLOAT4{1.18f, 0.88f, 0.46f, envelope * 0.68f}
+                          : XMFLOAT4{0.75f, 0.94f, 1.32f, envelope * 0.68f});
     UpdateRibbonGeometry(ctx, ring, points, camPos, width, width,
-                         {0.32f, 0.95f, 1.65f, envelope * 0.85f},
-                         {1.20f, 1.18f, 1.50f, envelope * 0.85f});
+                         ringColor, ringColor);
   }
 
   float approach = 0.0f;
@@ -3257,7 +3260,7 @@ void TitleCinematicDirector::UpdateArticlePages(core::GameContext &ctx,
       if (sbMr->isVisible) {
         sbMr->textureSRV = m_pages[i + 1].texture.srv;
         sbMr->hasTexture = static_cast<bool>(sbMr->textureSRV);
-        sbMr->customFlags = {0.0f, 0.0f, 0.0f, 0.0f};
+        sbMr->customFlags = {4.0f, 0.0f, 0.0f, 0.0f};
         sbMr->articleOverlayUv = {0.0f, 0.0f, 0.0f, 0.0f};
         sbMr->color = {1.0f, 1.0f, 1.0f, preview};
         if (auto *sbTr = ctx.world.Get<components::Transform>(page.searchBarEntity)) {

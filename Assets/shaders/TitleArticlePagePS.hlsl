@@ -112,6 +112,14 @@ SceneOutput main(PS_INPUT input, bool isFront : SV_IsFrontFace) {
     float3 H = normalize(L + V);
     float paperSpec = pow(saturate(dot(N, H)), 36.0f) * 0.14f * shadow;
 
+    if (MaterialFlags.z > 3.5f) {
+        float radius = length((uv - 0.5f) * 2.0f);
+        clip(1.0f - radius);
+        float edge = 1.0f - smoothstep(0.82f, 1.0f, radius);
+        float3 preview = g_PageTex.Sample(g_Sampler, uv).rgb;
+        return MakeSceneOutput(float4(preview, input.color.a * edge), kCameraOnlyVelocity);
+    }
+
     if (MaterialFlags.z > 2.5f) {
         float2 p = float2((uv.x - 0.5f) * 4.0f, uv.y - 0.5f);
         float2 halfBox = float2(1.94f, 0.44f);
@@ -267,14 +275,14 @@ SceneOutput main(PS_INPUT input, bool isFront : SV_IsFrontFace) {
         float2 delta = (uv - ArticleOverlayUv.yz) * float2(1.0f, 1.25f);
         float d = length(delta);
         lit *= 1.0f - 0.26f * exp(-d * d * 18.0f) * min(linkGlow, 1.0f);
-        float ring1 = exp(-pow((d - (0.085f + linkGlow * 0.14f)) / 0.022f, 2.0f));
-        float ring2 = exp(-pow((d - (0.042f + linkGlow * 0.065f)) / 0.015f, 2.0f)) * 0.65f;
-        float rippleRing = exp(-pow((d - (0.14f + (1.45f - min(linkGlow, 1.45f)) * 0.34f)) / 0.028f, 2.0f)) * 0.55f;
+        float ring1 = exp(-pow((d - (0.085f + linkGlow * 0.14f)) / 0.014f, 2.0f));
+        float ring2 = exp(-pow((d - (0.042f + linkGlow * 0.065f)) / 0.010f, 2.0f)) * 0.45f;
+        float rippleRing = exp(-pow((d - (0.14f + (1.45f - min(linkGlow, 1.45f)) * 0.34f)) / 0.018f, 2.0f)) * 0.35f;
         float softAura = exp(-d * d * 20.0f) * 0.14f;
         float3 portalColor = lerp(float3(0.22f, 0.74f, 1.35f),
                                   float3(1.24f, 0.96f, 0.38f),
                                   saturate(ring2 + linkGlow * 0.45f));
-        lit += portalColor * (softAura + ring1 * 0.95f + ring2 * 0.85f + rippleRing) * min(linkGlow, 1.5f);
+        lit += portalColor * (softAura + ring1 * 0.65f + ring2 * 0.55f + rippleRing) * min(linkGlow, 1.5f);
     }
 
     float portalOpen = saturate(MaterialFlags.w - 1.0f);
@@ -285,7 +293,7 @@ SceneOutput main(PS_INPUT input, bool isFront : SV_IsFrontFace) {
         clip(portalDist - portalRadius);
         float rim = exp(-pow((portalDist - portalRadius) / 0.024f, 2.0f));
         float aura = exp(-pow((portalDist - portalRadius) / 0.085f, 2.0f));
-        lit += float3(0.35f, 1.12f, 1.65f) * (rim * 1.4f + aura * 0.45f);
+        lit += float3(0.35f, 1.02f, 1.45f) * (rim * 0.85f + aura * 0.30f);
     }
 
     float emergeGlow = MaterialFlags.w <= 1.0f ? saturate(MaterialFlags.w) : 0.0f;
