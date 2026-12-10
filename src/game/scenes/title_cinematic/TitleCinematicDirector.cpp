@@ -3127,11 +3127,11 @@ void TitleCinematicDirector::UpdateKnowledgeNetwork(core::GameContext &ctx,
     XMStoreFloat4(&tr->rotation, XMQuaternionMultiply(tumbleQ, tangentQ));
 
     const float s =
-        appear * (0.74f + 0.26f * fly) * (0.94f + 0.12f * slot.randB);
+        appear * (1.08f - 0.08f * fly) * (0.94f + 0.12f * slot.randB);
     tr->scale = {s, s, s};
 
     const float lockFlash =
-        1.35f * std::exp(-std::pow((t - snapEnd) / 0.14f, 2.0f));
+        0.85f * std::exp(-std::pow((t - snapEnd) / 0.14f, 2.0f));
     mr->color = {1.0f, 1.0f, 1.0f, 1.0f};
     mr->customFlags = {2.0f, snapMorph, 0.0f, 0.0f};
     mr->articleOverlayUv = {lockFlash, crystalReveal,
