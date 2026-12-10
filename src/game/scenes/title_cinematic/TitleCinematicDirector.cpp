@@ -2249,6 +2249,17 @@ void TitleCinematicDirector::UpdateCamera(core::GameContext &ctx, float t) {
     eye.x += std::sin(t * 7.5f) * 0.012f * sprintEnv;
     eye.y += std::cos(t * 9.2f) * 0.010f * sprintEnv;
   }
+  const float launchLag = Smooth(4.15f, 4.32f, t) *
+                          (1.0f - Smooth(4.32f, 4.95f, t));
+  if (launchLag > 0.0f) {
+    const auto launch = m_ballSpline.EvaluateSmooth(4.32f);
+    XMVECTOR direction = XMLoadFloat3(&launch.tangent);
+    if (XMVectorGetX(XMVector3LengthSq(direction)) > 1.0e-6f) {
+      direction = XMVector3Normalize(direction);
+      XMStoreFloat3(&eye, XMVectorSubtract(XMLoadFloat3(&eye),
+                                           XMVectorScale(direction, 0.45f * launchLag)));
+    }
+  }
   if (t >= kShotImpactTime && t < kShotImpactTime + 0.28f) {
     const float impactAge = t - kShotImpactTime;
     const float shakeAmp =
