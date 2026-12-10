@@ -3299,7 +3299,7 @@ void TitleCinematicDirector::UpdateArticlePages(core::GameContext &ctx,
       midFade = 1.0f - Smooth(6.25f, 6.65f, t) *
                            (1.0f - Smooth(11.65f, 12.05f, t));
     } else if (i == 1) {
-      midFade = 1.0f - Smooth(9.25f, 9.65f, t) *
+      midFade = 1.0f - Smooth(9.05f, 9.48f, t) *
                            (1.0f - Smooth(11.25f, 11.75f, t));
     }
     const float pageAlpha = handoffFade * midFade;
