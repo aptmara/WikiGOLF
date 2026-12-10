@@ -2658,11 +2658,16 @@ void TitleCinematicDirector::UpdateBallAndRibbons(
     auto *mr = ctx.world.Get<components::MeshRenderer>(ring.entity);
     if (!mr) continue;
     const float age = t - m_pages[p].hitTime;
-    const float envelope = Smooth(0.0f, 0.06f, age) *
-                           (1.0f - Smooth(0.28f, 0.95f, age));
+    const float seeking = Smooth(-0.90f, -0.55f, age) *
+                          (1.0f - Smooth(-0.10f, 0.0f, age));
+    const float impact = Smooth(0.0f, 0.06f, age) *
+                         (1.0f - Smooth(0.28f, 0.95f, age));
+    const float envelope = std::max(seeking * 0.45f, impact);
     mr->isVisible = envelope > 0.001f;
     if (!mr->isVisible) continue;
-    const float radius = 0.18f + 4.1f * Smooth(0.0f, 0.95f, age);
+    const float radius = age < 0.0f
+        ? 0.85f - 0.60f * Smooth(-0.90f, 0.0f, age)
+        : 0.25f + 4.1f * Smooth(0.0f, 0.95f, age);
     const XMVECTOR center = XMLoadFloat3(&m_pages[p].hitWorldPos);
     std::vector<XMFLOAT3> pts;
     pts.reserve(ring.segmentCount + 1);
@@ -2676,7 +2681,8 @@ void TitleCinematicDirector::UpdateBallAndRibbons(
       XMStoreFloat3(&point, XMVectorAdd(center, offset));
       pts.push_back(point);
     }
-    UpdateRibbonGeometry(ctx, ring, pts, camPos, 0.24f, 0.24f,
+    const float ringWidth = age < 0.0f ? 0.07f : 0.24f;
+    UpdateRibbonGeometry(ctx, ring, pts, camPos, ringWidth, ringWidth,
                          {0.35f, 1.0f, 1.65f, envelope},
                          {1.15f, 1.30f, 1.65f, envelope});
   }
@@ -3215,11 +3221,8 @@ void TitleCinematicDirector::UpdateArticlePages(core::GameContext &ctx,
                                    : page.restCenter.y + page.height * 0.18f;
     const float yDocked =
         page.restCenter.y + page.height * 0.50f + barHeight * 0.56f;
-    const float barAppear =
-        Smooth(page.searchStart, page.searchStart + 0.18f, t);
     const float barFadeOut =
         1.0f - Smooth(page.hitTime, page.hitTime + 0.36f, t);
-    const float barAlpha = barAppear * barFadeOut;
     const float barRise =
         Smooth(page.appearStart - 0.04f,
                page.appearStart + page.appearDuration * 0.68f, t);
@@ -3227,28 +3230,7 @@ void TitleCinematicDirector::UpdateArticlePages(core::GameContext &ctx,
                        0.45f * (1.0f - barFadeOut);
     if (auto *sbMr =
             ctx.world.Get<components::MeshRenderer>(page.searchBarEntity)) {
-      sbMr->isVisible = barAlpha > 0.005f;
-      if (sbMr->isVisible) {
-        const float typingProgress = std::clamp(
-            (t - page.typeStart) / std::max(page.typeEnd - page.typeStart, 1.0e-4f),
-            0.0f, 1.0f);
-        const float hitFlash =
-            Smooth(page.typeEnd - 0.02f, page.typeEnd + 0.07f, t) *
-            (1.0f - Smooth(page.typeEnd + 0.12f, page.typeEnd + 0.42f, t));
-        sbMr->customFlags = {3.0f, page.searchBarTex.charCount, 0.0f, 0.0f};
-        sbMr->articleOverlayUv = {typingProgress, page.searchBarTex.queryStartU,
-                                  page.searchBarTex.queryEndU, hitFlash};
-        sbMr->color = {1.0f, 1.0f, 1.0f, barAlpha};
-        if (auto *sbTr =
-                ctx.world.Get<components::Transform>(page.searchBarEntity)) {
-          const float popScale =
-              0.86f + 0.14f * barAppear + 0.035f * std::sin(barAppear * kPi);
-          sbTr->position = {page.restCenter.x, barY, page.restCenter.z};
-          sbTr->scale = {barWidth * popScale, barHeight * popScale, 1.0f};
-          XMStoreFloat4(&sbTr->rotation,
-                        XMQuaternionRotationRollPitchYaw(0.0f, page.yaw, 0.0f));
-        }
-      }
+      sbMr->isVisible = false;
     }
 
     const float unfold =
