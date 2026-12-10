@@ -56,6 +56,8 @@ void TitleCinematicBiomes::Update(core::GameContext &ctx, float t,
                                   const DirectX::XMFLOAT3 &camera,
                                   const DirectX::XMFLOAT4 &rotation) {
   using namespace DirectX;
+  const float mist = Smooth(-4.85f, -4.35f, t) *
+                     (1.0f - Smooth(-3.40f, -2.70f, t));
   const float rain = Smooth(5.80f, 6.35f, t) * (1.0f - Smooth(8.30f, 8.90f, t));
   const float pollen = Smooth(8.65f, 9.15f, t) * (1.0f - Smooth(10.40f, 11.10f, t));
   if (auto *sky = ctx.world.Get<components::Skybox>(m_skybox)) {
@@ -79,15 +81,16 @@ void TitleCinematicBiomes::Update(core::GameContext &ctx, float t,
     if (!mr || !tr) continue;
     const bool isRain = i < 100;
     const size_t local = isRain ? i : i - 100;
-    const float strength = isRain ? rain : pollen;
+    const bool isMist = !isRain && mist > 0.01f;
+    const float strength = isRain ? rain : (isMist ? mist : pollen);
     mr->isVisible = strength > 0.01f;
     if (!mr->isVisible) continue;
     const float seed = static_cast<float>(local);
-    const float x = (Fract(seed * 0.618034f + 0.13f) - 0.5f) * 12.0f;
-    const float depth = 2.5f + 15.0f * Fract(seed * 0.754878f + 0.23f);
+    const float x = (Fract(seed * 0.618034f + 0.13f) - 0.5f) * (isMist ? 24.0f : 12.0f);
+    const float depth = (isMist ? 6.0f : 2.5f) + 15.0f * Fract(seed * 0.754878f + 0.23f);
     const float phase = Fract(seed * 0.381966f + t * (isRain ? 1.8f : 0.18f));
     const float y = isRain ? (0.5f - phase) * 9.0f
-                           : (phase - 0.5f) * 6.0f;
+                           : (phase - 0.5f) * (isMist ? 10.0f : 6.0f);
     XMVECTOR pos = XMLoadFloat3(&camera);
     pos = XMVectorAdd(pos, XMVectorScale(basis.r[0], x + (isRain ? phase * 0.7f : std::sin(t + seed) * 0.35f)));
     pos = XMVectorAdd(pos, XMVectorScale(basis.r[1], y));
@@ -96,10 +99,18 @@ void TitleCinematicBiomes::Update(core::GameContext &ctx, float t,
     tr->rotation = rotation;
     const float fade = Smooth(0.0f, 0.12f, phase) * (1.0f - Smooth(0.82f, 1.0f, phase));
     if (isRain) {
+      mr->blendMode = components::BlendMode::Add;
       tr->scale = {0.022f, 0.42f + 0.13f * Fract(seed * 0.23f), 0.02f};
       mr->customFlags.x = game::particle::shape::kWaterDrop;
       mr->color = {0.68f, 0.86f, 1.05f, strength * fade * 0.65f};
+    } else if (isMist) {
+      const float size = 1.8f + 2.0f * Fract(seed * 0.31f);
+      tr->scale = {size * 1.8f, size, size};
+      mr->customFlags = {game::particle::shape::kSoftCloud, 0.0f, 0.0f, 0.0f};
+      mr->blendMode = components::BlendMode::Alpha;
+      mr->color = {0.85f, 0.92f, 1.0f, strength * fade * 0.12f};
     } else {
+      mr->blendMode = components::BlendMode::Add;
       const float size = 0.035f + 0.035f * Fract(seed * 0.31f);
       tr->scale = {size, size, size};
       mr->customFlags = {game::particle::shape::kNone, game::particle::variant::kCrossStar, 0.0f, 0.0f};
