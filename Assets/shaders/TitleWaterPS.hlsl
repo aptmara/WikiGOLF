@@ -138,6 +138,27 @@ SceneOutput main(PS_INPUT input) {
     AccumulateSkipGradient(wp, skip1XZ, skip1Age, 6.0f, 1.0f, grad, foam);
     AccumulateSkipGradient(wp, skip2XZ, skip2Age, 5.6f, 0.92f, grad, foam);
 
+    float rain = saturate(MaterialColor.r);
+    if (rain > 0.001f) {
+        float2 grid = wp * 1.8f;
+        float2 cell = floor(grid);
+        [unroll]
+        for (int ry = -1; ry <= 1; ++ry) {
+            [unroll]
+            for (int rx = -1; rx <= 1; ++rx) {
+                float2 id = cell + float2(float(rx), float(ry));
+                float2 hash = WaterHash2(id);
+                float age = frac(time * 0.85f + hash.x);
+                float2 delta = grid - (id + hash);
+                float radius = length(delta);
+                float wave = radius - age * 0.80f;
+                float band = exp(-wave * wave * 85.0f) * (1.0f - age);
+                grad += normalize(delta + 0.0001f) * sin(wave * 26.0f) * band * rain * 0.055f;
+                foam += band * rain * 0.035f;
+            }
+        }
+    }
+
     if (skip1Age >= 0.0f && skip1Age < 5.5f) {
         float2 seg = skip2XZ - skip1XZ;
         float segLen = max(length(seg), 0.001f);

@@ -798,7 +798,7 @@ void TitleCinematicDirector::CreateRibbonsAndPond(core::GameContext &ctx) {
   pondMr.shader = ctx.resource.LoadShader("TitleWater",
                                           L"Assets/shaders/TitleWaterVS.hlsl",
                                           L"Assets/shaders/TitleWaterPS.hlsl");
-  pondMr.color = {1.0f, 1.0f, 1.0f, 1.0f};
+  pondMr.color = {0.0f, 1.0f, 1.0f, 1.0f};
   pondMr.isTransparent = true;
   pondMr.blendMode = components::BlendMode::Alpha;
   pondMr.castShadow = false;
@@ -2512,6 +2512,8 @@ void TitleCinematicDirector::UpdateBallAndRibbons(
     XMFLOAT3 &outBallPos, XMFLOAT3 &outBallVel, bool &outBallActive) {
   outBallActive = t >= kShotImpactTime && t <= 13.26f;
   if (auto *pondMr = ctx.world.Get<components::MeshRenderer>(m_pondEntity)) {
+    pondMr->color.x = Smooth(5.80f, 6.35f, t) *
+                      (1.0f - Smooth(8.30f, 8.90f, t));
     const float skip1Age =
         (t >= kWaterSkip1Time) ? (t - kWaterSkip1Time) : -1.0f;
     const float skip2Age =
@@ -3633,10 +3635,11 @@ void TitleCinematicDirector::UpdateShardsAndParticles(
         (u - 0.5f) * 2.36f +
         0.24f * std::sin(static_cast<float>(localIdx) * 2.399963f);
     const float az = skipYaw[group] + fan;
-    const float speed =
-        (isMist ? 1.6f : 2.8f) + static_cast<float>(localIdx % 6) * 0.62f;
-    const float vy0 =
-        (isMist ? 0.65f : 3.2f) + static_cast<float>(localIdx % 5) * 0.62f;
+    const float skipEnergy = group == 0 ? 1.0f : 0.72f;
+    const float speed = ((isMist ? 1.6f : 2.8f) +
+                         static_cast<float>(localIdx % 6) * 0.62f) * skipEnergy;
+    const float vy0 = ((isMist ? 0.65f : 3.2f) +
+                       static_cast<float>(localIdx % 5) * 0.62f) * skipEnergy;
 
     const float vx = std::sin(az) * speed;
     const float vz = std::cos(az) * speed;
@@ -3669,7 +3672,7 @@ void TitleCinematicDirector::UpdateShardsAndParticles(
 
   for (size_t g = 0; g < 2; ++g) {
     UpdateWaterCrown(ctx, m_waterCrowns[g], skipOrigins[g], t - skipTimes[g],
-                     g == 0 ? 1.0f : 0.88f);
+                     g == 0 ? 1.0f : 0.72f);
   }
 
   for (size_t r = 0; r < m_waterRings.size(); ++r) {
