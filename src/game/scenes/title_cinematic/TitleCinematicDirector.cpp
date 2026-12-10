@@ -3247,7 +3247,26 @@ void TitleCinematicDirector::UpdateArticlePages(core::GameContext &ctx,
                        0.45f * (1.0f - barFadeOut);
     if (auto *sbMr =
             ctx.world.Get<components::MeshRenderer>(page.searchBarEntity)) {
-      sbMr->isVisible = false;
+      const float preview = i + 1 < m_pages.size()
+          ? Smooth(page.hitTime, page.hitTime + 0.18f, t) *
+                (1.0f - Smooth(page.hitTime + 0.55f, page.hitTime + 0.90f, t))
+          : 0.0f;
+      sbMr->isVisible = preview > 0.01f;
+      if (sbMr->isVisible) {
+        sbMr->textureSRV = m_pages[i + 1].texture.srv;
+        sbMr->hasTexture = static_cast<bool>(sbMr->textureSRV);
+        sbMr->customFlags = {0.0f, 0.0f, 0.0f, 0.0f};
+        sbMr->articleOverlayUv = {0.0f, 0.0f, 0.0f, 0.0f};
+        sbMr->color = {1.0f, 1.0f, 1.0f, preview};
+        if (auto *sbTr = ctx.world.Get<components::Transform>(page.searchBarEntity)) {
+          sbTr->position = {page.hitWorldPos.x + hitDir.x * 0.35f,
+                            page.hitWorldPos.y + hitDir.y * 0.35f,
+                            page.hitWorldPos.z + hitDir.z * 0.35f};
+          sbTr->scale = {1.45f, 1.80f, 1.0f};
+          XMStoreFloat4(&sbTr->rotation,
+                        XMQuaternionRotationRollPitchYaw(0.0f, page.yaw, 0.0f));
+        }
+      }
     }
 
     const float unfold =
