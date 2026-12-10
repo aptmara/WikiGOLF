@@ -3887,11 +3887,14 @@ void TitleCinematicDirector::UpdateGrassWindAndImpulses(
   gust.direction = {camFwd.x, camFwd.z, 1.35f, 2.05f};
 
   float ballGustStrength = 0.0f;
-  if (ballActive) {
+  const float leadWind = Smooth(-2.80f, -1.80f, t) *
+                         (1.0f - Smooth(2.35f, 2.80f, t));
+  if (ballActive || leadWind > 0.0f) {
     const float groundBelow = SampleGroundY(ctx, ballPos.x, ballPos.z);
     const float clearance = ballPos.y - groundBelow;
     if (clearance < 3.0f) {
-      ballGustStrength = std::clamp(1.0f - clearance / 3.0f, 0.0f, 1.0f);
+      ballGustStrength = std::clamp(1.0f - clearance / 3.0f, 0.0f, 1.0f) *
+                         (ballActive ? 1.0f : 0.75f * leadWind);
     }
   }
   gust.ballGust = {ballPos.x, ballPos.z, ballGustStrength, 2.2f};
