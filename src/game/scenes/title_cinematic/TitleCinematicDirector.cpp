@@ -2070,7 +2070,9 @@ void TitleCinematicDirector::UpdateLensFlares(core::GameContext &ctx,
     mr->isVisible = true;
     const float shimmer =
         0.82f + 0.18f * std::sin(m_sceneClock * 2.4f + static_cast<float>(f) * 1.1f);
-    mr->color.w = flareEnv * kFlareAlphas[f] * shimmer;
+    const float centerGhost = (!isMenuIdle && f == 6)
+        ? 0.25f + 0.75f * Smooth(2.35f, 3.10f, t) : 1.0f;
+    mr->color.w = flareEnv * kFlareAlphas[f] * shimmer * centerGhost;
     const XMVECTOR ghostPos = XMVectorLerp(pSun, pCenter, kGhostT[f]);
     XMStoreFloat3(&tr->position, ghostPos);
     if (f == 0 || f == 4) {
