@@ -44,6 +44,7 @@ struct UIButton {
 
     // 可視性
     bool visible = true;
+    float opacity = 1.0f;
     bool noHintToggle = false;
     bool toggleOn = false;
 

@@ -197,6 +197,40 @@ float TextRenderer::MeasureTextHeight(const std::wstring &text,
   return metrics.height;
 }
 
+std::vector<TextCharacterSlot>
+TextRenderer::MeasureCharacterSlots(const std::wstring &text,
+                                    const TextStyle &style, float maxWidth) {
+  std::vector<TextCharacterSlot> slots;
+  if (text.empty()) {
+    return slots;
+  }
+  IDWriteTextFormat *format =
+      m_fontManager.GetFormat(style.fontFamily, style.fontSize, style.align);
+  if (!format) {
+    return slots;
+  }
+  constexpr float kUnboundedHeight = 10000.0f;
+  IDWriteTextLayout *layout =
+      GetOrCreateTextLayout(text, format, style.fontFamily, style.fontSize,
+                            style.align, maxWidth, kUnboundedHeight);
+  if (!layout) {
+    return slots;
+  }
+  slots.reserve(text.size());
+  for (size_t i = 0; i < text.size(); ++i) {
+    FLOAT ptX = 0.0f;
+    FLOAT ptY = 0.0f;
+    DWRITE_HIT_TEST_METRICS htm{};
+    if (SUCCEEDED(layout->HitTestTextPosition(static_cast<UINT32>(i), FALSE,
+                                              &ptX, &ptY, &htm))) {
+      slots.push_back({htm.left, htm.width});
+    } else {
+      slots.push_back({0.0f, 0.0f});
+    }
+  }
+  return slots;
+}
+
 void TextRenderer::EvictLayoutCacheIfNeeded() {
   while (m_layoutCache.size() >= kMaxLayoutCacheEntries) {
     auto oldest = m_layoutCache.begin();

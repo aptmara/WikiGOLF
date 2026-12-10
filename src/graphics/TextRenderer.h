@@ -18,12 +18,19 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <vector>
 #include <wincodec.h> // WIC
 #include <wrl/client.h>
 
 namespace graphics {
 
 using Microsoft::WRL::ComPtr;
+
+/** @brief レイアウト内の文字単位の水平位置と幅 */
+struct TextCharacterSlot {
+  float left = 0.0f;
+  float width = 0.0f;
+};
 
 /**
  * @brief テキスト描画クラス（D2D1.1 API使用）
@@ -136,6 +143,17 @@ public:
    */
   float MeasureTextHeight(const std::wstring &text, const TextStyle &style,
                           float maxWidth);
+
+  /**
+   * @brief 各文字のレイアウト内水平位置と幅を計測します。
+   * @param text 測定するテキストです。
+   * @param style フォント・サイズ・揃えを参照するスタイルです。
+   * @param maxWidth レイアウト幅です（仮想解像度）。
+   * @return 文字ごとの位置情報です。
+   */
+  std::vector<TextCharacterSlot> MeasureCharacterSlots(const std::wstring &text,
+                                                       const TextStyle &style,
+                                                       float maxWidth);
 
   /** @brief 画面サイズ取得 */
   float GetWidth() const { return core::kVirtualScreenWidth; }
