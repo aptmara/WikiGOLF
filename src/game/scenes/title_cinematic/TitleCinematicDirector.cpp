@@ -284,6 +284,7 @@ void TitleCinematicDirector::Initialize(core::GameContext &ctx,
   CreateArticlePages(ctx);
   CreateRibbonsAndPond(ctx);
   CreateShardsAndParticles(ctx);
+  m_biomes.Initialize(ctx, m_owner, m_refs.skyboxEntity);
   CreateBirds(ctx);
   CreateLilyPads(ctx);
   CreateAzaleaPetals(ctx);
@@ -2143,6 +2144,8 @@ bool TitleCinematicDirector::Update(core::GameContext &ctx, float dt) {
   bool ballActive = false;
   const auto *camTr = ctx.world.Get<components::Transform>(m_refs.cameraEntity);
   const XMFLOAT3 camPos = camTr ? camTr->position : XMFLOAT3{0.0f, 4.2f, -12.0f};
+  m_biomes.Update(ctx, t, camPos,
+                  camTr ? camTr->rotation : XMFLOAT4{0.0f, 0.0f, 0.0f, 1.0f});
   UpdateButterfliesAndLeaves(ctx, m_sceneClock, t, camPos, false);
   UpdateSceneryShockwave(ctx, t, false);
   UpdateBallAndRibbons(ctx, t, camPos, ballPos, ballVel, ballActive);
@@ -2209,6 +2212,7 @@ bool TitleCinematicDirector::Update(core::GameContext &ctx, float dt) {
   UpdateUiChoreography(ctx, t, false);
 
   if (m_time >= kDuration) {
+    m_biomes.Reset(ctx);
     if (auto *globeMr = ctx.world.Get<components::MeshRenderer>(m_refs.globeEntity)) {
       globeMr->articleOverlayUv = {0.0f, 0.0f, 0.0f, 0.0f};
     }
@@ -3944,11 +3948,16 @@ void TitleCinematicDirector::UpdatePostProcess(core::GameContext &ctx, float t) 
   const XMFLOAT3 baseTint{skyR + (endWarmTint.x - skyR) * endMix,
                           skyG + (endWarmTint.y - skyG) * endMix,
                           skyB + (endWarmTint.z - skyB) * endMix};
-  const XMFLOAT3 tint{baseTint.x + 0.045f * climaxBell,
-                      baseTint.y + 0.018f * climaxBell,
-                      baseTint.z - 0.032f * climaxBell};
+  const float rainWorld = Smooth(5.80f, 6.35f, t) *
+                          (1.0f - Smooth(8.30f, 8.90f, t));
+  const float goldenWorld = Smooth(8.65f, 9.15f, t) *
+                            (1.0f - Smooth(10.40f, 11.10f, t));
+  const XMFLOAT3 tint{baseTint.x + 0.045f * climaxBell - 0.18f * rainWorld + 0.06f * goldenWorld,
+                      baseTint.y + 0.018f * climaxBell - 0.09f * rainWorld + 0.025f * goldenWorld,
+                      baseTint.z - 0.032f * climaxBell + 0.035f * rainWorld - 0.07f * goldenWorld};
 
-  const float sat = (1.12f - 0.02f * (1.0f - dawnMix)) * (1.0f - endMix) + 1.07f * endMix;
+  const float sat = ((1.12f - 0.02f * (1.0f - dawnMix)) * (1.0f - endMix) + 1.07f * endMix) *
+                    (1.0f - 0.22f * rainWorld);
   const float contrast = 1.05f * (1.0f - endMix) + 1.03f * endMix;
   const float anticipation = Smooth(3.30f, 4.02f, t) * (1.0f - Smooth(4.12f, 4.40f, t));
   const float vignette = (0.28f - 0.06f * (1.0f - dawnMix)) * (1.0f - endMix) +
@@ -4425,6 +4434,7 @@ void TitleCinematicDirector::SkipToEnd(core::GameContext &ctx) {
     return;
   }
   m_time = kDuration;
+  m_biomes.Reset(ctx);
   if (auto *cover = ctx.world.Get<components::UIText>(m_introCover)) {
     cover->visible = false;
   }
@@ -4669,6 +4679,7 @@ void TitleCinematicDirector::UpdateMenuIdle(core::GameContext &ctx,
 }
 
 void TitleCinematicDirector::Shutdown(core::GameContext &ctx) {
+  m_biomes.Reset(ctx);
   components::TitleGrassGust off{};
   off.active = false;
   ctx.world.SetGlobal(off);

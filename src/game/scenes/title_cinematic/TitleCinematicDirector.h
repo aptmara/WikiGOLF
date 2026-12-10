@@ -7,6 +7,7 @@
 #include "TitleArticlePageMesh.h"
 #include "TitleArticleTextureBuilder.h"
 #include "TitleCinematicMath.h"
+#include "TitleCinematicBiomes.h"
 #include "TitleCinematicTerrain.h"
 #include "../../../ecs/Entity.h"
 #include "../../../ecs/EntityOwner.h"
@@ -222,6 +223,7 @@ private:
                         float scale);
 
   ecs::EntityOwner m_owner;
+  TitleCinematicBiomes m_biomes;
   TitleCinematicRefs m_refs;
   ecs::Entity m_introCover = 0;
   float m_time = 0.0f;

@@ -1,0 +1,108 @@
+#include "TitleCinematicBiomes.h"
+#include "../../../core/GameContext.h"
+#include "../../../ecs/EntityOwner.h"
+#include "../../../ecs/World.h"
+#include "../../components/MeshRenderer.h"
+#include "../../components/Skybox.h"
+#include "../../components/Transform.h"
+#include "../../systems/ParticleShapes.h"
+#include <algorithm>
+#include <cmath>
+
+namespace game::scenes::title_cinematic {
+namespace {
+float Smooth(float a, float b, float x) {
+  const float u = std::clamp((x - a) / (b - a), 0.0f, 1.0f);
+  return u * u * (3.0f - 2.0f * u);
+}
+float Fract(float x) { return x - std::floor(x); }
+}
+
+void TitleCinematicBiomes::Initialize(core::GameContext &ctx,
+                                      ecs::EntityOwner &owner,
+                                      ecs::Entity skybox) {
+  m_skybox = skybox;
+  if (const auto *sky = ctx.world.Get<components::Skybox>(skybox)) {
+    m_skyBrightness = sky->brightness;
+    m_skySaturation = sky->saturation;
+    m_skyTint = sky->tintColor;
+  }
+  const auto mesh = ctx.resource.LoadMesh("builtin/quad");
+  const auto shader = ctx.resource.LoadShader(
+      "Particle", L"Assets/shaders/ParticleVS.hlsl", L"Assets/shaders/ParticlePS.hlsl");
+  for (auto &entity : m_particles) {
+    entity = owner.Create(ctx.world);
+    ctx.world.Add<components::Transform>(entity);
+    auto &mr = ctx.world.Add<components::MeshRenderer>(entity);
+    mr.mesh = mesh;
+    mr.shader = shader;
+    mr.customFlags = {game::particle::shape::kWaterDrop, 0.0f, 0.0f, 0.0f};
+    mr.isTransparent = true;
+    mr.blendMode = components::BlendMode::Add;
+    mr.castShadow = false;
+    mr.keepsVisibleAtDistance = true;
+    mr.isVisible = false;
+  }
+}
+
+void TitleCinematicBiomes::Update(core::GameContext &ctx, float t,
+                                  const DirectX::XMFLOAT3 &camera,
+                                  const DirectX::XMFLOAT4 &rotation) {
+  using namespace DirectX;
+  const float rain = Smooth(5.80f, 6.35f, t) * (1.0f - Smooth(8.30f, 8.90f, t));
+  const float pollen = Smooth(8.65f, 9.15f, t) * (1.0f - Smooth(10.40f, 11.10f, t));
+  if (auto *sky = ctx.world.Get<components::Skybox>(m_skybox)) {
+    sky->brightness = m_skyBrightness * (1.0f - 0.45f * rain + 0.06f * pollen);
+    sky->saturation = m_skySaturation * (1.0f - 0.38f * rain);
+    sky->tintColor = {m_skyTint.x * (1.0f - 0.24f * rain),
+                      m_skyTint.y * (1.0f - 0.12f * rain),
+                      m_skyTint.z, m_skyTint.w};
+  }
+  const XMMATRIX basis = XMMatrixRotationQuaternion(XMLoadFloat4(&rotation));
+  for (size_t i = 0; i < m_particles.size(); ++i) {
+    auto *mr = ctx.world.Get<components::MeshRenderer>(m_particles[i]);
+    auto *tr = ctx.world.Get<components::Transform>(m_particles[i]);
+    if (!mr || !tr) continue;
+    const bool isRain = i < 100;
+    const size_t local = isRain ? i : i - 100;
+    const float strength = isRain ? rain : pollen;
+    mr->isVisible = strength > 0.01f;
+    if (!mr->isVisible) continue;
+    const float seed = static_cast<float>(local);
+    const float x = (Fract(seed * 0.618034f + 0.13f) - 0.5f) * 12.0f;
+    const float depth = 2.5f + 15.0f * Fract(seed * 0.754878f + 0.23f);
+    const float phase = Fract(seed * 0.381966f + t * (isRain ? 1.8f : 0.18f));
+    const float y = isRain ? (0.5f - phase) * 9.0f
+                           : (phase - 0.5f) * 6.0f;
+    XMVECTOR pos = XMLoadFloat3(&camera);
+    pos = XMVectorAdd(pos, XMVectorScale(basis.r[0], x + (isRain ? phase * 0.7f : std::sin(t + seed) * 0.35f)));
+    pos = XMVectorAdd(pos, XMVectorScale(basis.r[1], y));
+    pos = XMVectorAdd(pos, XMVectorScale(basis.r[2], depth));
+    XMStoreFloat3(&tr->position, pos);
+    tr->rotation = rotation;
+    const float fade = Smooth(0.0f, 0.12f, phase) * (1.0f - Smooth(0.82f, 1.0f, phase));
+    if (isRain) {
+      tr->scale = {0.022f, 0.42f + 0.13f * Fract(seed * 0.23f), 0.02f};
+      mr->customFlags.x = game::particle::shape::kWaterDrop;
+      mr->color = {0.68f, 0.86f, 1.05f, strength * fade * 0.65f};
+    } else {
+      const float size = 0.035f + 0.035f * Fract(seed * 0.31f);
+      tr->scale = {size, size, size};
+      mr->customFlags = {game::particle::shape::kNone, game::particle::variant::kCrossStar, 0.0f, 0.0f};
+      mr->color = {1.1f, 0.85f, 0.42f, strength * fade * 0.68f};
+    }
+  }
+}
+
+void TitleCinematicBiomes::Reset(core::GameContext &ctx) {
+  if (auto *sky = ctx.world.Get<components::Skybox>(m_skybox)) {
+    sky->brightness = m_skyBrightness;
+    sky->saturation = m_skySaturation;
+    sky->tintColor = m_skyTint;
+  }
+  for (const auto entity : m_particles) {
+    if (auto *mr = ctx.world.Get<components::MeshRenderer>(entity)) mr->isVisible = false;
+  }
+}
+
+} // namespace game::scenes::title_cinematic
