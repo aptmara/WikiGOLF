@@ -112,6 +112,105 @@ SceneOutput main(PS_INPUT input, bool isFront : SV_IsFrontFace) {
     float3 H = normalize(L + V);
     float paperSpec = pow(saturate(dot(N, H)), 36.0f) * 0.14f * shadow;
 
+    if (MaterialFlags.z > 2.5f) {
+        float2 p = float2((uv.x - 0.5f) * 4.0f, uv.y - 0.5f);
+        float2 halfBox = float2(1.94f, 0.44f);
+        float r = 0.22f;
+        float2 q = abs(p) - (halfBox - r);
+        float pillSdf = length(max(q, 0.0f)) + min(max(q.x, q.y), 0.0f) - r;
+        clip(-pillSdf);
+
+        float edgeAlpha = smoothstep(0.0f, 0.015f, -pillSdf);
+        float typingProgress = saturate(ArticleOverlayUv.x);
+        float queryStartU = ArticleOverlayUv.y;
+        float queryEndU = ArticleOverlayUv.z;
+        float hitFlash = saturate(ArticleOverlayUv.w);
+        float charCount = max(MaterialFlags.w, 1.0f);
+        float charsShown = (typingProgress >= 0.999f)
+                               ? charCount
+                               : floor(typingProgress * charCount + 0.0001f);
+        float revealedU = lerp(queryStartU, queryEndU, saturate(charsShown / charCount));
+
+        float3 baseTex = g_PageTex.Sample(g_Sampler, uv).rgb;
+        float maskActive = step(typingProgress, 0.998f);
+        float maskZone = maskActive *
+                         smoothstep(revealedU, revealedU + 0.004f, uv.x) *
+                         (1.0f - smoothstep(queryEndU + 0.018f, queryEndU + 0.032f, uv.x)) *
+                         smoothstep(0.14f, 0.19f, uv.y) *
+                         (1.0f - smoothstep(0.81f, 0.86f, uv.y));
+        baseTex = lerp(baseTex, float3(0.992f, 0.995f, 1.0f), maskZone);
+
+        float caret = maskActive *
+                      exp(-pow((uv.x - (revealedU + 0.007f)) / 0.0038f, 2.0f)) *
+                      smoothstep(0.22f, 0.28f, uv.y) *
+                      (1.0f - smoothstep(0.72f, 0.78f, uv.y)) *
+                      (1.0f - saturate(hitFlash * 2.5f));
+        baseTex = lerp(baseTex, float3(0.14f, 0.38f, 0.80f), caret * 0.95f);
+
+        float3 lit = baseTex * (0.86f + 0.16f * wrapDiff) + envColor * fresnel * 0.14f;
+
+        float btnMask = smoothstep(0.735f, 0.750f, uv.x) *
+                        (1.0f - smoothstep(0.960f, 0.975f, uv.x)) *
+                        smoothstep(0.12f, 0.16f, uv.y) *
+                        (1.0f - smoothstep(0.84f, 0.88f, uv.y));
+        float sweepDist = (uv.x - uv.y * 0.22f) - (hitFlash * 1.4f - 0.2f);
+        float sweep = exp(-(sweepDist * sweepDist) / 0.018f) * hitFlash;
+        float rimGlow = (1.0f - smoothstep(0.0f, 0.055f, -pillSdf)) * (0.18f + hitFlash * 0.65f);
+        lit += float3(1.25f, 0.98f, 0.42f) * (btnMask * hitFlash * 0.88f + sweep * 0.42f);
+        lit += lerp(float3(0.28f, 0.72f, 1.28f), float3(1.22f, 0.98f, 0.44f), hitFlash) * rimGlow;
+
+        return MakeSceneOutput(float4(min(lit, 1.45f), saturate(input.color.a) * edgeAlpha),
+                               kCameraOnlyVelocity);
+    }
+
+    if (MaterialFlags.z > 1.5f) {
+        float2 p = uv * 2.0f - 1.0f;
+        float snapMorph = saturate(MaterialFlags.w);
+        float lockFlash = max(ArticleOverlayUv.x, 0.0f);
+        float crystalReveal = saturate(ArticleOverlayUv.y);
+        float tileSeed = ArticleOverlayUv.z;
+
+        float rectSdf = max(abs(p.x), abs(p.y)) - 0.94f;
+        float box = max(abs(p.x), abs(p.y)) - 0.74f;
+        float tabR = length(p - float2(0.76f, 0.0f)) - 0.18f;
+        float tabT = length(p - float2(0.0f, 0.76f)) - 0.18f;
+        float slotL = -(length(p - float2(-0.74f, 0.0f)) - 0.16f);
+        float slotB = -(length(p - float2(0.0f, -0.74f)) - 0.16f);
+        float puzzleSdf = max(min(box, min(tabR, tabT)), max(slotL, slotB));
+        float sdf = lerp(rectSdf, puzzleSdf, snapMorph);
+        clip(-sdf);
+
+        if (crystalReveal < 0.999f) {
+            float radialOrder = saturate(length(p) * 0.72f +
+                                         frac(sin(tileSeed * 19.3f) * 43758.5f) * 0.28f);
+            float dissolveDelta = radialOrder - (1.0f - crystalReveal);
+            clip(dissolveDelta);
+            lockFlash += (1.0f - smoothstep(0.0f, 0.22f, dissolveDelta)) * 1.45f;
+        }
+
+        float3 texFront = g_PageTex.Sample(g_Sampler, uv).rgb;
+        float3 texBack = lerp(float3(0.95f, 0.94f, 0.89f), texFront, 0.18f);
+        float3 baseTex = isFront ? texFront : texBack;
+        float3 albedo = saturate(baseTex * input.color.rgb);
+        albedo = lerp(albedo, float3(0.92f, 0.96f, 1.0f), snapMorph * 0.06f);
+
+        float3 lit = albedo * (ambient + lightColor * (wrapDiff * 0.56f * shadow + backSSS)) +
+                     float3(1.0f, 0.98f, 0.92f) * (paperSpec * (isFront ? 1.0f : 0.45f));
+        lit += envColor * fresnel * 0.20f;
+
+        float bevelEdge = 1.0f - smoothstep(0.0f, 0.075f, -sdf);
+        float innerGroove = smoothstep(0.04f, 0.07f, -sdf) *
+                            (1.0f - smoothstep(0.07f, 0.11f, -sdf));
+        lit *= (1.0f - innerGroove * 0.26f * snapMorph);
+        float3 seamTint = lerp(float3(0.32f, 0.82f, 1.38f),
+                               float3(1.22f, 0.98f, 0.44f),
+                               saturate(snapMorph * 0.65f + lockFlash * 0.35f));
+        lit += seamTint * bevelEdge * (0.22f + snapMorph * 0.34f + lockFlash * 0.78f);
+        lit += seamTint * (lockFlash * 0.15f);
+
+        return MakeSceneOutput(float4(min(lit, 1.24f), 1.0f), kCameraOnlyVelocity);
+    }
+
     if (MaterialFlags.z > 0.5f) {
         float2 p = uv * 2.0f - 1.0f;
         float tornSdf = max(abs(p.x), abs(p.y)) - 0.88f +
@@ -167,16 +266,29 @@ SceneOutput main(PS_INPUT input, bool isFront : SV_IsFrontFace) {
     if (linkGlow > 0.001f) {
         float2 delta = (uv - ArticleOverlayUv.yz) * float2(1.0f, 1.25f);
         float d = length(delta);
+        lit *= 1.0f - 0.26f * exp(-d * d * 18.0f) * min(linkGlow, 1.0f);
         float ring1 = exp(-pow((d - (0.085f + linkGlow * 0.14f)) / 0.022f, 2.0f));
         float ring2 = exp(-pow((d - (0.042f + linkGlow * 0.065f)) / 0.015f, 2.0f)) * 0.65f;
+        float rippleRing = exp(-pow((d - (0.14f + (1.45f - min(linkGlow, 1.45f)) * 0.34f)) / 0.028f, 2.0f)) * 0.55f;
         float softAura = exp(-d * d * 20.0f) * 0.14f;
         float3 portalColor = lerp(float3(0.22f, 0.74f, 1.35f),
                                   float3(1.24f, 0.96f, 0.38f),
                                   saturate(ring2 + linkGlow * 0.45f));
-        lit += portalColor * (softAura + ring1 * 0.95f + ring2 * 0.85f) * min(linkGlow, 1.5f);
+        lit += portalColor * (softAura + ring1 * 0.95f + ring2 * 0.85f + rippleRing) * min(linkGlow, 1.5f);
     }
 
-    float emergeGlow = saturate(MaterialFlags.w);
+    float portalOpen = saturate(MaterialFlags.w - 1.0f);
+    if (portalOpen > 0.001f) {
+        float2 portalDelta = (uv - ArticleOverlayUv.yz) * float2(1.0f, 1.25f);
+        float portalDist = length(portalDelta);
+        float portalRadius = portalOpen * 0.19f;
+        clip(portalDist - portalRadius);
+        float rim = exp(-pow((portalDist - portalRadius) / 0.024f, 2.0f));
+        float aura = exp(-pow((portalDist - portalRadius) / 0.085f, 2.0f));
+        lit += float3(0.35f, 1.12f, 1.65f) * (rim * 1.4f + aura * 0.45f);
+    }
+
+    float emergeGlow = MaterialFlags.w <= 1.0f ? saturate(MaterialFlags.w) : 0.0f;
     if (emergeGlow > 0.001f) {
         float edgeBand = 1.0f - smoothstep(0.0f, 0.14f, min(uv.y, 1.0f - uv.y));
         float scanBand = exp(-pow((uv.y - (1.0f - emergeGlow)) / 0.12f, 2.0f));

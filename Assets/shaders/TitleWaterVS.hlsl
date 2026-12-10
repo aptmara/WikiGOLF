@@ -80,9 +80,10 @@ PS_INPUT main(VS_INPUT input) {
     float4 worldPos = mul(float4(input.position, 1.0f), World);
     float time = LightDir.w;
 
-    float h = sin(worldPos.x * 1.15f + time * 1.45f) * 0.0055f +
-              cos(worldPos.z * 1.35f - time * 1.15f) * 0.0045f +
-              sin((worldPos.x * 0.7f - worldPos.z * 0.8f) * 1.6f + time * 2.1f) * 0.0028f;
+    float h = sin(worldPos.x * 1.15f + time * 1.45f) * 0.0065f +
+              cos(worldPos.z * 1.35f - time * 1.15f) * 0.0052f +
+              sin((worldPos.x * 0.7f - worldPos.z * 0.8f) * 1.85f + time * 2.3f) * 0.0038f +
+              cos((worldPos.x * 1.9f + worldPos.z * 1.4f) * 1.25f - time * 3.1f) * 0.0022f;
 
     float2 skip1XZ = ArticleOverlayUv.xy;
     float2 skip2XZ = MaterialFlags.zw;

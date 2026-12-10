@@ -158,6 +158,16 @@ Blade BuildBlade(int2 tile, uint flags, uint bladeIndex) {
     blade.lean = min(blade.lean * lerp(1.0f, 1.8f, overhead), 0.85f);
     blade.height *= lerp(0.35f, 1.0f, grow) * greenKeep;
     blade.width *= widthScale * lerp(0.6f, 1.0f, grow) * greenKeep;
+    if (GrassTitleGust.w > 0.001f) {
+        if (layer == GRASS_LAYER_ROUGH) {
+            float tallSpike = step(0.88f, leafRandom) * 0.28f;
+            blade.height *= lerp(1.08f, 1.38f, leafRandom2) * (1.0f + tallSpike);
+            blade.width *= 0.90f;
+            blade.lean = min(blade.lean * 1.12f, 0.86f);
+        } else {
+            blade.width *= 0.92f;
+        }
+    }
     blade.facing = float2(-outward.y, outward.x);
     blade.leanDir = outward;
     blade.flex = saturate(blade.height / 0.17f) * 0.92f + 0.08f;
@@ -170,6 +180,19 @@ Blade BuildBlade(int2 tile, uint flags, uint bladeIndex) {
     float dry = step(0.93f, leafRandom2) * 0.55f;
     float3 dryColor = float3(0.62f, 0.62f, 0.32f);
     blade.color = lerp(baseColor, dryColor, dry) * tint;
+    if (GrassTitleGust.w > 0.001f) {
+        float meadowPatch = GrassHashToFloat(GrassHash(
+            uint(floor(shootXZ.x / 4.2f) + 4096.0f) * 45161357u ^
+            uint(floor(shootXZ.y / 4.2f) + 4096.0f) * 28491743u));
+        float3 emeraldTint = float3(0.90f, 1.08f, 0.92f);
+        float3 goldenTint = float3(1.10f, 1.05f, 0.78f);
+        float3 oliveTint = float3(0.88f, 0.96f, 0.84f);
+        float3 patchTint = (meadowPatch < 0.5f)
+            ? lerp(emeraldTint, goldenTint, meadowPatch * 2.0f)
+            : lerp(goldenTint, oliveTint, (meadowPatch - 0.5f) * 2.0f);
+        float sunlitSeed = step(0.88f, leafRandom) * 0.30f;
+        blade.color = lerp(blade.color * patchTint, float3(0.66f, 0.74f, 0.34f), sunlitSeed);
+    }
     return blade;
 }
 
@@ -239,6 +262,7 @@ float2 GrassImpulseOffset(float2 xz, float time) {
 struct BladeMotion {
     float2 tipOffset;
     float vortexVisual;
+    float flatten;
 };
 
 BladeMotion EvaluateMotion(Blade blade, Texture2D<float4> windTexture, float2 windOrigin,
@@ -246,6 +270,7 @@ BladeMotion EvaluateMotion(Blade blade, Texture2D<float4> windTexture, float2 wi
                            float time, float4 titleGust, float4 titleDir,
                            float4 titleBallGust) {
     BladeMotion motion;
+    motion.flatten = 0.0f;
     float2 windUv = GrassWindUv(blade.root.xz, windOrigin);
     float4 wind = float4(0.0f, 0.0f, 0.0f, 0.0f);
     if (all(windUv >= 0.0f) && all(windUv <= 1.0f)) {
@@ -270,6 +295,18 @@ BladeMotion EvaluateMotion(Blade blade, Texture2D<float4> windTexture, float2 wi
     // 短い芝もショットの衝撃では見えるほど動かす
     offset += GrassImpulseOffset(blade.root.xz, time) * (0.45f + 0.55f * blade.flex);
     float gustHighlight = 0.0f;
+    if (titleGust.w > 0.001f) {
+        float2 waveDir = normalize(float2(0.93f, 0.37f));
+        float wavePhase = dot(blade.root.xz, waveDir) * 0.42f -
+                          time * 2.75f + sin(blade.root.x * 0.14f) * 1.6f;
+        float rollingWave = sin(wavePhase) * 0.55f +
+                            sin(wavePhase * 1.85f + blade.windPhase * 0.35f) * 0.25f;
+        offset += waveDir * (0.045f * rollingWave * blade.flex);
+        offset += float2(cos(time * 5.8f + blade.windPhase),
+                         sin(time * 6.4f + blade.windPhase * 1.3f)) *
+                  (0.012f * blade.flex);
+        gustHighlight += saturate(rollingWave) * 0.32f;
+    }
     if (titleGust.z > 1.0e-4f) {
         float dirLen = length(titleDir.xy);
         float2 fwd = dirLen > 1.0e-4f ? (titleDir.xy / dirLen) : float2(0.0f, 1.0f);
@@ -278,28 +315,31 @@ BladeMotion EvaluateMotion(Blade blade, Texture2D<float4> windTexture, float2 wi
         float along = dot(gustRelative, fwd);
         float across = dot(gustRelative, right);
         float radiusScale = max(titleGust.w, 1.0f);
-        float frontProfile = exp(-pow((along - 1.4f * radiusScale) / (2.5f * radiusScale), 2.0f));
-        float crossProfile = exp(-(across * across) / (1.85f * radiusScale * radiusScale));
-        float partSign = tanh(across * 2.2f);
-        float partStrength = max(titleDir.w, 1.0f);
-        float frontMask = frontProfile * crossProfile * titleGust.z;
-        offset += right * (partSign * 0.44f * partStrength * frontMask);
-        offset += fwd * (0.20f * frontMask);
+        float rotorRadius = 1.55f * radiusScale;
+        float radialDistance = length(gustRelative);
+        float2 radial = gustRelative / max(radialDistance, 1.0e-3f);
+        float2 tangent = float2(-radial.y, radial.x);
+        float downwash = exp(-pow(radialDistance / rotorRadius, 2.0f)) * saturate(titleGust.z);
+        float outward = smoothstep(0.0f, rotorRadius * 0.45f, radialDistance);
+        float swirl = 0.72f + 0.28f * sin(time * 7.0f - radialDistance * 2.0f + blade.windPhase);
+        offset += (radial * 0.48f + tangent * 0.16f * swirl) * downwash * outward;
+        motion.flatten = saturate(downwash * 0.85f);
 
-        float wakeMask = saturate(-along / 0.8f) * exp(along * 0.35f) *
-                         exp(-(across * across) / (2.6f * radiusScale * radiusScale)) *
+        float wakeMask = saturate(-along / 0.7f) * exp(along * 0.32f) *
+                         exp(-(across * across) / (3.2f * radiusScale * radiusScale)) *
                          titleGust.z;
-        float wakeWave = sin(along * 2.8f + time * 12.0f) * wakeMask * titleDir.z;
-        offset += right * (wakeWave * 0.18f) - fwd * (0.10f * wakeMask);
+        float wakeWave = sin(along * 2.4f + time * 9.0f + blade.windPhase * 0.35f) * wakeMask * titleDir.z;
+        offset += (radial * 0.13f + tangent * 0.18f) * wakeWave;
+        gustHighlight += downwash * 0.8f + abs(wakeWave) * 0.45f;
 
-        float leadProfile = exp(-pow((along - 3.6f * radiusScale) / (2.4f * radiusScale), 2.0f)) *
-                            exp(-(across * across) / (3.4f * radiusScale * radiusScale)) *
-                            titleGust.z;
-        float leadRipple = sin(along * 1.9f - time * 11.0f) * leadProfile;
-        offset += right * (partSign * 0.32f * leadProfile) +
-                  fwd * (0.20f * leadProfile + 0.12f * leadRipple);
-
-        gustHighlight += frontMask * 0.85f + abs(wakeWave) * 0.45f + leadProfile * 0.65f;
+        float partSide = across / sqrt(across * across + 0.09f);
+        float channelAlong = exp(-pow((along - 0.35f) / (2.6f * radiusScale), 2.0f));
+        float channelAcross = exp(-pow(across / (1.55f * radiusScale), 2.0f));
+        float channelEnv = channelAlong * channelAcross * saturate(titleGust.z);
+        float slipRipple = 0.78f + 0.22f * sin(along * 3.1f - time * 13.5f + blade.windPhase * 0.45f);
+        offset += (right * partSide * 0.56f + fwd * 0.28f) * channelEnv * slipRipple;
+        motion.flatten = saturate(max(motion.flatten, channelEnv * 0.90f));
+        gustHighlight += channelEnv * 0.95f;
     }
     if (titleBallGust.z > 1.0e-4f) {
         float2 ballRel = blade.root.xz - titleBallGust.xy;
@@ -349,7 +389,8 @@ float3 BladePoint(Blade blade, BladeMotion motion, float along, float side) {
     float2 lean = blade.leanDir * blade.lean * blade.height + motion.tipOffset;
     // 横へ倒れた分だけ葉先を下げ、葉の長さをおおよそ保つ
     float leanRatio = saturate(length(lean) / max(blade.height, 1.0e-4f));
-    float heightScale = sqrt(saturate(1.0f - leanRatio * leanRatio * 0.8f));
+    float heightScale = sqrt(saturate(1.0f - leanRatio * leanRatio * 0.8f)) *
+                        (1.0f - motion.flatten * 0.72f);
     float halfWidth = blade.width * 0.5f * (1.0f - pow(along, 1.6f));
     float3 position = blade.root;
     position.y += blade.height * along * heightScale;

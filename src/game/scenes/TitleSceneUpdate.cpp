@@ -55,6 +55,10 @@ namespace game::scenes {
 using namespace DirectX;
 
 void TitleScene::UpdateFlyover(core::GameContext &ctx, float dt) {
+  if (m_firstFlyoverFrame) {
+    dt = 0.0f;
+    m_firstFlyoverFrame = false;
+  }
   m_time += dt;
   if (!m_cinematicDirector || m_cinematicDirector->Update(ctx, dt)) {
     m_state = TitleState::MainMenu;
@@ -93,6 +97,10 @@ void TitleScene::OnUpdate(core::GameContext &ctx) {
         loadReady = m_startupLoadTask.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
       }
       if (m_videoPlayer->IsFinished() && loadReady) {
+        m_introFadeTime = std::min(m_introFadeTime + ctx.dt, 0.65f);
+        if (m_introFadeTime < 0.65f) {
+          return;
+        }
         m_state = TitleState::MainMenu;
         StopIntroAudio(ctx);
         m_videoPlayer->Stop();

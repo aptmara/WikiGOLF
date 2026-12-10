@@ -66,34 +66,61 @@ TitleArticlePageMesh::Initialize(core::GameContext &ctx, float width,
   return m_meshHandle;
 }
 
-void TitleArticlePageMesh::ResetCloth() { m_cloth.Reset(); }
+void TitleArticlePageMesh::ResetCloth() {
+  m_cloth.Reset();
+  m_impactDir = {0.0f, 0.0f, 1.0f};
+  m_impactAge = -1.0f;
+  m_impactStrength = 0.0f;
+}
 
-void TitleArticlePageMesh::TriggerImpact(const DirectX::XMFLOAT2 &impactUv,
-                                         float strength, float radius) {
+void TitleArticlePageMesh::TriggerImpact(
+    const DirectX::XMFLOAT2 &impactUv, float strength, float radius,
+    const DirectX::XMFLOAT3 &localImpactDir) {
   m_cloth.ApplyImpactImpulse(impactUv.x, impactUv.y, strength, radius);
+  m_impactUv = impactUv;
+  const float len = std::sqrt(localImpactDir.x * localImpactDir.x +
+                              localImpactDir.y * localImpactDir.y +
+                              localImpactDir.z * localImpactDir.z);
+  if (len > 1.0e-4f) {
+    m_impactDir = {localImpactDir.x / len, localImpactDir.y / len,
+                   localImpactDir.z / len};
+  } else {
+    m_impactDir = {0.0f, 0.0f, 1.0f};
+  }
+  m_impactAge = 0.0f;
+  m_impactStrength = strength;
 }
 
 void TitleArticlePageMesh::Update(core::GameContext &ctx, float dt, float time,
                                   float windStrength, float morphAlpha,
                                   float curlAmount, float unfoldAlpha,
-                                  float sectorSpanRad, float centerThetaRad) {
+                                  float sectorSpanRad, float centerThetaRad,
+                                  float latScale, float centerPhiRad) {
   using namespace DirectX;
   if (dt > 0.0f) {
     m_cloth.Step(dt, time, windStrength);
+    if (m_impactAge >= 0.0f) {
+      m_impactAge += dt;
+      if (m_impactAge >= 2.2f) {
+        m_impactAge = -1.0f;
+      }
+    }
   }
   const int stride = kCols + 1;
   const float planeWeight =
       1.0f - std::clamp(morphAlpha * 1.35f, 0.0f, 1.0f);
   const float unfold = std::clamp(unfoldAlpha, 0.0f, 1.0f);
-  const float ease = unfold * unfold * (3.0f - 2.0f * unfold);
-  const float scaleX = 0.18f + 0.82f * ease;
-  const float scaleY = 0.08f + 0.92f * ease;
+  const float inv = 1.0f - unfold;
+  const float ease = 1.0f - inv * inv * inv;
+  const float scaleX = 0.90f + 0.10f * ease;
+  const float scaleY = 0.04f + 0.96f * ease;
+  const float topY = 0.5f * m_height;
 
   for (int r = 0; r <= kRows; ++r) {
     const float v = static_cast<float>(r) / static_cast<float>(kRows);
-    const float scrollCurl =
+    const float dropWave =
         (unfold < 0.999f)
-            ? (1.0f - ease) * std::sin((v - 0.5f) * kPi) * 0.55f
+            ? (1.0f - ease) * std::sin(v * kPi) * 0.34f
             : 0.0f;
     for (int c = 0; c <= kCols; ++c) {
       const float u = static_cast<float>(c) / static_cast<float>(kCols);
@@ -102,16 +129,41 @@ void TitleArticlePageMesh::Update(core::GameContext &ctx, float dt, float time,
       XMFLOAT3 pos{}, morphNorm{};
       EvaluatePageToSphereSectorMorph(u, v, m_width, m_height, m_sphereRadius,
                                       morphAlpha, sectorSpanRad, centerThetaRad,
-                                      0.24f, pos, morphNorm);
+                                      0.08f, pos, morphNorm, latScale,
+                                      centerPhiRad);
 
       if (unfold < 0.999f) {
         pos.x *= scaleX;
-        pos.y *= scaleY;
-        pos.z += scrollCurl * planeWeight;
+        pos.y = topY + (pos.y - topY) * scaleY;
+        pos.z += dropWave * planeWeight;
       }
 
       if (planeWeight > 0.001f) {
-        pos.z += m_cloth.GetDisplacement(c, r) * planeWeight * ease;
+        float dispZ = m_cloth.GetDisplacement(c, r) * 1.85f;
+        if (m_impactAge >= 0.0f) {
+          const float aspect = m_height / std::max(m_width, 0.01f);
+          const float du = u - m_impactUv.x;
+          const float dv = (v - m_impactUv.y) * aspect;
+          const float dist = std::sqrt(du * du + dv * dv);
+          const float punchEnv =
+              std::min(m_impactAge / 0.055f, 1.0f) *
+              std::exp(-m_impactAge * 3.0f) *
+              (0.68f + 0.32f * std::cos(m_impactAge * 16.5f));
+          const float pocket =
+              std::exp(-(dist * dist) / (2.0f * 0.21f * 0.21f)) * 1.35f * punchEnv;
+          const float waveR = m_impactAge * 1.55f;
+          const float dWave = dist - waveR;
+          const float ringWave =
+              std::exp(-(dWave * dWave) / (2.0f * 0.095f * 0.095f)) *
+              std::sin((dist - waveR) * 18.0f + 1.1f) *
+              std::exp(-m_impactAge * 2.1f) * 0.42f;
+          dispZ += pocket * std::max(m_impactDir.z, 0.35f) + ringWave;
+          pos.x += (pocket * m_impactDir.x * 0.55f - du * pocket * 0.10f) *
+                   planeWeight * ease;
+          pos.y += (pocket * m_impactDir.y * 0.55f + dv * pocket * 0.08f) *
+                   planeWeight * ease;
+        }
+        pos.z += dispZ * planeWeight * ease;
 
         if (curlAmount > 0.001f) {
           const float hinge = m_flipDirection > 0.0f ? (1.0f - u) : u;

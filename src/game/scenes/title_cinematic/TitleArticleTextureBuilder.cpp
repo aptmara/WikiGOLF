@@ -55,10 +55,11 @@ LoadWicBitmap(ID2D1DeviceContext *d2dContext, const wchar_t *path) {
 
 Microsoft::WRL::ComPtr<ID3D11ShaderResourceView>
 PromoteToMippedSrv(ID3D11Device *device, ID3D11DeviceContext *context,
-                   ID3D11Texture2D *renderTex) {
+                   ID3D11Texture2D *renderTex, UINT width, UINT height,
+                   bool compact) {
   D3D11_TEXTURE2D_DESC mipDesc = {};
-  mipDesc.Width = kPageWidth;
-  mipDesc.Height = kPageHeight;
+  mipDesc.Width = width;
+  mipDesc.Height = height;
   mipDesc.MipLevels = 0;
   mipDesc.ArraySize = 1;
   mipDesc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
@@ -83,6 +84,25 @@ PromoteToMippedSrv(ID3D11Device *device, ID3D11DeviceContext *context,
     return {};
   }
   context->GenerateMips(srv.Get());
+  if (compact) {
+    D3D11_TEXTURE2D_DESC smallDesc = mipDesc;
+    smallDesc.Width = width / 4;
+    smallDesc.Height = height / 4;
+    smallDesc.MipLevels = 1;
+    smallDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    smallDesc.MiscFlags = 0;
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> smallTex;
+    if (FAILED(device->CreateTexture2D(&smallDesc, nullptr, &smallTex))) {
+      return {};
+    }
+    context->CopySubresourceRegion(smallTex.Get(), 0, 0, 0, 0, mippedTex.Get(),
+                                   2, nullptr);
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> smallSrv;
+    if (FAILED(device->CreateShaderResourceView(smallTex.Get(), nullptr, &smallSrv))) {
+      return {};
+    }
+    return smallSrv;
+  }
   return srv;
 }
 
@@ -386,12 +406,47 @@ std::vector<TitleArticleTexture> BuildTitleArticleTextures(core::GameContext &ct
     const wchar_t *heading;
     const wchar_t *mainLink;
     const wchar_t *chips[3];
-    bool goldLink;
   };
-  const PageBlueprint pages[3] = {
-      {L"ゴルフ", L"スポーツ", {L"球技", L"グリーン", L"レジャー"}, false},
-      {L"スポーツ", L"オリンピック", {L"競技", L"世界大会", L"ゴルフ"}, false},
-      {L"オリンピック", L"Wikipedia", {L"聖火", L"地球", L"百科事典"}, true},
+  const PageBlueprint pages[39] = {
+      {L"ゴルフ", L"スポーツ", {L"球技", L"グリーン", L"レジャー"}},
+      {L"スポーツ", L"オリンピック", {L"競技", L"世界大会", L"ゴルフ"}},
+      {L"オリンピック", L"Wikipedia", {L"聖火", L"地球", L"百科事典"}},
+      {L"宇宙", L"銀河", {L"星", L"地球", L"天文学"}},
+      {L"海", L"海洋", {L"波", L"珊瑚", L"生物"}},
+      {L"音楽", L"楽器", {L"旋律", L"音", L"演奏"}},
+      {L"恐竜", L"化石", {L"進化", L"地層", L"動物"}},
+      {L"数学", L"幾何学", {L"数", L"図形", L"科学"}},
+      {L"桜", L"植物", {L"花", L"季節", L"樹木"}},
+      {L"銀河", L"恒星", {L"宇宙", L"星雲", L"重力"}},
+      {L"珊瑚礁", L"海洋", {L"海", L"魚", L"生物"}},
+      {L"ピアノ", L"音楽", {L"鍵盤", L"楽器", L"演奏"}},
+      {L"化石", L"恐竜", {L"地層", L"進化", L"骨"}},
+      {L"幾何学", L"数学", {L"図形", L"曲線", L"空間"}},
+      {L"森林", L"樹木", {L"植物", L"土壌", L"生態系"}},
+      {L"月", L"地球", {L"衛星", L"宇宙", L"軌道"}},
+      {L"深海", L"海", {L"水", L"生物", L"海底"}},
+      {L"交響曲", L"管弦楽", {L"音楽", L"作曲", L"楽器"}},
+      {L"鳥", L"動物", {L"羽", L"進化", L"飛行"}},
+      {L"素数", L"整数", {L"数学", L"数", L"計算"}},
+      {L"苔", L"植物", {L"森林", L"水", L"生態系"}},
+      {L"太陽", L"恒星", {L"光", L"宇宙", L"地球"}},
+      {L"波", L"海", {L"風", L"水", L"物理学"}},
+      {L"歌", L"音楽", {L"声", L"旋律", L"言語"}},
+      {L"昆虫", L"生物", {L"蝶", L"羽", L"進化"}},
+      {L"円周率", L"円", {L"数学", L"数", L"幾何学"}},
+      {L"花", L"植物", {L"桜", L"種子", L"季節"}},
+      {L"星雲", L"宇宙", {L"星", L"銀河", L"光"}},
+      {L"鯨", L"海洋", {L"動物", L"水", L"生態系"}},
+      {L"ヴァイオリン", L"楽器", {L"音楽", L"弦", L"演奏"}},
+      {L"蝶", L"昆虫", {L"花", L"羽", L"生物"}},
+      {L"曲線", L"幾何学", {L"数学", L"形", L"空間"}},
+      {L"樹木", L"森林", {L"葉", L"植物", L"木"}},
+      {L"惑星", L"太陽系", {L"地球", L"軌道", L"宇宙"}},
+      {L"潮汐", L"月", {L"海", L"重力", L"地球"}},
+      {L"リズム", L"音楽", {L"時間", L"音", L"拍子"}},
+      {L"進化", L"生物", {L"生命", L"動物", L"化石"}},
+      {L"対称性", L"数学", {L"図形", L"自然", L"物理学"}},
+      {L"種子", L"植物", {L"花", L"森", L"生命"}},
   };
 
   Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> brush;
@@ -400,7 +455,7 @@ std::vector<TitleArticleTexture> BuildTitleArticleTextures(core::GameContext &ct
     return result;
   }
 
-  for (int i = 0; i < 3; ++i) {
+  for (int i = 0; i < 39; ++i) {
     d2d->SetTarget(targetBmp.Get());
     d2d->BeginDraw();
     d2d->Clear(D2D1::ColorF(0.985f, 0.982f, 0.968f, 1.0f));
@@ -450,24 +505,65 @@ std::vector<TitleArticleTexture> BuildTitleArticleTextures(core::GameContext &ct
                          brush.Get());
     } else if (i == 1) {
       DrawSportsArtwork(d2d.Get(), brush.Get());
-    } else {
+    } else if (i == 2) {
       DrawOlympicArtwork(d2d.Get(), brush.Get());
+    } else {
+      const D2D1_COLOR_F backgrounds[6] = {
+          D2D1::ColorF(0.15f, 0.21f, 0.34f), D2D1::ColorF(0.58f, 0.78f, 0.83f),
+          D2D1::ColorF(0.89f, 0.81f, 0.72f), D2D1::ColorF(0.78f, 0.74f, 0.63f),
+          D2D1::ColorF(0.78f, 0.84f, 0.89f), D2D1::ColorF(0.88f, 0.82f, 0.80f)};
+      const int artwork = (i - 3) % 6;
+      brush->SetColor(backgrounds[artwork]);
+      d2d->FillRectangle(D2D1::RectF(490.0f, 312.0f, 930.0f, 678.0f),
+                         brush.Get());
+      brush->SetColor(artwork == 0 ? D2D1::ColorF(0.88f, 0.92f, 1.0f, 0.90f)
+                              : D2D1::ColorF(0.25f, 0.36f, 0.42f, 0.78f));
+      const auto line = [&](float x1, float y1, float x2, float y2, float width) {
+        d2d->DrawLine(D2D1::Point2F(x1, y1), D2D1::Point2F(x2, y2),
+                      brush.Get(), width);
+      };
+      if (artwork == 0) {
+        d2d->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(710, 495), 92, 92), brush.Get(), 5);
+        d2d->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(710, 495), 155, 50), brush.Get(), 4);
+        d2d->FillEllipse(D2D1::Ellipse(D2D1::Point2F(844, 455), 11, 11), brush.Get());
+      } else if (artwork == 1) {
+        for (int row = 0; row < 3; ++row) {
+          for (int s = 0; s < 28; ++s) {
+            const float x1 = 548.0f + s * 12.0f, x2 = x1 + 12.0f;
+            const float y = 430.0f + row * 65.0f;
+            line(x1, y + 19.0f * std::sin(s * 0.45f), x2,
+                 y + 19.0f * std::sin((s + 1) * 0.45f), 5.0f);
+          }
+        }
+      } else if (artwork == 2) {
+        d2d->FillEllipse(D2D1::Ellipse(D2D1::Point2F(660, 550), 30, 19), brush.Get());
+        d2d->FillEllipse(D2D1::Ellipse(D2D1::Point2F(760, 520), 30, 19), brush.Get());
+        line(688, 548, 688, 390, 9); line(788, 518, 788, 365, 9);
+        line(688, 390, 788, 365, 12);
+      } else if (artwork == 3) {
+        d2d->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(690, 480), 120, 74), brush.Get(), 8);
+        line(790, 480, 845, 440, 10); line(630, 535, 602, 585, 9);
+        line(725, 550, 755, 592, 9); line(600, 470, 555, 445, 8);
+      } else if (artwork == 4) {
+        line(710, 375, 570, 590, 6); line(570, 590, 850, 590, 6);
+        line(850, 590, 710, 375, 6);
+        d2d->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(710, 525), 66, 66), brush.Get(), 5);
+      } else {
+        for (int p = 0; p < 5; ++p) {
+          const float a = static_cast<float>(p) * 6.2831853f / 5.0f;
+          d2d->FillEllipse(D2D1::Ellipse(D2D1::Point2F(710.0f + std::cos(a) * 64.0f,
+                                                       495.0f + std::sin(a) * 64.0f),
+                                          48, 48), brush.Get());
+        }
+        brush->SetColor(D2D1::ColorF(0.92f, 0.81f, 0.55f, 1.0f));
+        d2d->FillEllipse(D2D1::Ellipse(D2D1::Point2F(710, 495), 24, 24), brush.Get());
+      }
     }
 
     const D2D1_RECT_F linkRect = D2D1::RectF(132.0f, 830.0f, 892.0f, 1010.0f);
-    const D2D1_ROUNDED_RECT linkRound = D2D1::RoundedRect(linkRect, 28.0f, 28.0f);
-    if (pages[i].goldLink) {
-      brush->SetColor(D2D1::ColorF(0.11f, 0.24f, 0.46f, 1.0f));
-      d2d->FillRoundedRectangle(linkRound, brush.Get());
-      brush->SetColor(D2D1::ColorF(0.95f, 0.79f, 0.26f, 1.0f));
-      d2d->DrawRoundedRectangle(linkRound, brush.Get(), 7.0f);
-      brush->SetColor(D2D1::ColorF(1.0f, 0.94f, 0.68f, 1.0f));
-    } else {
-      brush->SetColor(D2D1::ColorF(0.90f, 0.95f, 1.0f, 1.0f));
-      d2d->FillRoundedRectangle(linkRound, brush.Get());
-      brush->SetColor(D2D1::ColorF(0.08f, 0.36f, 0.86f, 1.0f));
-      d2d->DrawRoundedRectangle(linkRound, brush.Get(), 6.0f);
-    }
+    brush->SetColor(D2D1::ColorF(0.92f, 0.95f, 0.99f, 1.0f));
+    d2d->FillRectangle(linkRect, brush.Get());
+    brush->SetColor(D2D1::ColorF(0.08f, 0.30f, 0.74f, 1.0f));
 
     const std::wstring linkLabel = std::wstring(pages[i].mainLink) + L"  ▶";
     d2d->DrawText(linkLabel.c_str(), static_cast<UINT32>(linkLabel.size()),
@@ -498,13 +594,183 @@ std::vector<TitleArticleTexture> BuildTitleArticleTextures(core::GameContext &ct
     if (SUCCEEDED(d2d->EndDraw())) {
       d2d->SetTarget(nullptr);
       TitleArticleTexture tex;
-      tex.srv = PromoteToMippedSrv(device, context, rtTex.Get());
+      tex.srv = PromoteToMippedSrv(device, context, rtTex.Get(), kPageWidth,
+                                   kPageHeight, i >= 3);
       tex.linkCenterUv = {512.0f / static_cast<float>(kPageWidth),
                           920.0f / static_cast<float>(kPageHeight)};
       result.push_back(std::move(tex));
     } else {
       d2d->SetTarget(nullptr);
       LOG_ERROR("TitleArticleTexture", "Failed to render article page {}", i);
+      result.push_back({});
+    }
+  }
+
+  return result;
+}
+
+std::vector<TitleSearchBarTexture>
+BuildTitleSearchBarTextures(core::GameContext &ctx) {
+  std::vector<TitleSearchBarTexture> result;
+  ID3D11Device *device = ctx.graphics.GetDevice();
+  ID3D11DeviceContext *context = ctx.graphics.GetContext();
+  if (!device || !context) {
+    return result;
+  }
+
+  Microsoft::WRL::ComPtr<ID2D1Factory1> d2dFactory;
+  if (FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED,
+                               d2dFactory.GetAddressOf()))) {
+    return result;
+  }
+  Microsoft::WRL::ComPtr<IDWriteFactory> dwrite;
+  if (FAILED(DWriteCreateFactory(
+          DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory),
+          reinterpret_cast<IUnknown **>(dwrite.GetAddressOf())))) {
+    return result;
+  }
+  Microsoft::WRL::ComPtr<IDXGIDevice> dxgiDevice;
+  if (FAILED(device->QueryInterface(IID_PPV_ARGS(&dxgiDevice)))) {
+    return result;
+  }
+  Microsoft::WRL::ComPtr<ID2D1Device> d2dDevice;
+  Microsoft::WRL::ComPtr<ID2D1DeviceContext> d2d;
+  if (FAILED(d2dFactory->CreateDevice(dxgiDevice.Get(), &d2dDevice)) ||
+      FAILED(d2dDevice->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
+                                            &d2d))) {
+    return result;
+  }
+  d2d->SetDpi(96.0f, 96.0f);
+
+  constexpr UINT kSearchWidth = 1024;
+  constexpr UINT kSearchHeight = 256;
+
+  D3D11_TEXTURE2D_DESC rtDesc = {};
+  rtDesc.Width = kSearchWidth;
+  rtDesc.Height = kSearchHeight;
+  rtDesc.MipLevels = 1;
+  rtDesc.ArraySize = 1;
+  rtDesc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+  rtDesc.SampleDesc.Count = 1;
+  rtDesc.Usage = D3D11_USAGE_DEFAULT;
+  rtDesc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+  rtDesc.MiscFlags = D3D11_RESOURCE_MISC_SHARED;
+
+  Microsoft::WRL::ComPtr<ID3D11Texture2D> rtTex;
+  Microsoft::WRL::ComPtr<IDXGISurface> dxgiSurface;
+  Microsoft::WRL::ComPtr<ID2D1Bitmap1> targetBmp;
+  if (FAILED(device->CreateTexture2D(&rtDesc, nullptr, &rtTex)) ||
+      FAILED(rtTex.As(&dxgiSurface))) {
+    return result;
+  }
+  D2D1_BITMAP_PROPERTIES1 bmpProps = D2D1::BitmapProperties1(
+      D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+      D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM,
+                        D2D1_ALPHA_MODE_PREMULTIPLIED));
+  if (FAILED(d2d->CreateBitmapFromDxgiSurface(dxgiSurface.Get(), &bmpProps,
+                                              &targetBmp))) {
+    return result;
+  }
+
+  Microsoft::WRL::ComPtr<IDWriteTextFormat> queryFormat;
+  Microsoft::WRL::ComPtr<IDWriteTextFormat> buttonFormat;
+  dwrite->CreateTextFormat(L"Kiwi Maru Medium", nullptr, DWRITE_FONT_WEIGHT_BOLD,
+                           DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
+                           86.0f, L"ja-JP", &queryFormat);
+  dwrite->CreateTextFormat(L"Kiwi Maru Medium", nullptr, DWRITE_FONT_WEIGHT_BOLD,
+                           DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
+                           56.0f, L"ja-JP", &buttonFormat);
+  if (!queryFormat || !buttonFormat) {
+    return result;
+  }
+  queryFormat->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+  queryFormat->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+  buttonFormat->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+  buttonFormat->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+
+  Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> brush;
+  d2d->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 1), &brush);
+  if (!brush) {
+    return result;
+  }
+
+  const wchar_t *queries[3] = {L"ゴルフ", L"スポーツ", L"オリンピック"};
+  for (int i = 0; i < 3; ++i) {
+    const std::wstring queryStr = queries[i];
+    constexpr float kQueryLeft = 176.0f;
+    constexpr float kQueryTop = 34.0f;
+    constexpr float kQueryRight = 740.0f;
+    constexpr float kQueryBottom = 222.0f;
+
+    Microsoft::WRL::ComPtr<IDWriteTextLayout> queryLayout;
+    float measuredWidth = static_cast<float>(queryStr.size()) * 86.0f;
+    if (SUCCEEDED(dwrite->CreateTextLayout(
+            queryStr.c_str(), static_cast<UINT32>(queryStr.size()),
+            queryFormat.Get(), kQueryRight - kQueryLeft,
+            kQueryBottom - kQueryTop, &queryLayout))) {
+      DWRITE_TEXT_METRICS metrics{};
+      if (SUCCEEDED(queryLayout->GetMetrics(&metrics))) {
+        measuredWidth = metrics.width;
+      }
+    }
+
+    d2d->SetTarget(targetBmp.Get());
+    d2d->BeginDraw();
+    d2d->Clear(D2D1::ColorF(0.992f, 0.995f, 1.0f, 1.0f));
+
+    const D2D1_RECT_F outerCard = D2D1::RectF(16.0f, 16.0f, 1008.0f, 240.0f);
+    brush->SetColor(D2D1::ColorF(0.992f, 0.995f, 1.0f, 1.0f));
+    d2d->FillRoundedRectangle(D2D1::RoundedRect(outerCard, 56.0f, 56.0f),
+                              brush.Get());
+
+    brush->SetColor(D2D1::ColorF(0.16f, 0.38f, 0.74f, 0.92f));
+    d2d->DrawRoundedRectangle(D2D1::RoundedRect(outerCard, 56.0f, 56.0f),
+                              brush.Get(), 5.0f);
+    brush->SetColor(D2D1::ColorF(0.86f, 0.72f, 0.26f, 0.72f));
+    d2d->DrawRoundedRectangle(
+        D2D1::RoundedRect(D2D1::RectF(24.0f, 24.0f, 1000.0f, 232.0f), 48.0f,
+                          48.0f),
+        brush.Get(), 2.0f);
+
+    brush->SetColor(D2D1::ColorF(0.14f, 0.36f, 0.74f, 0.96f));
+    d2d->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(94.0f, 114.0f), 34.0f, 34.0f),
+                     brush.Get(), 10.0f);
+    d2d->DrawLine(D2D1::Point2F(118.0f, 138.0f), D2D1::Point2F(146.0f, 166.0f),
+                  brush.Get(), 11.0f);
+
+    brush->SetColor(D2D1::ColorF(0.08f, 0.13f, 0.22f, 1.0f));
+    if (queryLayout) {
+      d2d->DrawTextLayout(D2D1::Point2F(kQueryLeft, kQueryTop),
+                          queryLayout.Get(), brush.Get());
+    } else {
+      d2d->DrawText(
+          queryStr.c_str(), static_cast<UINT32>(queryStr.size()),
+          queryFormat.Get(),
+          D2D1::RectF(kQueryLeft, kQueryTop, kQueryRight, kQueryBottom),
+          brush.Get());
+    }
+
+    const D2D1_RECT_F btnRect = D2D1::RectF(762.0f, 34.0f, 988.0f, 222.0f);
+    brush->SetColor(D2D1::ColorF(0.137f, 0.349f, 0.722f, 1.0f));
+    d2d->FillRoundedRectangle(D2D1::RoundedRect(btnRect, 42.0f, 42.0f),
+                              brush.Get());
+    brush->SetColor(D2D1::ColorF(0.98f, 0.99f, 1.0f, 1.0f));
+    d2d->DrawText(L"検索", 2, buttonFormat.Get(), btnRect, brush.Get());
+
+    if (SUCCEEDED(d2d->EndDraw())) {
+      d2d->SetTarget(nullptr);
+      TitleSearchBarTexture tex;
+      tex.srv = PromoteToMippedSrv(device, context, rtTex.Get(), kSearchWidth,
+                                   kSearchHeight, false);
+      tex.queryStartU = kQueryLeft / static_cast<float>(kSearchWidth);
+      tex.queryEndU = std::clamp(
+          (kQueryLeft + measuredWidth + 8.0f) / static_cast<float>(kSearchWidth),
+          tex.queryStartU + 0.05f, 0.72f);
+      tex.charCount = static_cast<float>(queryStr.size());
+      result.push_back(std::move(tex));
+    } else {
+      d2d->SetTarget(nullptr);
+      LOG_ERROR("TitleArticleTexture", "Failed to render search bar {}", i);
       result.push_back({});
     }
   }

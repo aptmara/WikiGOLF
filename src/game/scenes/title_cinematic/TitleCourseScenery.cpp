@@ -401,7 +401,7 @@ resources::MeshHandle GetOrCreateOakMesh(core::GameContext &ctx) {
     float rz;
     float seed;
   };
-  const std::array<BlobSpec, 7> blobs = {{
+  const std::array<BlobSpec, 11> blobs = {{
       {{0.00f, 3.85f, 0.00f}, 1.55f, 1.18f, 1.50f, 0.4f},
       {{-1.35f, 3.25f, 0.45f}, 1.18f, 0.92f, 1.14f, 1.7f},
       {{1.32f, 3.38f, -0.40f}, 1.18f, 0.90f, 1.14f, 2.9f},
@@ -409,10 +409,14 @@ resources::MeshHandle GetOrCreateOakMesh(core::GameContext &ctx) {
       {{-0.55f, 3.45f, -1.20f}, 1.10f, 0.88f, 1.08f, 5.3f},
       {{-0.52f, 4.78f, 0.22f}, 1.16f, 0.98f, 1.12f, 6.5f},
       {{0.55f, 4.70f, -0.20f}, 1.12f, 0.94f, 1.08f, 7.8f},
+      {{-1.78f, 3.92f, -0.62f}, 0.72f, 0.58f, 0.68f, 9.1f},
+      {{1.75f, 3.98f, 0.65f}, 0.70f, 0.56f, 0.66f, 10.4f},
+      {{-0.18f, 5.32f, 0.74f}, 0.74f, 0.58f, 0.72f, 11.7f},
+      {{0.35f, 3.02f, -1.52f}, 0.72f, 0.54f, 0.70f, 12.9f},
   }};
-  const XMFLOAT3 colBot{0.09f, 0.25f, 0.10f};
+  const XMFLOAT3 colBot{0.06f, 0.20f, 0.08f};
   const XMFLOAT3 colMid{0.23f, 0.49f, 0.16f};
-  const XMFLOAT3 colTop{0.39f, 0.62f, 0.21f};
+  const XMFLOAT3 colTop{0.42f, 0.66f, 0.22f};
   for (const auto &b : blobs) {
     AppendOrganicBlob(verts, indices, b.center, b.rx, b.ry, b.rz, 10, 16,
                       b.seed, colBot, colMid, colTop);
@@ -526,14 +530,14 @@ resources::MeshHandle GetOrCreateAzaleaMesh(core::GameContext &ctx) {
   }
 
   const std::array<ShrubBlob, 4> flowerBlobs = {{
-      {{-0.22f, 0.62f, 0.12f}, 0.44f, 0.30f, 0.42f, 2.3f},
-      {{0.26f, 0.66f, -0.10f}, 0.46f, 0.32f, 0.44f, 4.7f},
-      {{0.02f, 0.78f, -0.16f}, 0.42f, 0.30f, 0.40f, 6.8f},
-      {{-0.06f, 0.56f, 0.34f}, 0.40f, 0.28f, 0.38f, 8.9f},
+      {{-0.27f, 0.62f, 0.20f}, 0.22f, 0.15f, 0.20f, 2.3f},
+      {{0.29f, 0.65f, -0.13f}, 0.24f, 0.16f, 0.22f, 4.7f},
+      {{0.02f, 0.77f, -0.16f}, 0.20f, 0.14f, 0.19f, 6.8f},
+      {{-0.06f, 0.55f, 0.39f}, 0.19f, 0.13f, 0.18f, 8.9f},
   }};
-  const XMFLOAT3 flBot{0.74f, 0.34f, 0.46f};
-  const XMFLOAT3 flMid{0.95f, 0.56f, 0.68f};
-  const XMFLOAT3 flTop{0.99f, 0.84f, 0.88f};
+  const XMFLOAT3 flBot{0.34f, 0.39f, 0.25f};
+  const XMFLOAT3 flMid{0.59f, 0.61f, 0.44f};
+  const XMFLOAT3 flTop{0.78f, 0.79f, 0.63f};
   for (const auto &b : flowerBlobs) {
     AppendOrganicBlob(verts, indices, b.center, b.rx, b.ry, b.rz, 8, 12,
                       b.seed, flBot, flMid, flTop);
@@ -569,6 +573,24 @@ resources::MeshHandle GetOrCreateMeadowFlowerMesh(core::GameContext &ctx) {
                       {1.00f, 1.00f, 0.98f});
   }
 
+  FinalizeNormals(verts);
+  return ctx.resource.CreateDynamicMesh(kName, verts, indices);
+}
+
+resources::MeshHandle GetOrCreateRiverRockMesh(core::GameContext &ctx) {
+  constexpr const char *kName = "TitleCourseRiverRock";
+  if (const auto cached = ctx.resource.FindMesh(kName); cached.IsValid()) {
+    return cached;
+  }
+
+  std::vector<graphics::Vertex> verts;
+  std::vector<uint32_t> indices;
+  AppendOrganicBlob(verts, indices, {0.0f, 0.04f, 0.0f}, 0.52f, 0.34f, 0.44f,
+                    5, 8, 3.7f, {0.28f, 0.26f, 0.24f}, {0.50f, 0.48f, 0.44f},
+                    {0.46f, 0.50f, 0.40f});
+  AppendOrganicBlob(verts, indices, {0.24f, -0.02f, 0.16f}, 0.34f, 0.24f,
+                    0.30f, 4, 7, 7.1f, {0.28f, 0.26f, 0.24f},
+                    {0.50f, 0.48f, 0.44f}, {0.46f, 0.50f, 0.40f});
   FinalizeNormals(verts);
   return ctx.resource.CreateDynamicMesh(kName, verts, indices);
 }
@@ -610,11 +632,12 @@ resources::MeshHandle GetOrCreateHeroTeeMesh(core::GameContext &ctx) {
   return ctx.resource.CreateDynamicMesh(kName, verts, indices);
 }
 
-void PopulateTitleCourseScenery(core::GameContext &ctx,
-                                ecs::EntityOwner &owner,
-                                const TitleTerrainLayout &layout) {
+void PopulateTitleCourseScenery(
+    core::GameContext &ctx, ecs::EntityOwner &owner,
+    const TitleTerrainLayout &layout,
+    std::vector<ecs::Entity> *outFoliageEntities) {
   auto sceneryShader = ctx.resource.LoadShader(
-      "TitleScenery", L"Assets/shaders/TitleReflectiveVS.hlsl",
+      "TitleScenery", L"Assets/shaders/TitleSceneryVS.hlsl",
       L"Assets/shaders/TitleSceneryPS.hlsl");
   const auto pineMesh = GetOrCreatePineMesh(ctx);
   const auto cypressMesh = GetOrCreateCypressMesh(ctx);
@@ -622,6 +645,7 @@ void PopulateTitleCourseScenery(core::GameContext &ctx,
   const auto reedMesh = GetOrCreateReedClusterMesh(ctx);
   const auto azaleaMesh = GetOrCreateAzaleaMesh(ctx);
   const auto flowerMesh = GetOrCreateMeadowFlowerMesh(ctx);
+  const auto riverRockMesh = GetOrCreateRiverRockMesh(ctx);
   const auto cylinderMesh = ctx.resource.LoadMesh("builtin/cylinder");
   const auto sphereMesh = ctx.resource.LoadMesh("builtin/sphere");
 
@@ -687,6 +711,9 @@ void PopulateTitleCourseScenery(core::GameContext &ctx,
     mr.boundsScale = 2.5f;
     mr.keepsVisibleAtDistance = true;
     mr.isVisible = true;
+    if (outFoliageEntities) {
+      outFoliageEntities->push_back(e);
+    }
   }
 
   constexpr std::array<XMFLOAT2, 4> kFlagPositions = {
@@ -752,12 +779,15 @@ void PopulateTitleCourseScenery(core::GameContext &ctx,
     mr.shader = sceneryShader;
     mr.color = {0.94f + 0.10f * u1, 0.86f + 0.16f * u2, 0.88f + 0.12f * u2,
                 1.0f};
-    mr.customFlags = {1.0f, 0.0f, 0.0f, 0.0f};
+    mr.customFlags = {2.0f, 0.0f, 0.0f, 0.0f};
     mr.castShadow = true;
     mr.isTransparent = false;
     mr.boundsScale = 2.0f;
     mr.keepsVisibleAtDistance = true;
     mr.isVisible = true;
+    if (outFoliageEntities) {
+      outFoliageEntities->push_back(shrub);
+    }
   }
 
   constexpr std::array<XMFLOAT2, 2> kStakeCoords = {
@@ -812,35 +842,42 @@ void PopulateTitleCourseScenery(core::GameContext &ctx,
     auto &flMr = ctx.world.Add<components::MeshRenderer>(fl);
     flMr.mesh = flowerMesh;
     flMr.shader = sceneryShader;
-    flMr.color = (idx % 2 == 0) ? XMFLOAT4{1.00f, 0.99f, 0.95f, 1.0f}
-                                : XMFLOAT4{1.00f, 0.92f, 0.52f, 1.0f};
-    flMr.customFlags = {0.0f, 0.0f, 0.0f, 0.0f};
+    constexpr XMFLOAT4 kFlowerPalette[3] = {
+        {0.94f, 0.94f, 0.86f, 1.0f},
+        {0.96f, 0.84f, 0.28f, 1.0f},
+        {0.76f, 0.84f, 0.98f, 1.0f},
+    };
+    flMr.color = kFlowerPalette[idx % 3];
+    flMr.customFlags = {2.0f, 0.0f, 0.0f, 0.0f};
     flMr.castShadow = false;
     flMr.isTransparent = false;
     flMr.boundsScale = 2.0f;
     flMr.keepsVisibleAtDistance = true;
     flMr.isVisible = true;
+    if (outFoliageEntities) {
+      outFoliageEntities->push_back(fl);
+    }
   };
 
-  for (int f = 0; f < 30; ++f) {
-    const float frac = static_cast<float>(f) / 29.0f;
+  for (int f = 0; f < 48; ++f) {
+    const float frac = static_cast<float>(f) / 47.0f;
     const float h = std::fmod(std::sin(static_cast<float>(f) * 19.37f) * 9157.4f, 1.0f);
     const float u = h < 0.0f ? (h + 1.0f) : h;
-    const float fz = -59.0f + frac * 17.0f;
+    const float fz = -62.0f + frac * 21.0f;
     const float pathX = layout.teePositionXZ.x +
                         2.4f * std::sin((fz - layout.teePositionXZ.y) * 0.14f);
     const float sideSign = (f % 2 == 0) ? 1.0f : -1.0f;
-    const float lat = 1.7f + u * 3.3f;
+    const float lat = 1.6f + u * 3.8f;
     spawnFlower(f, pathX + sideSign * lat, fz);
   }
-  for (int f = 0; f < 12; ++f) {
-    const float frac = static_cast<float>(f) / 11.0f;
-    const float h = std::fmod(std::sin(static_cast<float>(f + 30) * 27.13f) * 7319.8f, 1.0f);
+  for (int f = 0; f < 24; ++f) {
+    const float frac = static_cast<float>(f) / 23.0f;
+    const float h = std::fmod(std::sin(static_cast<float>(f + 48) * 27.13f) * 7319.8f, 1.0f);
     const float u = h < 0.0f ? (h + 1.0f) : h;
-    const float fz = -7.5f + frac * 13.0f;
+    const float fz = -7.5f + frac * 14.0f;
     const float sideSign = (f % 2 == 0) ? 1.0f : -1.0f;
-    const float fx = sideSign * (4.2f + u * 7.0f);
-    spawnFlower(30 + f, fx, fz);
+    const float fx = sideSign * (4.0f + u * 7.5f);
+    spawnFlower(48 + f, fx, fz);
   }
 
   std::vector<float> safePondAngles;
@@ -864,14 +901,30 @@ void PopulateTitleCourseScenery(core::GameContext &ctx,
   }
 
   if (!safePondAngles.empty()) {
-    for (int r = 0; r < 16; ++r) {
+    for (int f = 0; f < 16; ++f) {
+      const size_t angleIdx =
+          (static_cast<size_t>(f) * safePondAngles.size()) / 16u;
+      const float a = safePondAngles[angleIdx];
+      const float h = std::fmod(std::sin(static_cast<float>(f + 72) * 33.91f) * 11293.1f, 1.0f);
+      const float u = h < 0.0f ? (h + 1.0f) : h;
+      const float pondJitter = 1.0f + 0.11f * std::sin(a * 3.0f + 0.6f) +
+                               0.06f * std::cos(a * 5.0f - 1.1f);
+      const float normDist = 1.12f + 0.22f * u;
+      const float fx = layout.pondCenterXZ.x +
+                       std::cos(a) * layout.pondRadiusX * pondJitter * normDist;
+      const float fz = layout.pondCenterXZ.y +
+                       std::sin(a) * layout.pondRadiusZ * pondJitter * normDist;
+      spawnFlower(72 + f, fx, fz);
+    }
+
+    for (int r = 0; r < 20; ++r) {
       const float idxF = static_cast<float>(r);
       const float h1 = std::fmod(std::sin(idxF * 37.19f) * 14891.2f, 1.0f);
       const float u1 = h1 < 0.0f ? (h1 + 1.0f) : h1;
       const float h2 = std::fmod(std::sin(idxF * 63.47f) * 23179.6f, 1.0f);
       const float u2 = h2 < 0.0f ? (h2 + 1.0f) : h2;
       const size_t angleIdx =
-          (static_cast<size_t>(r) * safePondAngles.size()) / 16u;
+          (static_cast<size_t>(r) * safePondAngles.size()) / 20u;
       const float a = safePondAngles[angleIdx];
       const float pondJitter = 1.0f + 0.11f * std::sin(a * 3.0f + 0.6f) +
                                0.06f * std::cos(a * 5.0f - 1.1f);
@@ -898,26 +951,29 @@ void PopulateTitleCourseScenery(core::GameContext &ctx,
       mr.mesh = reedMesh;
       mr.shader = sceneryShader;
       mr.color = {0.92f + 0.12f * u1, 0.96f + 0.10f * u2, 0.88f + 0.10f * u1, 1.0f};
-      mr.customFlags = {1.0f, 0.0f, 0.0f, 0.0f};
+      mr.customFlags = {2.0f, 0.0f, 0.0f, 0.0f};
       mr.castShadow = true;
       mr.isTransparent = false;
       mr.boundsScale = 2.0f;
       mr.keepsVisibleAtDistance = true;
       mr.isVisible = true;
+      if (outFoliageEntities) {
+        outFoliageEntities->push_back(e);
+      }
     }
 
-    for (int s = 0; s < 14; ++s) {
+    for (int s = 0; s < 22; ++s) {
       const float idxF = static_cast<float>(s);
       const float h1 = std::fmod(std::sin(idxF * 53.11f) * 19471.7f, 1.0f);
       const float u1 = h1 < 0.0f ? (h1 + 1.0f) : h1;
       const float h2 = std::fmod(std::sin(idxF * 89.29f) * 31907.3f, 1.0f);
       const float u2 = h2 < 0.0f ? (h2 + 1.0f) : h2;
       const size_t angleIdx =
-          ((static_cast<size_t>(s) * 2u + 1u) * safePondAngles.size()) / 28u;
+          ((static_cast<size_t>(s) * 2u + 1u) * safePondAngles.size()) / 44u;
       const float a = safePondAngles[std::min(angleIdx, safePondAngles.size() - 1u)];
       const float pondJitter = 1.0f + 0.11f * std::sin(a * 3.0f + 0.6f) +
                                0.06f * std::cos(a * 5.0f - 1.1f);
-      const float normDist = 1.00f + 0.06f * u1;
+      const float normDist = 0.99f + 0.07f * u1;
       const float wx = layout.pondCenterXZ.x +
                        std::cos(a) * layout.pondRadiusX * pondJitter * normDist;
       const float wz = layout.pondCenterXZ.y +
@@ -931,14 +987,15 @@ void PopulateTitleCourseScenery(core::GameContext &ctx,
           SampleGroundHeight(ctx, wx, wz, layout.pondWaterLevelY);
       const auto e = owner.Create(ctx.world);
       auto &tr = ctx.world.Add<components::Transform>(e);
-      tr.position = {wx, std::max(groundY, layout.pondWaterLevelY - 0.04f), wz};
-      tr.scale = {0.28f + 0.18f * u1, 0.11f + 0.07f * u2, 0.22f + 0.16f * u2};
+      tr.position = {wx, std::max(groundY - 0.02f, layout.pondWaterLevelY - 0.05f), wz};
+      const float rScale = 0.56f + 0.42f * u1;
+      tr.scale = {rScale, rScale * (0.68f + 0.25f * u2), rScale * (0.85f + 0.25f * u2)};
       XMStoreFloat4(&tr.rotation,
                     XMQuaternionRotationRollPitchYaw(0.0f, u1 * 2.0f * kPi, 0.0f));
       auto &mr = ctx.world.Add<components::MeshRenderer>(e);
-      mr.mesh = sphereMesh;
+      mr.mesh = riverRockMesh;
       mr.shader = sceneryShader;
-      mr.color = {0.54f + 0.10f * u1, 0.52f + 0.09f * u1, 0.47f + 0.08f * u2, 1.0f};
+      mr.color = {0.74f + 0.12f * u1, 0.74f + 0.12f * u1, 0.72f + 0.10f * u2, 1.0f};
       mr.customFlags = {0.0f, 0.0f, 0.0f, 0.0f};
       mr.castShadow = false;
       mr.isTransparent = false;

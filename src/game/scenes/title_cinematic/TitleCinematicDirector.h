@@ -22,6 +22,15 @@ struct GameContext;
 
 namespace game::scenes::title_cinematic {
 
+/** @brief 個別UI要素の出現アニメーション設定 */
+struct UiRevealItem {
+  ecs::Entity entity = 0;
+  float startTime = 15.20f;
+  float duration = 0.72f;
+  float offsetX = 0.0f;
+  float offsetY = 0.0f;
+};
+
 /** @brief TitleScene からディレクターへ共有する既存エンティティ参照 */
 struct TitleCinematicRefs {
   ecs::Entity cameraEntity = 0;
@@ -30,6 +39,11 @@ struct TitleCinematicRefs {
   ecs::Entity teeLoEntity = 0;
   ecs::Entity shadowFocusEntity = 0;
   TitleTerrainLayout terrainLayout;
+  ecs::Entity titleOrnamentEntity = 0;
+  ecs::Entity titleLogoEntity = 0;
+  std::vector<UiRevealItem> uiTextItems;
+  std::vector<UiRevealItem> uiImageItems;
+  std::vector<UiRevealItem> uiButtonItems;
   std::vector<ecs::Entity> fadeTexts;
   std::vector<ecs::Entity> fadeImages;
   std::vector<ecs::Entity> menuButtons;
@@ -38,7 +52,9 @@ struct TitleCinematicRefs {
 /** @brief タイトル導入の5幕3D演出を統括するクラス */
 class TitleCinematicDirector {
 public:
-  static constexpr float kDuration = 17.50f;
+  static constexpr float kLeadIn = 2.0f;
+  static constexpr float kTimelineEnd = 17.50f;
+  static constexpr float kDuration = kTimelineEnd + kLeadIn;
 
   /** @brief シーン内の3D演出用リソース・エンティティ・軌道を初期化します。 */
   void Initialize(core::GameContext &ctx, const TitleCinematicRefs &refs);
@@ -61,8 +77,10 @@ public:
 private:
   struct PageActor {
     ecs::Entity entity = 0;
+    ecs::Entity searchBarEntity = 0;
     TitleArticlePageMesh mesh;
     TitleArticleTexture texture;
+    TitleSearchBarTexture searchBarTex;
     DirectX::XMFLOAT3 restCenter{0.0f, 0.0f, 0.0f};
     DirectX::XMFLOAT3 hitWorldPos{0.0f, 0.0f, 0.0f};
     float yaw = 0.0f;
@@ -70,8 +88,11 @@ private:
     float width = 4.6f;
     float height = 5.75f;
     float flipDirection = 1.0f;
-    float appearStart = -1.0f;
-    float appearDuration = 1.0f;
+    float searchStart = 4.15f;
+    float typeStart = 4.22f;
+    float typeEnd = 4.82f;
+    float appearStart = 4.86f;
+    float appearDuration = 0.68f;
     bool impactTriggered = false;
   };
 
@@ -129,6 +150,14 @@ private:
     bool hasFlower = false;
   };
 
+  struct MeadowButterfly {
+    ecs::Entity entity = 0;
+    resources::MeshHandle mesh;
+    std::vector<graphics::Vertex> vertices;
+    float phase = 0.0f;
+    int zone = 0;
+  };
+
   void BuildTimelines(core::GameContext &ctx);
   void CreateGolfer(core::GameContext &ctx);
   void CreateArticlePages(core::GameContext &ctx);
@@ -137,12 +166,25 @@ private:
   void CreateBirds(core::GameContext &ctx);
   void CreateLilyPads(core::GameContext &ctx);
   void CreateAzaleaPetals(core::GameContext &ctx);
+  void CreateButterfliesAndLeaves(core::GameContext &ctx);
 
   void UpdateCamera(core::GameContext &ctx, float t);
   void UpdateGolfer(core::GameContext &ctx, float t, float dt);
   void UpdateBirds(core::GameContext &ctx, float clock, float timelineT);
   void UpdateLilyPads(core::GameContext &ctx, float clock, float timelineT);
   void UpdateAzaleaPetals(core::GameContext &ctx, float clock, float tlT);
+  void UpdateButterfliesAndLeaves(core::GameContext &ctx, float clock,
+                                  float tlT, const DirectX::XMFLOAT3 &camPos,
+                                  bool isMenuIdle);
+  void UpdateSunShafts(core::GameContext &ctx, float t,
+                       const DirectX::XMFLOAT3 &camPos, bool isMenuIdle);
+  void UpdateLensFlares(core::GameContext &ctx,
+                        const DirectX::XMFLOAT3 &camPos,
+                        const DirectX::XMFLOAT4 &camRot, float t,
+                        bool isMenuIdle);
+  void UpdateSceneryShockwave(core::GameContext &ctx, float t, bool isMenuIdle);
+  void UpdateKnowledgeNetwork(core::GameContext &ctx, float t,
+                              const DirectX::XMFLOAT3 &camPos);
   void UpdateGrassWindAndImpulses(core::GameContext &ctx, float prevT, float t,
                                   float dt, const DirectX::XMFLOAT3 &camPos,
                                   const DirectX::XMFLOAT3 &camFwd,
@@ -154,6 +196,7 @@ private:
                             DirectX::XMFLOAT3 &outBallPos,
                             DirectX::XMFLOAT3 &outBallVel,
                             bool &outBallActive);
+  SplineSample EvaluateShot(float time) const;
   void UpdateShardsAndParticles(core::GameContext &ctx, float prevT, float t,
                                 float dt, const DirectX::XMFLOAT3 &camPos,
                                 const DirectX::XMFLOAT3 &ballPos,
@@ -162,7 +205,9 @@ private:
   void UpdatePostProcess(core::GameContext &ctx, float t);
   void ResetTitlePostProcess(core::GameContext &ctx);
   void UpdateAudioCues(core::GameContext &ctx, float prevT, float t);
-  void ApplyUiReveal(core::GameContext &ctx, float reveal);
+  void CreateTitleLetterReveal(core::GameContext &ctx);
+  void UpdateUiChoreography(core::GameContext &ctx, float t,
+                            bool forceComplete);
   RibbonStrip CreateRibbonStrip(core::GameContext &ctx, size_t segmentCount,
                                 resources::ShaderHandle shader);
   void UpdateRibbonGeometry(core::GameContext &ctx, RibbonStrip &ribbon,
@@ -178,6 +223,7 @@ private:
 
   ecs::EntityOwner m_owner;
   TitleCinematicRefs m_refs;
+  ecs::Entity m_introCover = 0;
   float m_time = 0.0f;
   float m_sceneClock = 0.0f;
   bool m_finished = false;
@@ -200,29 +246,47 @@ private:
   DirectX::XMFLOAT3 m_golferPos{0.0f, 0.0f, 0.0f};
   float m_golferYaw = 0.0f;
 
+  struct ExtraArticleSlot {
+    float theta = 0.0f;
+    float phi = 0.0f;
+    float snapOrder = 0.0f;
+    float randA = 0.0f;
+    float randB = 0.0f;
+  };
+
   std::array<PageActor, 3> m_pages;
+  std::array<ecs::Entity, 192> m_extraArticles{};
+  std::array<ExtraArticleSlot, 192> m_extraSlots{};
   RibbonStrip m_ballRibbon;
+  RibbonStrip m_knowledgeNetwork;
+  std::array<ecs::Entity, 12> m_knowledgeNodes{};
+  std::array<RibbonStrip, 2> m_orbitWake;
   RibbonStrip m_clubRibbon;
   RibbonStrip m_impactShockRing;
   RibbonStrip m_meadowShockRing;
   std::vector<std::pair<float, DirectX::XMFLOAT3>> m_clubTrailSamples;
   std::array<RibbonStrip, 2> m_linkArches;
+  std::array<RibbonStrip, 3> m_linkImpactRings;
+  std::array<RibbonStrip, 12> m_portalRings;
+  std::array<RibbonStrip, 12> m_speedLines;
   std::array<RibbonStrip, 6> m_windRibbons;
   std::array<RibbonStrip, 2> m_orbitalRings;
 
   std::vector<PaperShard> m_shards;
   std::vector<ecs::Entity> m_grassParticles;
   std::vector<ecs::Entity> m_divotParticles;
+  std::vector<ecs::Entity> m_shotImpactStreaks;
+  ecs::Entity m_shotImpactFlash = 0;
   std::vector<ecs::Entity> m_motes;
   std::vector<ecs::Entity> m_waterDrops;
   std::vector<ecs::Entity> m_archPulses;
-  std::array<ecs::Entity, 6> m_lensFlares{};
+  std::array<ecs::Entity, 10> m_lensFlares{};
   ecs::Entity m_ballGlintEntity = 0;
   std::array<ecs::Entity, 4> m_waterRings{};
   std::array<WaterCrown, 2> m_waterCrowns;
   ecs::Entity m_birthSunburstEntity = 0;
   resources::MeshHandle m_birthSunburstMesh;
-  std::array<ecs::Entity, 3> m_sunShafts{};
+  std::array<ecs::Entity, 8> m_sunShafts{};
   resources::MeshHandle m_sunShaftMesh;
   std::array<ecs::Entity, 2> m_cupRings{};
   std::array<SparkBurst, 5> m_bursts;
@@ -230,6 +294,36 @@ private:
   std::array<LilyPad, 10> m_lilyPads;
   std::array<ecs::Entity, 18> m_azaleaPetals{};
   resources::MeshHandle m_azaleaPetalMesh;
+  std::array<MeadowButterfly, 8> m_butterflies;
+  std::array<ecs::Entity, 32> m_driftingLeaves{};
+  std::vector<ecs::Entity> m_sceneryFoliageEntities;
+
+  struct LetterReveal {
+    ecs::Entity entity = 0;
+    float baseX = 0.0f;
+    float baseY = 0.0f;
+    float slotCenterX = 640.0f;
+    float startTime = 0.0f;
+    float duration = 0.88f;
+    DirectX::XMFLOAT4 baseColor{1.0f, 0.95f, 0.7f, 1.0f};
+  };
+
+  struct AnimatedUiRecord {
+    ecs::Entity entity = 0;
+    float baseX = 0.0f;
+    float baseY = 0.0f;
+    float startTime = 0.0f;
+    float duration = 0.72f;
+    float offsetX = 0.0f;
+    float offsetY = 0.0f;
+  };
+
+  std::vector<LetterReveal> m_titleLetters;
+  std::vector<AnimatedUiRecord> m_animTexts;
+  std::vector<AnimatedUiRecord> m_animImages;
+  std::vector<AnimatedUiRecord> m_animButtons;
+  float m_ornamentBaseX = 0.0f;
+  float m_ornamentBaseY = 0.0f;
 };
 
 } // namespace game::scenes::title_cinematic

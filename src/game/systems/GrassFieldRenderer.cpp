@@ -289,7 +289,7 @@ bool Initialize(ID3D11Device *device, GrassFieldRendererState &state) {
     const auto ultra = GetGrassLayerParams(core::GraphicsPreset::Ultra, grassLayer);
     for (uint32_t lod = 0; lod < kGrassMaxLodCount; ++lod) {
       const uint32_t shape = GrassShapeLod(grassLayer, lod);
-      sectionBlades[shape] = std::max(sectionBlades[shape], GrassBladesForLod(ultra, lod));
+      sectionBlades[shape] = std::max(sectionBlades[shape], GrassBladesForLod(ultra, lod) * 2u);
     }
   }
   std::vector<uint32_t> indices;
@@ -332,9 +332,14 @@ bool Initialize(ID3D11Device *device, GrassFieldRendererState &state) {
 
   int maxWindow = 0;
   for (uint32_t layer = 0; layer < kGrassLayerCount; ++layer) {
-    maxWindow = std::max(maxWindow,
-                         WindowTileCount(GetGrassLayerParams(
-                             core::GraphicsPreset::Ultra, static_cast<GrassLayer>(layer))));
+    GrassLayerParams titleUltra = GetGrassLayerParams(
+        core::GraphicsPreset::Ultra, static_cast<GrassLayer>(layer));
+    if (layer == static_cast<uint32_t>(GrassLayer::Rough)) {
+      titleUltra.maxDistance = std::max(titleUltra.maxDistance, 64.0f);
+    } else {
+      titleUltra.maxDistance = std::max(titleUltra.maxDistance, 28.0f);
+    }
+    maxWindow = std::max(maxWindow, WindowTileCount(titleUltra));
   }
   state.regionCapacity = static_cast<uint32_t>(maxWindow * maxWindow);
   D3D11_BUFFER_DESC visibleDesc = {};
@@ -475,16 +480,23 @@ void RenderGrassField(core::GameContext &ctx, const GrassFieldFrameInput &input)
     preset = ctx.displaySettings->GetEffectiveGraphicsPreset();
   }
   const auto *titleGust = world.GetGlobal<components::TitleGrassGust>();
-  if (titleGust && titleGust->active &&
-      (preset == core::GraphicsPreset::Low ||
-       preset == core::GraphicsPreset::Medium)) {
-    preset = core::GraphicsPreset::High;
+  const bool isTitleShowcase = (titleGust && titleGust->active);
+  if (isTitleShowcase) {
+    preset = core::GraphicsPreset::Ultra;
   }
   std::array<GrassLayerParams, kGrassLayerCount> params;
   bool anyLayer = false;
   for (uint32_t layer = 0; layer < kGrassLayerCount; ++layer) {
     params[layer] = GetGrassLayerParams(preset, static_cast<GrassLayer>(layer));
     anyLayer = anyLayer || params[layer].enabled;
+  }
+  if (isTitleShowcase) {
+    params[0].baseDensity *= 1.85f;
+    params[0].fullDensityDistance = 16.5f;
+    params[0].maxDistance = 64.0f;
+    params[1].baseDensity *= 1.40f;
+    params[1].fullDensityDistance = 10.5f;
+    params[1].maxDistance = 28.0f;
   }
   if (!anyLayer) {
     return;
@@ -519,23 +531,26 @@ void RenderGrassField(core::GameContext &ctx, const GrassFieldFrameInput &input)
   }
 
   PROFILE_SCOPE("RenderSystem.Grass");
+  if (!isTitleShowcase) {
 #ifdef WIKIGOLF_DEBUG_TOOLS
-  // 計測用: WIKIGOLF_DEBUG_GRASS_FULL=1 で負荷による自動の間引きを止め、常に全密度で描く
-  static const bool s_debugGrassFull = [] {
-    char *value = nullptr;
-    size_t length = 0;
-    const bool enabled = _dupenv_s(&value, &length, "WIKIGOLF_DEBUG_GRASS_FULL") == 0 &&
-                         value && value[0] == '1';
-    std::free(value);
-    return enabled;
-  }();
-  if (!s_debugGrassFull) {
-    UpdateGrassGpuLoad(state->load, ctx.graphics.GetLatestGpuFrameMs());
-  }
+    // 計測用: WIKIGOLF_DEBUG_GRASS_FULL=1 で負荷による自動の間引きを止め、常に全密度で描く
+    static const bool s_debugGrassFull = [] {
+      char *value = nullptr;
+      size_t length = 0;
+      const bool enabled = _dupenv_s(&value, &length, "WIKIGOLF_DEBUG_GRASS_FULL") == 0 &&
+                           value && value[0] == '1';
+      std::free(value);
+      return enabled;
+    }();
+    if (!s_debugGrassFull) {
+      UpdateGrassGpuLoad(state->load, ctx.graphics.GetLatestGpuFrameMs());
+    }
 #else
-  UpdateGrassGpuLoad(state->load, ctx.graphics.GetLatestGpuFrameMs());
+    UpdateGrassGpuLoad(state->load, ctx.graphics.GetLatestGpuFrameMs());
 #endif
-  const float distanceScale = GrassDistanceScaleForBudget(state->load.budgetScale);
+  }
+  const float distanceScale =
+      isTitleShowcase ? 1.0f : GrassDistanceScaleForBudget(state->load.budgetScale);
 
   const float time = ctx.time;
   const XMFLOAT4 &camera = input.cameraPosition;

@@ -21,11 +21,26 @@ struct TitleArticleTexture {
   DirectX::XMFLOAT2 linkCenterUv{0.50f, 0.71875f};
 };
 
+/** @brief 3D検索バーテクスチャと入力文字範囲メタデータ */
+struct TitleSearchBarTexture {
+  Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> srv;
+  float queryStartU = 0.17f;
+  float queryEndU = 0.55f;
+  float charCount = 3.0f;
+};
+
 /**
- * @brief 3D記事演出用の3ページ分のミップ付きテクスチャを生成します。
+ * @brief 3D記事演出用のミップ付きテクスチャを生成します。
  * @param ctx ゲームコンテキスト（メインスレッド上で呼び出すこと）
- * @return 生成した3ページ分のテクスチャ一覧
+ * @return 生成した記事テクスチャ一覧
  */
 std::vector<TitleArticleTexture> BuildTitleArticleTextures(core::GameContext &ctx);
+
+/**
+ * @brief 3D Wikipedia検索バー用のミップ付きテクスチャを生成します。
+ * @param ctx ゲームコンテキスト（メインスレッド上で呼び出すこと）
+ * @return 生成した検索バーテクスチャ一覧
+ */
+std::vector<TitleSearchBarTexture> BuildTitleSearchBarTextures(core::GameContext &ctx);
 
 } // namespace game::scenes::title_cinematic

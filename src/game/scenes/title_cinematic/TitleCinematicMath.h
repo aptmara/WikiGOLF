@@ -80,13 +80,101 @@ public:
   /** @brief 制御点を追加します（時刻昇順を想定）。 */
   void AddKey(float time, const DirectX::XMFLOAT3 &position) {
     m_keys.push_back({time, position});
+    m_cameraSplineDirty = true;
   }
 
   /** @brief 全制御点を消去します。 */
-  void Clear() { m_keys.clear(); }
+  void Clear() {
+    m_keys.clear();
+    m_cameraSplineDirty = true;
+  }
 
   /** @brief 登録済み制御点数を返します。 */
   size_t Size() const { return m_keys.size(); }
+
+  /** @brief C2連続3次スプラインでカメラの位置・速度・加速度を評価します。 */
+  SplineSample EvaluateCamera(float time) const {
+    if (m_keys.size() < 2) {
+      return Evaluate(time);
+    }
+    EnsureCameraSplineBuilt();
+    if (time >= m_keys.back().time) {
+      SplineSample result;
+      result.position = m_keys.back().position;
+      result.tangent = {0.0f, 0.0f, 0.0f};
+      result.acceleration = {0.0f, 0.0f, 0.0f};
+      return result;
+    }
+
+    const float clamped =
+        std::clamp(time, m_keys.front().time, m_keys.back().time);
+    size_t seg = 0;
+    while (seg + 2 < m_keys.size() && clamped > m_keys[seg + 1].time) {
+      ++seg;
+    }
+    const float h =
+        std::max(m_keys[seg + 1].time - m_keys[seg].time, 1.0e-4f);
+    const float a = std::clamp(m_keys[seg + 1].time - clamped, 0.0f, h);
+    const float b = std::clamp(clamped - m_keys[seg].time, 0.0f, h);
+
+    const auto evalComp = [&](float y0, float y1, float m0, float m1,
+                              float &outPos, float &outVel, float &outAcc) {
+      outPos = (m0 * a * a * a + m1 * b * b * b) / (6.0f * h) +
+               (y0 / h - m0 * h / 6.0f) * a +
+               (y1 / h - m1 * h / 6.0f) * b;
+      outVel = (-m0 * a * a + m1 * b * b) / (2.0f * h) +
+               (y1 - y0) / h - h * (m1 - m0) / 6.0f;
+      outAcc = (m0 * a + m1 * b) / h;
+    };
+
+    SplineSample result;
+    evalComp(m_keys[seg].position.x, m_keys[seg + 1].position.x,
+             m_secondDeriv[seg].x, m_secondDeriv[seg + 1].x,
+             result.position.x, result.tangent.x, result.acceleration.x);
+    evalComp(m_keys[seg].position.y, m_keys[seg + 1].position.y,
+             m_secondDeriv[seg].y, m_secondDeriv[seg + 1].y,
+             result.position.y, result.tangent.y, result.acceleration.y);
+    evalComp(m_keys[seg].position.z, m_keys[seg + 1].position.z,
+             m_secondDeriv[seg].z, m_secondDeriv[seg + 1].z,
+             result.position.z, result.tangent.z, result.acceleration.z);
+    return result;
+  }
+
+  // 時間間隔の違うキーでも両側で同じ速度を共有する。
+  SplineSample EvaluateSmooth(float time) const {
+    using namespace DirectX;
+    if (m_keys.size() < 2) return Evaluate(time);
+    const float clamped = std::clamp(time, m_keys.front().time, m_keys.back().time);
+    size_t seg = 0;
+    while (seg + 2 < m_keys.size() && clamped > m_keys[seg + 1].time) ++seg;
+    const float dt = std::max(m_keys[seg + 1].time - m_keys[seg].time, 1.0e-4f);
+    const float u = std::clamp((clamped - m_keys[seg].time) / dt, 0.0f, 1.0f);
+    const auto velocity = [&](size_t i) {
+      const size_t a = i == 0 ? 0 : i - 1;
+      const size_t b = std::min(i + 1, m_keys.size() - 1);
+      const float span = std::max(m_keys[b].time - m_keys[a].time, 1.0e-4f);
+      return XMVectorScale(XMVectorSubtract(XMLoadFloat3(&m_keys[b].position),
+                                            XMLoadFloat3(&m_keys[a].position)), 1.0f / span);
+    };
+    const XMVECTOR p0 = XMLoadFloat3(&m_keys[seg].position);
+    const XMVECTOR p1 = XMLoadFloat3(&m_keys[seg + 1].position);
+    const XMVECTOR v0 = velocity(seg);
+    const XMVECTOR v1 = velocity(seg + 1);
+    const XMVECTOR m0 = XMVectorScale(v0, dt);
+    const XMVECTOR m1 = XMVectorScale(v1, dt);
+    const float u2 = u * u, u3 = u2 * u;
+    SplineSample result;
+    XMStoreFloat3(&result.position, XMVectorHermite(p0, m0, p1, m1, u));
+    const XMVECTOR d1 = XMVectorAdd(
+        XMVectorAdd(XMVectorScale(p0, 6*u2-6*u), XMVectorScale(m0, 3*u2-4*u+1)),
+        XMVectorAdd(XMVectorScale(p1, -6*u2+6*u), XMVectorScale(m1, 3*u2-2*u)));
+    const XMVECTOR d2 = XMVectorAdd(
+        XMVectorAdd(XMVectorScale(p0, 12*u-6), XMVectorScale(m0, 6*u-4)),
+        XMVectorAdd(XMVectorScale(p1, -12*u+6), XMVectorScale(m1, 6*u-2)));
+    XMStoreFloat3(&result.tangent, XMVectorScale(d1, 1.0f / dt));
+    XMStoreFloat3(&result.acceleration, XMVectorScale(d2, 1.0f / (dt * dt)));
+    return result;
+  }
 
   /**
    * @brief 指定時刻の位置・速度・加速度を評価します。
@@ -167,7 +255,75 @@ private:
     return {2.0f * b.x - a.x, 2.0f * b.y - a.y, 2.0f * b.z - a.z};
   }
 
+  void EnsureCameraSplineBuilt() const {
+    if (!m_cameraSplineDirty) {
+      return;
+    }
+    const size_t n = m_keys.size();
+    m_secondDeriv.assign(n, {0.0f, 0.0f, 0.0f});
+    if (n < 2) {
+      m_cameraSplineDirty = false;
+      return;
+    }
+    std::vector<float> h(n - 1);
+    for (size_t i = 0; i + 1 < n; ++i) {
+      h[i] = std::max(m_keys[i + 1].time - m_keys[i].time, 1.0e-4f);
+    }
+
+    const auto solveAxis = [&](auto getter, auto setter) {
+      std::vector<float> lower(n, 0.0f);
+      std::vector<float> diag(n, 1.0f);
+      std::vector<float> upper(n, 0.0f);
+      std::vector<float> rhs(n, 0.0f);
+      for (size_t i = 1; i + 1 < n; ++i) {
+        lower[i] = h[i - 1];
+        diag[i] = 2.0f * (h[i - 1] + h[i]);
+        upper[i] = h[i];
+        const float sNext =
+            (getter(m_keys[i + 1].position) - getter(m_keys[i].position)) /
+            h[i];
+        const float sPrev =
+            (getter(m_keys[i].position) - getter(m_keys[i - 1].position)) /
+            h[i - 1];
+        rhs[i] = 6.0f * (sNext - sPrev);
+      }
+      lower[n - 1] = h[n - 2];
+      diag[n - 1] = 2.0f * h[n - 2];
+      upper[n - 1] = 0.0f;
+      rhs[n - 1] = -6.0f *
+                   (getter(m_keys[n - 1].position) -
+                    getter(m_keys[n - 2].position)) /
+                   h[n - 2];
+
+      for (size_t i = 1; i < n; ++i) {
+        const float w = lower[i] / std::max(diag[i - 1], 1.0e-6f);
+        diag[i] -= w * upper[i - 1];
+        rhs[i] -= w * rhs[i - 1];
+      }
+      std::vector<float> sol(n, 0.0f);
+      sol[n - 1] = rhs[n - 1] / std::max(diag[n - 1], 1.0e-6f);
+      for (size_t i = n - 1; i > 0; --i) {
+        const size_t row = i - 1;
+        sol[row] = (rhs[row] - upper[row] * sol[row + 1]) /
+                   std::max(diag[row], 1.0e-6f);
+      }
+      for (size_t i = 0; i < n; ++i) {
+        setter(m_secondDeriv[i], sol[i]);
+      }
+    };
+
+    solveAxis([](const DirectX::XMFLOAT3 &p) { return p.x; },
+              [](DirectX::XMFLOAT3 &m, float v) { m.x = v; });
+    solveAxis([](const DirectX::XMFLOAT3 &p) { return p.y; },
+              [](DirectX::XMFLOAT3 &m, float v) { m.y = v; });
+    solveAxis([](const DirectX::XMFLOAT3 &p) { return p.z; },
+              [](DirectX::XMFLOAT3 &m, float v) { m.z = v; });
+    m_cameraSplineDirty = false;
+  }
+
   std::vector<TimedControlPoint> m_keys;
+  mutable std::vector<DirectX::XMFLOAT3> m_secondDeriv;
+  mutable bool m_cameraSplineDirty = true;
 };
 
 /**
@@ -255,7 +411,8 @@ inline DirectX::XMFLOAT3 EvaluateMorphPoint(float u, float v, float width,
                                             float morphAlpha, float swirlTurns,
                                             float sectorSpanRad = 6.28318530718f,
                                             float centerThetaRad = 0.0f,
-                                            float latScale = 1.0f) {
+                                            float latScale = 1.0f,
+                                            float centerPhiRad = 0.0f) {
   constexpr float kPi = 3.14159265358979323846f;
   const float a = std::clamp(morphAlpha, 0.0f, 1.0f);
   const float s = a * a * (3.0f - 2.0f * a);
@@ -267,7 +424,7 @@ inline DirectX::XMFLOAT3 EvaluateMorphPoint(float u, float v, float width,
   const float swirl = swirlTurns * 2.0f * kPi * std::sin(a * kPi) *
                       (0.5f + 0.5f * std::sin(v * kPi));
   const float theta = centerThetaRad + (u - 0.5f) * sectorSpanRad + swirl;
-  const float phi = (0.5f - v) * (latScale * kPi);
+  const float phi = centerPhiRad + (0.5f - v) * (latScale * kPi);
   const float cosPhi = std::cos(phi);
   const float x1 = radius * cosPhi * std::sin(theta);
   const float y1 = radius * std::sin(phi);
@@ -281,11 +438,12 @@ inline void EvaluateMorphWithNormal(float u, float v, float width, float height,
                                     float swirlTurns, float sectorSpanRad,
                                     float centerThetaRad, float latScale,
                                     DirectX::XMFLOAT3 &outPos,
-                                    DirectX::XMFLOAT3 &outNormal) {
+                                    DirectX::XMFLOAT3 &outNormal,
+                                    float centerPhiRad = 0.0f) {
   using namespace DirectX;
   outPos = EvaluateMorphPoint(u, v, width, height, radius, morphAlpha,
                               swirlTurns, sectorSpanRad, centerThetaRad,
-                              latScale);
+                              latScale, centerPhiRad);
 
   constexpr float kEps = 1.0e-3f;
   const float u0 = std::max(0.0f, u - kEps);
@@ -295,16 +453,20 @@ inline void EvaluateMorphWithNormal(float u, float v, float width, float height,
 
   const XMFLOAT3 pu0 = EvaluateMorphPoint(u0, v, width, height, radius,
                                           morphAlpha, swirlTurns, sectorSpanRad,
-                                          centerThetaRad, latScale);
+                                          centerThetaRad, latScale,
+                                          centerPhiRad);
   const XMFLOAT3 pu1 = EvaluateMorphPoint(u1, v, width, height, radius,
                                           morphAlpha, swirlTurns, sectorSpanRad,
-                                          centerThetaRad, latScale);
+                                          centerThetaRad, latScale,
+                                          centerPhiRad);
   const XMFLOAT3 pv0 = EvaluateMorphPoint(u, v0, width, height, radius,
                                           morphAlpha, swirlTurns, sectorSpanRad,
-                                          centerThetaRad, latScale);
+                                          centerThetaRad, latScale,
+                                          centerPhiRad);
   const XMFLOAT3 pv1 = EvaluateMorphPoint(u, v1, width, height, radius,
                                           morphAlpha, swirlTurns, sectorSpanRad,
-                                          centerThetaRad, latScale);
+                                          centerThetaRad, latScale,
+                                          centerPhiRad);
 
   const XMVECTOR dPdu = XMVectorSubtract(XMLoadFloat3(&pu1), XMLoadFloat3(&pu0));
   const XMVECTOR dPdv = XMVectorSubtract(XMLoadFloat3(&pv1), XMLoadFloat3(&pv0));
@@ -364,10 +526,11 @@ inline void EvaluatePageToSphereMorph(float u, float v, float width,
 inline void EvaluatePageToSphereSectorMorph(
     float u, float v, float width, float height, float radius, float morphAlpha,
     float sectorSpanRad, float centerThetaRad, float swirlTurns,
-    DirectX::XMFLOAT3 &outPos, DirectX::XMFLOAT3 &outNormal) {
+    DirectX::XMFLOAT3 &outPos, DirectX::XMFLOAT3 &outNormal,
+    float latScale = 0.95f, float centerPhiRad = 0.0f) {
   detail::EvaluateMorphWithNormal(u, v, width, height, radius, morphAlpha,
                                   swirlTurns, sectorSpanRad, centerThetaRad,
-                                  0.95f, outPos, outNormal);
+                                  latScale, outPos, outNormal, centerPhiRad);
 }
 
 /** @brief 2Dばね格子による離散波動布シミュレーション */

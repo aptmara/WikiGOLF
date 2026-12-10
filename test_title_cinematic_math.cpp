@@ -50,6 +50,33 @@ int main() {
               std::abs(a.position.y - b.position.y) < 0.05f &&
               std::abs(a.position.z - b.position.z) < 0.05f,
           "spline is continuous across segments");
+    const auto cameraLeft = spline.EvaluateSmooth(1.9999f);
+    const auto cameraRight = spline.EvaluateSmooth(2.0001f);
+    Check(NearlyEqual(cameraLeft.tangent.x, cameraRight.tangent.x, 0.002f) &&
+              NearlyEqual(cameraLeft.tangent.y, cameraRight.tangent.y, 0.002f) &&
+              NearlyEqual(cameraLeft.tangent.z, cameraRight.tangent.z, 0.002f),
+          "camera velocity remains continuous across uneven key intervals");
+
+    const auto cStart = spline.EvaluateCamera(0.0f);
+    const auto cMid = spline.EvaluateCamera(2.0f);
+    const auto cEnd = spline.EvaluateCamera(5.0f);
+    Check(NearlyEqual(cStart.position.x, 0.0f) &&
+              NearlyEqual(cMid.position.x, 3.0f) &&
+              NearlyEqual(cEnd.position.z, 12.0f),
+          "EvaluateCamera passes through start, middle, and end keys");
+    const auto cLeft = spline.EvaluateCamera(1.9999f);
+    const auto cRight = spline.EvaluateCamera(2.0001f);
+    Check(NearlyEqual(cLeft.tangent.x, cRight.tangent.x, 0.002f) &&
+              NearlyEqual(cLeft.tangent.y, cRight.tangent.y, 0.002f) &&
+              NearlyEqual(cLeft.tangent.z, cRight.tangent.z, 0.002f),
+          "EvaluateCamera velocity is continuous at interior knot");
+    Check(NearlyEqual(cLeft.acceleration.x, cRight.acceleration.x, 0.01f) &&
+              NearlyEqual(cLeft.acceleration.y, cRight.acceleration.y, 0.01f) &&
+              NearlyEqual(cLeft.acceleration.z, cRight.acceleration.z, 0.01f) &&
+              Length(cMid.acceleration) > 0.1f,
+          "EvaluateCamera acceleration is C2 continuous and non-zero");
+    Check(Length(cEnd.tangent) < 0.002f,
+          "EvaluateCamera comes smoothly to rest at end key");
   }
 
   {

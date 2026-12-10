@@ -155,8 +155,8 @@ SceneOutput main(PS_INPUT input) {
     float3 V = normalize(CameraPos.xyz - input.WorldPos);
 
     float hemi = N.y * 0.5f + 0.5f;
-    float3 ambient = lerp(float3(0.18f, 0.26f, 0.16f),
-                          float3(0.32f, 0.40f, 0.38f), hemi);
+    float3 ambient = lerp(float3(0.14f, 0.24f, 0.20f),
+                          float3(0.30f, 0.40f, 0.46f), hemi);
     float diff = saturate((dot(N, L) + 0.20f) / 1.20f);
     float shadowVis = SampleShadow(input.ShadowPos, N, LightDir.xyz, ShadowParams.x);
     float shadow = lerp(0.56f, 1.0f, shadowVis);
@@ -164,7 +164,8 @@ SceneOutput main(PS_INPUT input) {
     float cloudGobo = TerrainNoise(cloudUv) * 0.65f + TerrainNoise(cloudUv * 2.1f) * 0.35f;
     float cloudShadow = lerp(0.87f, 1.05f, smoothstep(0.30f, 0.74f, cloudGobo));
 
-    float3 lit = albedo * (ambient + float3(1.02f, 0.98f, 0.88f) * diff * 0.72f * shadow * cloudShadow);
+    float contactShade = lerp(0.88f, 1.0f, smoothstep(0.35f, 0.95f, N.y));
+    float3 lit = albedo * (ambient * contactShade + float3(1.12f, 1.00f, 0.80f) * diff * 0.72f * shadow * cloudShadow);
 
     float3 H = normalize(L + V);
     float fairwaySheen = pow(saturate(dot(N, H)), 20.0f) *
@@ -172,14 +173,19 @@ SceneOutput main(PS_INPUT input) {
     float sandSparkle = pow(saturate(sandGrain), 18.0f) *
                         pow(saturate(dot(N, V)), 4.0f) * 0.22f * bunkerW * shadow * cloudShadow;
     float rim = pow(1.0f - saturate(dot(N, V)), 3.2f) * saturate(N.y) * shadow * cloudShadow;
-    lit += float3(1.02f, 0.98f, 0.86f) * (fairwaySheen + sandSparkle);
-    lit += float3(0.36f, 0.46f, 0.20f) * rim * (1.0f - bunkerW) * 0.20f;
+    lit += float3(1.08f, 0.98f, 0.78f) * (fairwaySheen + sandSparkle);
+    lit += float3(0.42f, 0.48f, 0.18f) * rim * (1.0f - bunkerW) * 0.20f;
 
     float dist = distance(CameraPos.xyz, input.WorldPos);
-    float fog = smoothstep(22.0f, 108.0f, dist) * 0.50f * CameraPos.w;
+    float groundMist = exp(-max(input.WorldPos.y, 0.0f) * 0.42f) *
+                       smoothstep(18.0f, 95.0f, dist) * 0.11f;
+    float fog = saturate(smoothstep(22.0f, 108.0f, dist) * 0.50f + groundMist) * CameraPos.w;
+    float sunScatter = pow(saturate(dot(-V, L)), 5.0f);
     float3 fogColor = lerp(float3(0.66f, 0.84f, 0.97f),
                            float3(0.76f, 0.90f, 0.98f),
-                           smoothstep(42.0f, 95.0f, dist));
+                           smoothstep(42.0f, 95.0f, dist)) +
+                      float3(0.46f, 0.31f, 0.12f) * sunScatter +
+                      float3(0.24f, 0.18f, 0.08f) * groundMist;
     lit = lerp(lit, fogColor, fog);
 
     return MakeSceneOutput(float4(lit, 1.0f), kCameraOnlyVelocity);

@@ -69,6 +69,9 @@ void TitleScene::Render(core::GameContext &ctx) {
   ctx.textRenderer->BeginDraw();
   D2D1_RECT_F rect = {0, 0, ctx.textRenderer->GetWidth(), ctx.textRenderer->GetHeight()};
   ctx.textRenderer->RenderImage(srv, rect);
+  const float fade = std::clamp(m_introFadeTime / 0.65f, 0.0f, 1.0f);
+  const float easedFade = fade * fade * (3.0f - 2.0f * fade);
+  ctx.textRenderer->FillFullScreenRect({0.0f, 0.0f, 0.0f, easedFade});
   ctx.textRenderer->EndDraw();
 }
 

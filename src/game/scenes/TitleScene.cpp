@@ -55,6 +55,7 @@ void TitleScene::OnEnter(core::GameContext &ctx) {
   LOG_INFO("TitleScene", "OnEnter (WIKI GOLF High-End UI Style)");
 
   m_time = 0.0f;
+  m_introFadeTime = 0.0f;
   m_menuEntries.clear();
   m_oniMode = false;
 

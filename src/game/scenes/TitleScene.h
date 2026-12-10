@@ -92,6 +92,8 @@ private:
   TitleState m_state = TitleState::IntroVideo;
 
   std::unique_ptr<graphics::VideoPlayer> m_videoPlayer;
+  float m_introFadeTime = 0.0f;
+  bool m_firstFlyoverFrame = false;
   std::future<void> m_startupLoadTask;
   bool m_startupLoadCompleted = false;
   float m_postFlyoverTime = 0.0f;

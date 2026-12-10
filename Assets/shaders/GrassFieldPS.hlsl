@@ -73,6 +73,9 @@ SceneOutput main(PS_INPUT input) {
     // 根本は周りの葉に遮られて暗い
     float rootOcclusion = lerp(0.72f, 0.54f, input.materialClass);
     float ao = lerp(rootOcclusion, 1.0f, tipWeight * tipWeight);
+    if (GrassTitleGust.w > 0.001f) {
+        ao = lerp(lerp(0.48f, 0.34f, input.materialClass), 1.0f, pow(tipWeight, 1.45f));
+    }
 
     float3 ambient = float3(0.27f, 0.31f, 0.24f) * ao;
     float3 lightColor = float3(1.0f, 0.97f, 0.88f);
@@ -80,7 +83,8 @@ SceneOutput main(PS_INPUT input) {
     float cloudShadow = 1.0f;
     float wakeShimmer = 0.0f;
     if (GrassTitleGust.w > 0.001f) {
-        ambient = lerp(float3(0.22f, 0.32f, 0.18f), float3(0.38f, 0.48f, 0.44f), tipWeight) * ao;
+        ambient = lerp(float3(0.18f, 0.30f, 0.24f), float3(0.32f, 0.45f, 0.50f), tipWeight) * ao;
+        lightColor = float3(1.10f, 0.98f, 0.78f);
         shadow = lerp(0.56f, 1.0f, saturate((shadow - 0.38f) / 0.62f));
         float2 cloudUv = input.worldPos.xz * 0.024f + float2(GrassLight.w * 0.014f, GrassLight.w * 0.007f);
         float cloudGobo = GrassTitleNoise(cloudUv) * 0.65f + GrassTitleNoise(cloudUv * 2.1f) * 0.35f;
@@ -96,8 +100,8 @@ SceneOutput main(PS_INPUT input) {
     float3 baseColor = input.color.rgb;
     float3 finalColor = baseColor * lit + lightColor * backlight * baseColor;
     if (GrassTitleGust.w > 0.001f) {
-        finalColor += float3(0.96f, 1.02f, 0.62f) *
-                      (backlight * 1.25f + tipWeight * 0.09f + wakeShimmer * 0.24f) * baseColor;
+        finalColor += float3(1.02f, 1.05f, 0.60f) *
+                      (backlight * 1.65f + tipWeight * 0.11f + wakeShimmer * 0.28f) * baseColor;
         float2 valleyXZ = input.worldPos.xz;
         float valleyMask = smoothstep(6.0f, 9.5f, valleyXZ.y) *
                            (1.0f - smoothstep(29.0f, 34.0f, valleyXZ.y)) *
@@ -106,7 +110,7 @@ SceneOutput main(PS_INPUT input) {
                               sin((valleyXZ.x * 0.707f + valleyXZ.y * 0.707f) * 2.6f) * 0.45f) *
                              0.078f;
         finalColor *= (1.0f + valleyStripe * valleyMask);
-        float dewDistMask = (1.0f - smoothstep(5.5f, 13.5f, distance(GrassCamera.xyz, input.worldPos)));
+        float dewDistMask = (1.0f - smoothstep(5.5f, 16.0f, distance(GrassCamera.xyz, input.worldPos)));
         if (dewDistMask > 0.01f && tipWeight > 0.65f) {
             float dewCell = GrassTitleHash(floor(input.worldPos.xz * 18.0f));
             float dewTwinkle = 0.55f + 0.45f * sin(GrassLight.w * 5.2f + dewCell * 37.0f);
@@ -125,9 +129,11 @@ SceneOutput main(PS_INPUT input) {
     float dist = distance(GrassCamera.xyz, input.worldPos);
     if (GrassTitleGust.w > 0.001f) {
         float titleFog = smoothstep(22.0f, 108.0f, dist) * 0.50f * GrassCamera.w;
+        float sunScatter = pow(saturate(dot(-V, L)), 5.0f);
         float3 titleFogColor = lerp(float3(0.66f, 0.84f, 0.97f),
                                     float3(0.76f, 0.90f, 0.98f),
-                                    smoothstep(42.0f, 95.0f, dist));
+                                    smoothstep(42.0f, 95.0f, dist)) +
+                               float3(0.46f, 0.31f, 0.12f) * sunScatter;
         finalColor = lerp(finalColor, titleFogColor, titleFog);
     } else {
         float fogFactor = saturate((dist - 60.0f) / (400.0f - 60.0f)) * GrassCamera.w;

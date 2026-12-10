@@ -179,7 +179,7 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
   auto &teeLoMr = ctx.world.Add<components::MeshRenderer>(m_teeLoEntity);
   teeLoMr.mesh = title_cinematic::GetOrCreateHeroTeeMesh(ctx);
   teeLoMr.shader = ctx.resource.LoadShader(
-      "TitleScenery", L"Assets/shaders/TitleReflectiveVS.hlsl",
+      "TitleScenery", L"Assets/shaders/TitleSceneryVS.hlsl",
       L"Assets/shaders/TitleSceneryPS.hlsl");
   teeLoMr.color = {1.0f, 1.0f, 1.0f, 1.0f};
   teeLoMr.customFlags = {0.0f, 1.0f, 0.0f, 0.0f};
@@ -212,6 +212,8 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
     t.layer = 1;
   }
 
+  title_cinematic::TitleCinematicRefs refs;
+
   // メインタイトルロゴの生成
   {
     // 上部装飾線とボールアイコン
@@ -226,6 +228,7 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
     tL.style.shadowColor = {0, 0, 0, 0.6f};
     tL.width = core::kVirtualScreenWidth;
     tL.layer = 50;
+    refs.titleOrnamentEntity = eL;
 
     auto e = CreateEntity(ctx.world);
     auto &t = ctx.world.Add<components::UIText>(e);
@@ -246,6 +249,7 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
     t.style.outlineWidth = 2.0f;
     t.width = core::kVirtualScreenWidth;
     t.layer = 50;
+    refs.titleLogoEntity = e;
 
     auto eS = CreateEntity(ctx.world);
     auto &tS = ctx.world.Add<components::UIText>(eS);
@@ -275,6 +279,7 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
     tp.style.shadowOffsetX = 4.0f;
     tp.style.shadowOffsetY = 4.0f;
     tp.layer = 10;
+    refs.uiTextItems.push_back({ep, 15.10f, 0.78f, -24.0f, 0.0f});
 
     // 「W」背景透かし (カード内)
     auto ew = CreateEntity(ctx.world);
@@ -285,6 +290,7 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
     tw.style.fontSize = 180.0f;
     tw.style.color = {0.9f, 0.9f, 0.9f, 0.8f};
     tw.layer = 11;
+    refs.uiTextItems.push_back({ew, 15.10f, 0.78f, -24.0f, 0.0f});
 
     // 見出し「ゴルフ」
     auto et = CreateEntity(ctx.world);
@@ -295,6 +301,7 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
     tt.style.color = {0.1f, 0.1f, 0.1f, 1.0f};
     tt.style.fontFamily = "Times New Roman";
     tt.layer = 12;
+    refs.uiTextItems.push_back({et, 15.32f, 0.76f, -14.0f, 0.0f});
 
     // 出典
     auto ec = CreateEntity(ctx.world);
@@ -304,6 +311,7 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
     tc.style.fontSize = 11.0f;
     tc.style.color = {0.4f, 0.4f, 0.4f, 1.0f};
     tc.layer = 12;
+    refs.uiTextItems.push_back({ec, 15.32f, 0.76f, -14.0f, 0.0f});
 
     // サムネイル画像
     auto ei = CreateEntity(ctx.world);
@@ -312,6 +320,7 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
     ui.x = 65.0f; ui.y = 350.0f;
     ui.width = 120.0f; ui.height = 80.0f; // 左半分に配置
     ui.layer = 12;
+    refs.uiImageItems.push_back({ei, 15.32f, 0.76f, -14.0f, 0.0f});
 
     // 記事説明文
     auto ed = CreateEntity(ctx.world);
@@ -321,6 +330,7 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
     td.style.fontSize = 12.0f;
     td.style.color = {0.2f, 0.2f, 0.2f, 1.0f};
     td.layer = 12;
+    refs.uiTextItems.push_back({ed, 15.32f, 0.76f, -14.0f, 0.0f});
 
     // ミッション情報 (Start / Goal / Par)
     const wchar_t* missionLabels[] = { L"⚑   Start Page:", L"   Goal Page:", L"   Par:" };
@@ -342,6 +352,9 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
         tv.style.color = {0.06f, 0.24f, 0.58f, 1.0f}; // リンク青
         tv.style.fontFamily = "Times New Roman";
         tv.layer = 12;
+        const float rowStart = 15.52f + static_cast<float>(i) * 0.09f;
+        refs.uiTextItems.push_back({el, rowStart, 0.70f, -10.0f, 0.0f});
+        refs.uiTextItems.push_back({ev, rowStart, 0.70f, -10.0f, 0.0f});
     }
 
     // 関連項目見出し
@@ -352,6 +365,7 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
     trl.style.fontSize = 14.0f;
     trl.style.color = {0.2f, 0.2f, 0.2f, 1.0f};
     trl.layer = 12;
+    refs.uiTextItems.push_back({rl, 15.80f, 0.65f, 0.0f, 8.0f});
 
     // 関連項目タグ
     const wchar_t* tags[] = { L"スポーツ", L"球技", L"レジャー", L"オリンピック" };
@@ -368,6 +382,8 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
         ttag.style.borderWidth = 1.0f;
         ttag.style.cornerRadius = 4.0f;
         ttag.layer = 12;
+        refs.uiTextItems.push_back(
+            {etag, 15.88f + static_cast<float>(i) * 0.07f, 0.62f, 0.0f, 8.0f});
         // タグの幅を概算してXをずらす
         tagX += wcslen(tags[i]) * 13.0f + 30.0f;
     }
@@ -389,6 +405,7 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
     tp.style.borderColor = {0.8f, 0.7f, 0.3f, 1.0f};
     tp.style.hasShadow = true;
     tp.layer = 10;
+    refs.uiTextItems.push_back({ep, 15.25f, 0.75f, 24.0f, 0.0f});
 
     // 各メニュー項目を UIButton コンポーネントで定義
     bool tutorialDone = std::filesystem::exists("save_tutorial_done.flag");
@@ -434,6 +451,7 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
       oniButton.textStyle.fontSize = 22.0f;
       oniButton.textStyle.color = {0.95f, 0.95f, 0.95f, 1.0f};
       oniButton.textStyle.align = graphics::TextAlign::Center;
+      refs.uiButtonItems.push_back({oniEntity, 15.48f, 0.68f, 16.0f, 0.0f});
     }
 
     for (int i = 0; i < menuCount; ++i) {
@@ -463,6 +481,10 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
           btn.textStyle.color = {1.0f, 0.9f, 0.3f, 1.0f};
       }
 
+      const int btnIdx = core::kTrialBuild ? i : (i + 1);
+      const float btnStart = 15.48f + static_cast<float>(btnIdx) * 0.095f;
+      refs.uiButtonItems.push_back({eb, btnStart, 0.68f, 16.0f, 0.0f});
+
       // セパレータ（最後以外）
       if (i < menuCount - 1) {
         auto es = CreateEntity(ctx.world);
@@ -472,6 +494,7 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
         ts.style.fontSize = 12.0f;
         ts.style.color = {0.3f, 0.4f, 0.5f, 0.5f};
         ts.layer = 11;
+        refs.uiTextItems.push_back({es, btnStart + 0.02f, 0.68f, 16.0f, 0.0f});
       }
 
       m_menuEntries.push_back({eb, 0, menuItems[i].label, btn.y, false});
@@ -493,6 +516,12 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
     btnLink.textStyle.fontSize = 20.0f;
     btnLink.textStyle.color = {0.4f, 0.6f, 0.9f, 1.0f};
     btnLink.textStyle.align = graphics::TextAlign::Center;
+    {
+      const int linkIdx = core::kTrialBuild ? menuCount : (menuCount + 1);
+      refs.uiButtonItems.push_back(
+          {eLink, 15.48f + static_cast<float>(linkIdx) * 0.095f, 0.68f, 16.0f,
+           0.0f});
+    }
     m_menuEntries.push_back({eLink, 0, L"Go to Wikipedia", btnLink.y, false});
 
     if constexpr (core::kTrialBuild) {
@@ -506,6 +535,7 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
       tt.style.color = {1.0f, 0.9f, 0.3f, 1.0f};
       tt.style.align = graphics::TextAlign::Center;
       tt.layer = 11;
+      refs.uiTextItems.push_back({eTrial, 15.90f, 0.70f, 14.0f, 0.0f});
     }
   }
 
@@ -519,6 +549,7 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
     tb.width = core::kVirtualScreenWidth; tb.height = 40.0f;
     tb.style.bgColor = {0.0f, 0.0f, 0.0f, 0.5f};
     tb.layer = 50;
+    refs.uiTextItems.push_back({eb, 16.10f, 0.70f, 0.0f, 14.0f});
 
     // オンラインランキング (体験版にはランキングがない)
     if constexpr (!core::kTrialBuild) {
@@ -534,6 +565,7 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
       t1.normalColor = {1.0f, 1.0f, 1.0f, 0.1f};
       t1.hoverColor = {1.0f, 1.0f, 1.0f, 0.3f};
       t1.pressedColor = {0.8f, 0.8f, 0.8f, 0.4f};
+      refs.uiButtonItems.push_back({e1, 16.37f, 0.68f, 0.0f, 10.0f});
     }
 
     // 実績 (体験版には実績がない)
@@ -550,6 +582,7 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
       t2.normalColor = {1.0f, 1.0f, 1.0f, 0.1f};
       t2.hoverColor = {1.0f, 1.0f, 1.0f, 0.3f};
       t2.pressedColor = {0.8f, 0.8f, 0.8f, 0.4f};
+      refs.uiButtonItems.push_back({e2, 16.46f, 0.68f, 0.0f, 10.0f});
     }
 
     // フィードバック (体験版・製品版共通。押すとフィードバックフォームを開く)
@@ -568,6 +601,7 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
       t3.normalColor = {1.0f, 0.85f, 0.3f, 0.9f};
       t3.hoverColor = {0.8f, 0.7f, 0.3f, 0.18f};
       t3.pressedColor = {0.8f, 0.6f, 0.1f, 1.0f};
+      refs.uiButtonItems.push_back({e3, 16.28f, 0.68f, 0.0f, 10.0f});
 
       // 金の枠 (UIButton は枠を持たないので、同じ矩形に枠だけの UIText を重ねる)
       auto ef = CreateEntity(ctx.world);
@@ -580,6 +614,7 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
       tf.style.borderWidth = 1.5f;
       tf.style.borderColor = {0.8f, 0.7f, 0.3f, 1.0f};
       tf.layer = 52;
+      refs.uiTextItems.push_back({ef, 16.28f, 0.68f, 0.0f, 10.0f});
     }
 
     // コピーライト
@@ -592,6 +627,7 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
     tc.style.align = graphics::TextAlign::Right;
     tc.width = 400.0f;
     tc.layer = 51;
+    refs.uiTextItems.push_back({ec, 16.42f, 0.70f, 0.0f, 10.0f});
   }
 
   // ポップアップUIの生成
@@ -632,7 +668,6 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
     m_startupNotice.clear();
   }
 
-  title_cinematic::TitleCinematicRefs refs;
   refs.cameraEntity = m_cameraEntity;
   refs.skyboxEntity = m_skyboxEntity;
   refs.globeEntity = m_globeEntity;
@@ -655,7 +690,7 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
   ctx.world.Query<components::UIButton>().Each([&](ecs::Entity e, components::UIButton &ui) {
     if (OwnsEntity(e) && ui.visible) {
       refs.menuButtons.push_back(e);
-      ui.visible = false;
+      ui.opacity = 0.0f;
     }
   });
 
@@ -663,6 +698,7 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
   m_postFlyoverTime = 0.0f;
   m_cinematicDirector = std::make_unique<title_cinematic::TitleCinematicDirector>();
   m_cinematicDirector->Initialize(ctx, refs);
+  m_firstFlyoverFrame = true;
 }
 
 } // namespace game::scenes

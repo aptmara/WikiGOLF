@@ -75,10 +75,25 @@ float4 main(PS_INPUT input) : SV_TARGET {
 
     float3 sunDir = normalize(SunDirection);
     float dotSun = saturate(dot(viewDir, sunDir));
-    float sunDisc = smoothstep(0.9990f, 0.99985f, dotSun);
-    float sunMieTight = pow(dotSun, 72.0f) * 0.36f;
-    float sunMieBroad = pow(dotSun, 14.0f) * 0.24f;
+    float sunCore = smoothstep(0.99968f, 0.99996f, dotSun);
+    float sunCorona = pow(dotSun, 520.0f) * 0.48f;
+    float sunMieTight = pow(dotSun, 42.0f) * 0.20f;
+    float sunMieBroad = pow(dotSun, 7.0f) * 0.14f;
     float cloudness = saturate((color.r + color.g + color.b - 1.75f) * 1.4f);
+
+    float3 sunRight = normalize(cross(float3(0.0f, 1.0f, 0.0f), sunDir));
+    float3 sunUp = cross(sunDir, sunRight);
+    float rayAng = atan2(dot(viewDir, sunUp), dot(viewDir, sunRight));
+    float rayNoise = sin(rayAng * 7.0f + Time * 0.09f) * 0.42f +
+                     sin(rayAng * 13.0f - Time * 0.13f + 1.4f) * 0.34f +
+                     cos(rayAng * 23.0f + Time * 0.07f - 0.8f) * 0.24f;
+    float rayMask = smoothstep(0.10f, 0.88f, rayNoise * 0.5f + 0.5f) *
+                    pow(dotSun, 12.0f) * (1.0f - sunCore * 0.85f);
+    float3 haloRgb = float3(
+        exp(-pow((dotSun - 0.9292f) / 0.0055f, 2.0f)),
+        exp(-pow((dotSun - 0.9272f) / 0.0058f, 2.0f)),
+        exp(-pow((dotSun - 0.9250f) / 0.0062f, 2.0f))) *
+        0.036f * smoothstep(-0.02f, 0.16f, viewDir.y);
 
     if (viewDir.y > 0.04f) {
         float2 skyUV = viewDir.xz / (viewDir.y + 0.24f);
@@ -115,16 +130,18 @@ float4 main(PS_INPUT input) : SV_TARGET {
         float3 cumBottomCol = float3(0.74f, 0.84f, 0.95f);
         float3 cumTopCol = float3(1.02f, 1.00f, 0.96f);
         float3 cumCol = lerp(cumBottomCol, cumTopCol, shade);
-        float silverLining = pow(dotSun, 10.0f) * (1.0f - cumAlpha * 0.6f) * 0.28f;
-        cumCol += float3(1.05f, 0.98f, 0.86f) * silverLining;
+        float silverLining = pow(dotSun, 8.0f) * (1.0f - cumAlpha * 0.55f) * 0.38f;
+        cumCol += float3(1.10f, 1.02f, 0.88f) * silverLining;
         color.rgb = lerp(color.rgb, cumCol, cumAlpha);
     }
 
-    float horizonWarm = pow(1.0f - abs(viewDir.y), 6.0f) * pow(dotSun, 2.5f) * 0.20f;
+    float horizonWarm = pow(1.0f - abs(viewDir.y), 6.0f) * pow(dotSun, 2.5f) * 0.22f;
     color.rgb += float3(1.08f, 0.90f, 0.66f) * horizonWarm;
-    color.rgb += float3(1.04f, 0.92f, 0.72f) * (sunMieBroad + sunMieTight);
+    color.rgb += float3(1.05f, 0.93f, 0.72f) * (sunMieBroad + sunMieTight);
+    color.rgb += float3(1.08f, 0.94f, 0.70f) * (rayMask * 0.13f + sunCorona);
+    color.rgb += haloRgb;
     color.rgb += float3(1.00f, 0.98f, 0.90f) * cloudness * (sunMieBroad * 0.9f + sunMieTight * 0.6f);
-    color.rgb += float3(1.12f, 1.06f, 0.92f) * sunDisc * 0.95f;
+    color.rgb += float3(1.16f, 1.10f, 0.96f) * sunCore;
 
     float gray = dot(color.rgb, float3(0.299f, 0.587f, 0.114f));
     color.rgb = lerp(float3(gray, gray, gray), color.rgb, Saturation);
