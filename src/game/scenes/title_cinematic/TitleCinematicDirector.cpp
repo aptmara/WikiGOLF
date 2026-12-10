@@ -3056,7 +3056,7 @@ void TitleCinematicDirector::UpdateKnowledgeNetwork(core::GameContext &ctx,
       continue;
     }
     const auto &slot = m_extraSlots[i];
-    const float start = 10.45f + slot.snapOrder * 0.72f + slot.randA * 0.20f;
+    const float start = 10.35f + slot.snapOrder * 0.72f + slot.randA * 0.32f;
     const float snapEnd = 11.65f + slot.snapOrder * 1.18f + slot.randB * 0.12f;
     const float appear = Smooth(start, start + 0.28f, t);
     const float crystalStart = 13.22f + slot.snapOrder * 0.42f;
@@ -3093,6 +3093,10 @@ void TitleCinematicDirector::UpdateKnowledgeNetwork(core::GameContext &ctx,
     const XMFLOAT3 dir{std::cos(curPhi) * std::sin(curTheta), std::sin(curPhi),
                        -std::cos(curPhi) * std::cos(curTheta)};
     XMFLOAT3 pos{dir.x * curR, 2.70f + dir.y * curR, dir.z * curR};
+    const float depthFlow = (1.0f - fly) * (1.0f - fly);
+    pos.z += (4.0f + 7.0f * slot.randA) * depthFlow;
+    pos.x += (slot.randB - 0.5f) * 2.4f * depthFlow;
+    pos.y += std::sin(slot.theta * 2.0f + t * 1.8f) * 0.35f * depthFlow;
     if (fly < 0.85f && pos.z < -3.8f) {
       const float push = (-3.8f - pos.z) * (1.0f - fly);
       pos.z = -3.8f + push * 0.25f;
