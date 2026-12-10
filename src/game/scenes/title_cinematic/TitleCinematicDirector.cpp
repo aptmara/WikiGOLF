@@ -2302,7 +2302,12 @@ void TitleCinematicDirector::UpdateCamera(core::GameContext &ctx, float t) {
           (1.0f - Smooth(page.hitTime + 0.35f, page.hitTime + 0.95f, t));
       portalBreath = std::max(portalBreath, breath);
     }
-    cam->fov = XMConvertToRadians(fBase + 2.2f * portalBreath);
+    const float shotFocus = Smooth(3.45f, 4.08f, t) *
+                            (1.0f - Smooth(4.15f, 4.32f, t));
+    const float shotRelease = Smooth(4.15f, 4.24f, t) *
+                              (1.0f - Smooth(4.35f, 4.90f, t));
+    cam->fov = XMConvertToRadians(fBase + 2.2f * portalBreath -
+                                  2.5f * shotFocus + 5.5f * shotRelease);
   }
 }
 
@@ -3356,15 +3361,24 @@ void TitleCinematicDirector::UpdateShardsAndParticles(
     mr->isVisible = showImpact;
     if (!showImpact) continue;
     const float angle = static_cast<float>(i) * 2.399963f;
-    const float speed = 2.2f + static_cast<float>(i % 6) * 0.6f;
-    const float travel = speed * (1.0f - std::exp(-shotAge * 3.0f)) / 3.0f;
-    tr->position = {impact.x + std::cos(angle) * travel,
-                    impact.y + std::sin(angle) * travel + 0.30f * shotAge,
-                    impact.z + (0.7f + 0.12f * (i % 4)) * travel};
-    tr->rotation = camRot;
+    const float speed = 3.0f + static_cast<float>(i % 6) * 0.65f;
+    const float vx = std::cos(angle) * speed * 0.55f;
+    const float vy = std::sin(angle) * speed * 0.45f + 1.1f;
+    const float vz = speed * (0.85f + 0.10f * static_cast<float>(i % 4));
+    const float travel = (1.0f - std::exp(-shotAge * 2.2f)) / 2.2f;
+    tr->position = {impact.x + vx * travel,
+                    impact.y + vy * travel - 1.9f * shotAge * shotAge,
+                    impact.z + vz * travel};
+    const XMMATRIX basis = XMMatrixRotationQuaternion(XMLoadFloat4(&camRot));
+    const XMVECTOR velocity = XMVectorSet(vx, vy - 3.8f * shotAge, vz, 0.0f);
+    const float vxCam = XMVectorGetX(XMVector3Dot(velocity, basis.r[0]));
+    const float vyCam = XMVectorGetX(XMVector3Dot(velocity, basis.r[1]));
+    const XMVECTOR roll = XMQuaternionRotationAxis(
+        XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f), std::atan2(-vxCam, vyCam));
+    XMStoreFloat4(&tr->rotation, XMQuaternionMultiply(roll, XMLoadFloat4(&camRot)));
     const float fade = 1.0f - Smooth(0.12f, 0.75f, shotAge);
     const float width = (0.07f + 0.02f * (i % 3)) * fade;
-    tr->scale = {width, width * 3.0f, width};
+    tr->scale = {width, width * (3.0f + 1.5f * std::exp(-shotAge * 4.0f)), width};
     mr->color.w = fade * 0.85f;
   }
 
