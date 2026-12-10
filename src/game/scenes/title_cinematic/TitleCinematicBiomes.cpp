@@ -20,12 +20,19 @@ float Fract(float x) { return x - std::floor(x); }
 
 void TitleCinematicBiomes::Initialize(core::GameContext &ctx,
                                       ecs::EntityOwner &owner,
-                                      ecs::Entity skybox) {
+                                      ecs::Entity skybox,
+                                      const std::vector<ecs::Entity> &foliage) {
   m_skybox = skybox;
   if (const auto *sky = ctx.world.Get<components::Skybox>(skybox)) {
     m_skyBrightness = sky->brightness;
     m_skySaturation = sky->saturation;
     m_skyTint = sky->tintColor;
+  }
+  m_foliage.clear();
+  for (const auto entity : foliage) {
+    if (const auto *mr = ctx.world.Get<components::MeshRenderer>(entity)) {
+      m_foliage.emplace_back(entity, mr->color);
+    }
   }
   const auto mesh = ctx.resource.LoadMesh("builtin/quad");
   const auto shader = ctx.resource.LoadShader(
@@ -57,6 +64,13 @@ void TitleCinematicBiomes::Update(core::GameContext &ctx, float t,
     sky->tintColor = {m_skyTint.x * (1.0f - 0.24f * rain),
                       m_skyTint.y * (1.0f - 0.12f * rain),
                       m_skyTint.z, m_skyTint.w};
+  }
+  for (const auto &[entity, color] : m_foliage) {
+    if (auto *mr = ctx.world.Get<components::MeshRenderer>(entity)) {
+      mr->color = {color.x * (1.0f - 0.16f * rain + 0.75f * pollen),
+                   color.y * (1.0f - 0.12f * rain - 0.22f * pollen),
+                   color.z * (1.0f - 0.08f * rain - 0.36f * pollen), color.w};
+    }
   }
   const XMMATRIX basis = XMMatrixRotationQuaternion(XMLoadFloat4(&rotation));
   for (size_t i = 0; i < m_particles.size(); ++i) {
@@ -95,6 +109,9 @@ void TitleCinematicBiomes::Update(core::GameContext &ctx, float t,
 }
 
 void TitleCinematicBiomes::Reset(core::GameContext &ctx) {
+  for (const auto &[entity, color] : m_foliage) {
+    if (auto *mr = ctx.world.Get<components::MeshRenderer>(entity)) mr->color = color;
+  }
   if (auto *sky = ctx.world.Get<components::Skybox>(m_skybox)) {
     sky->brightness = m_skyBrightness;
     sky->saturation = m_skySaturation;
