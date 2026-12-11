@@ -1087,6 +1087,13 @@ void TitleCinematicDirector::CreateShardsAndParticles(core::GameContext &ctx) {
                         {0.75f, 1.15f, 1.55f, 0.0f});
   }
 
+  for (auto &mist : m_flyoverMist) {
+    mist = makeParticle(game::particle::shape::kSoftCloud, 0.0f,
+                        {0.88f, 0.94f, 0.91f, 0.0f});
+    ctx.world.Get<components::MeshRenderer>(mist)->blendMode =
+        components::BlendMode::Alpha;
+  }
+
   m_shotImpactFlash = makeParticle(game::particle::shape::kNone,
                                   game::particle::variant::kCrossStar,
                                   {1.8f, 1.55f, 0.85f, 0.0f});
@@ -3219,13 +3226,6 @@ void TitleCinematicDirector::UpdateKnowledgeNetwork(core::GameContext &ctx,
                                                       const XMFLOAT3 &camPos) {
   constexpr float kShellRadius = 1.735f;
   const float assemblySpin = 0.25f * (t - 13.00f);
-
-  for (size_t i = 0; i < m_extraArticles.size(); ++i) {
-    auto *mr = ctx.world.Get<components::MeshRenderer>(m_extraArticles[i]);
-    auto *tr = ctx.world.Get<components::Transform>(m_extraArticles[i]);
-    if (!mr || !tr) {
-      continue;
-    }
   const auto *burstCamera = ctx.world.Get<components::Transform>(m_refs.cameraEntity);
   const XMFLOAT4 cameraRotation = burstCamera
       ? burstCamera->rotation : XMFLOAT4{0.0f, 0.0f, 0.0f, 1.0f};
@@ -3273,6 +3273,13 @@ void TitleCinematicDirector::UpdateKnowledgeNetwork(core::GameContext &ctx,
     const float size = (0.48f + 0.35f * std::fmod(seed * 0.71f, 1.0f)) * fade;
     tr->scale = {size, size, size};
   }
+
+  for (size_t i = 0; i < m_extraArticles.size(); ++i) {
+    auto *mr = ctx.world.Get<components::MeshRenderer>(m_extraArticles[i]);
+    auto *tr = ctx.world.Get<components::Transform>(m_extraArticles[i]);
+    if (!mr || !tr) {
+      continue;
+    }
     const auto &slot = m_extraSlots[i];
     const float start = 10.35f + slot.snapOrder * 0.72f + slot.randA * 0.32f;
     const float snapEnd = 11.65f + slot.snapOrder * 1.18f + slot.randB * 0.12f;
@@ -3595,6 +3602,31 @@ void TitleCinematicDirector::UpdateShardsAndParticles(
   const auto *camTr = ctx.world.Get<components::Transform>(m_refs.cameraEntity);
   const XMFLOAT4 camRot =
       camTr ? camTr->rotation : XMFLOAT4{0.0f, 0.0f, 0.0f, 1.0f};
+
+  const XMMATRIX mistBasis = XMMatrixRotationQuaternion(XMLoadFloat4(&camRot));
+  const float mistEnvelope = Smooth(-4.85f, -4.25f, t) *
+                             (1.0f - Smooth(-1.80f, -0.80f, t));
+  for (size_t i = 0; i < m_flyoverMist.size(); ++i) {
+    auto *mr = ctx.world.Get<components::MeshRenderer>(m_flyoverMist[i]);
+    auto *tr = ctx.world.Get<components::Transform>(m_flyoverMist[i]);
+    if (!mr || !tr) continue;
+    const float index = static_cast<float>(i);
+    const float phase = std::fmod(index * 2.31f + (t + 5.0f) * 4.2f, 25.0f);
+    const float depth = 4.0f + phase;
+    const float x = std::sin(index * 7.13f) * (4.5f + depth * 0.26f);
+    const float y = std::cos(index * 3.41f) * 3.2f - 0.8f;
+    const XMVECTOR offset = XMVectorAdd(XMVectorScale(mistBasis.r[2], depth),
+        XMVectorAdd(XMVectorScale(mistBasis.r[0], x),
+                    XMVectorScale(mistBasis.r[1], y)));
+    XMStoreFloat3(&tr->position, XMVectorAdd(XMLoadFloat3(&camPos), offset));
+    tr->rotation = camRot;
+    const float scale = 4.0f + 0.35f * depth;
+    tr->scale = {scale, scale * 0.50f, 1.0f};
+    const float distanceFade = Smooth(4.0f, 9.0f, depth) *
+                               (1.0f - Smooth(22.0f, 29.0f, depth));
+    mr->color = {0.88f, 0.94f, 0.91f, mistEnvelope * distanceFade * 0.12f};
+    mr->isVisible = mr->color.w > 0.002f;
+  }
 
   const float guidingLight = Smooth(-4.70f, -4.00f, t) *
                              (1.0f - Smooth(3.25f, 3.75f, t));
@@ -4864,6 +4896,16 @@ void TitleCinematicDirector::SkipToEnd(core::GameContext &ctx) {
       mr->isVisible = false;
     }
   }
+  for (const auto article : m_articleBurst) {
+    if (auto *mr = ctx.world.Get<components::MeshRenderer>(article)) {
+      mr->isVisible = false;
+    }
+  }
+  for (const auto mist : m_flyoverMist) {
+    if (auto *mr = ctx.world.Get<components::MeshRenderer>(mist)) {
+      mr->isVisible = false;
+    }
+  }
   for (const auto &ring : m_linkImpactRings) {
     if (auto *mr = ctx.world.Get<components::MeshRenderer>(ring.entity)) {
       mr->isVisible = false;
@@ -4896,11 +4938,6 @@ void TitleCinematicDirector::SkipToEnd(core::GameContext &ctx) {
   }
   if (auto *cam = ctx.world.Get<components::Camera>(m_refs.cameraEntity)) {
     cam->fov = XMConvertToRadians(45.0f);
-  for (const auto article : m_articleBurst) {
-    if (auto *mr = ctx.world.Get<components::MeshRenderer>(article)) {
-      mr->isVisible = false;
-    }
-  }
   }
   if (auto *globe = ctx.world.Get<components::Transform>(m_refs.globeEntity)) {
     globe->scale = {3.42f, 3.42f, 3.42f};
@@ -5287,7 +5324,9 @@ void TitleCinematicDirector::Shutdown(core::GameContext &ctx) {
   m_introCover = 0;
   m_knowledgeNetwork.entity = 0;
   m_knowledgeNodes.fill(0);
+  m_flyoverMist.fill(0);
   m_extraArticles.fill(0);
+  m_articleBurst.fill(0);
   m_clubTrailSamples.clear();
   m_approachLightSamples.clear();
   m_teeMarkers.fill(0);
@@ -5326,7 +5365,6 @@ void TitleCinematicDirector::Shutdown(core::GameContext &ctx) {
   m_animImages.clear();
   m_animButtons.clear();
   m_finished = false;
-  m_articleBurst.fill(0);
   m_clubTrailSamples.clear();
 }
 

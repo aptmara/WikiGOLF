@@ -309,6 +309,7 @@ private:
   ecs::Entity m_shotImpactFlash = 0;
   ecs::Entity m_ballBirthHalo = 0;
   std::vector<ecs::Entity> m_motes;
+  std::array<ecs::Entity, 12> m_flyoverMist{};
   std::vector<ecs::Entity> m_waterDrops;
   std::vector<ecs::Entity> m_archPulses;
   std::array<ecs::Entity, 10> m_lensFlares{};
