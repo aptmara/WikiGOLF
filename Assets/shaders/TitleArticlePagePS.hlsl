@@ -116,7 +116,9 @@ SceneOutput main(PS_INPUT input, bool isFront : SV_IsFrontFace) {
         float radius = length((uv - 0.5f) * 2.0f);
         clip(1.0f - radius);
         float edge = 1.0f - smoothstep(0.82f, 1.0f, radius);
-        float3 preview = g_PageTex.Sample(g_Sampler, uv).rgb;
+        float2 sampleUv = MaterialFlags.z > 4.5f
+                            ? input.position.xy * ArticleOverlayUv.xy : uv;
+        float3 preview = g_PageTex.Sample(g_Sampler, sampleUv).rgb;
         return MakeSceneOutput(float4(preview, input.color.a * edge), kCameraOnlyVelocity);
     }
 

@@ -144,7 +144,7 @@ struct RenderFrameStats {
   size_t nonInstancedDrawCalls = 0;
 };
 
-void RenderSystem(core::GameContext &ctx) {
+static void RenderScene(core::GameContext &ctx, bool offscreen) {
   PROFILE_SCOPE("RenderSystem.Total");
   static auto s_lastStatsLogAt = std::chrono::steady_clock::time_point::min();
   static auto s_lastSlowStatsLogAt =
@@ -294,8 +294,10 @@ void RenderSystem(core::GameContext &ctx) {
   // TAA/DLSS: 再投影用にジッター無しの行列を登録してから、描画用の投影行列だけを
   // サブピクセルずらす（カリングは上で未ジッター行列を使用済み）。
   const XMMATRIX cullViewProjection = view * proj;
-  ctx.graphics.SetTemporalCameraViewProjection(cullViewProjection);
-  ctx.graphics.ApplyProjectionJitter(proj);
+  if (!offscreen) {
+    ctx.graphics.SetTemporalCameraViewProjection(cullViewProjection);
+    ctx.graphics.ApplyProjectionJitter(proj);
+  }
   const XMMATRIX jitteredViewProjection = view * proj;
 
   // 描画解像度を下げて復元する場合は、テクスチャを出力解像度相当の細かさで読む
@@ -325,11 +327,11 @@ void RenderSystem(core::GameContext &ctx) {
     context->PSSetConstantBuffers(kTemporalSlot, 1,
                                   state->temporalBuffer.GetAddressOf());
   }
-  state->previousTime = ctx.time;
+  if (!offscreen) state->previousTime = ctx.time;
 
   // 前フレームのワールド行列（エンティティ単位）。今フレームに描いたものだけを次へ残す
   std::unordered_map<ecs::Entity, XMFLOAT4X4> currentWorlds;
-  const bool tracksPreviousWorlds = temporal.velocityEnabled;
+  const bool tracksPreviousWorlds = !offscreen && temporal.velocityEnabled;
   if (tracksPreviousWorlds) {
     currentWorlds.reserve(state->previousWorlds.size());
   }
@@ -926,7 +928,7 @@ void RenderSystem(core::GameContext &ctx) {
   {
     PROFILE_SCOPE("RenderSystem.SubmitDraws");
     // TAA/DLSS有効時は、メッシュ描画の間だけ速度バッファへも書き込む
-    ctx.graphics.BindSceneVelocityTarget();
+    if (!offscreen) ctx.graphics.BindSceneVelocityTarget();
 
     // 芝は手前に密に立つので先に描き、背後の地形などを深度で早く捨てる
     GrassFieldFrameInput grassInput;
@@ -1050,12 +1052,11 @@ void RenderSystem(core::GameContext &ctx) {
     }
     context->OMSetDepthStencilState(nullptr, 0);
 
-    ctx.graphics.UnbindSceneVelocityTarget();
+    if (!offscreen) ctx.graphics.UnbindSceneVelocityTarget();
   }
-  if (tracksPreviousWorlds) {
-    state->previousWorlds.swap(currentWorlds);
-  } else {
-    state->previousWorlds.clear();
+  if (!offscreen) {
+    if (tracksPreviousWorlds) state->previousWorlds.swap(currentWorlds);
+    else state->previousWorlds.clear();
   }
 
   context->OMSetBlendState(nullptr, nullptr, 0xFFFFFFFF);
@@ -1120,5 +1121,8 @@ void RenderSystem(core::GameContext &ctx) {
     }
   }
 }
+
+void RenderSystem(core::GameContext &ctx) { RenderScene(ctx, false); }
+void RenderPortalScene(core::GameContext &ctx) { RenderScene(ctx, true); }
 
 } // namespace game::systems

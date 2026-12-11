@@ -69,6 +69,8 @@ public:
   /** @brief タイムラインを dt 秒進めて全エンティティを更新します。 */
   bool Update(core::GameContext &ctx, float dt);
 
+  void RenderPortal(core::GameContext &ctx);
+
   /** @brief タイトルメニュー待機中に穏やかな草原の風と光粒を継続更新します。 */
   void UpdateMenuIdle(core::GameContext &ctx, float dt);
 
@@ -281,6 +283,13 @@ private:
     float randB = 0.0f;
   };
 
+  Microsoft::WRL::ComPtr<ID3D11Texture2D> m_portalColor;
+  Microsoft::WRL::ComPtr<ID3D11RenderTargetView> m_portalTarget;
+  Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_portalView;
+  Microsoft::WRL::ComPtr<ID3D11Texture2D> m_portalDepth;
+  Microsoft::WRL::ComPtr<ID3D11DepthStencilView> m_portalDepthView;
+  unsigned m_portalWidth = 0;
+  unsigned m_portalHeight = 0;
   std::array<PageActor, 3> m_pages;
   std::array<ecs::Entity, 192> m_extraArticles{};
   std::array<ecs::Entity, 48> m_articleBurst{};

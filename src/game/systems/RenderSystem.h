@@ -13,5 +13,6 @@ namespace game::systems {
  * @param ctx ゲームコンテキスト
 */
 void RenderSystem(core::GameContext& ctx);
+void RenderPortalScene(core::GameContext& ctx);
 
 } // namespace game::systems

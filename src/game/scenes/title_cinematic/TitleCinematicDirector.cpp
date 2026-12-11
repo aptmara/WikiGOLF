@@ -27,6 +27,7 @@
 #include "../../systems/GrassFieldRenderer.h"
 #include "../../systems/ParticleShapes.h"
 #include "../../systems/PostProcessSystem.h"
+#include "../../systems/RenderSystem.h"
 #include "../../utils/SoundCues.h"
 #include <algorithm>
 #include <cmath>
@@ -3403,6 +3404,110 @@ void TitleCinematicDirector::UpdateKnowledgeNetwork(core::GameContext &ctx,
   }
 }
 
+void TitleCinematicDirector::RenderPortal(core::GameContext &ctx) {
+  if (m_finished) return;
+  const float t = m_time - kLeadIn;
+  PageActor *active = nullptr;
+  for (auto &page : m_pages) {
+    if (t >= page.hitTime - 0.85f && t < page.hitTime + 0.75f) {
+      active = &page;
+      break;
+    }
+  }
+  if (!active) return;
+  auto *camera = ctx.world.Get<components::Transform>(m_refs.cameraEntity);
+  auto *preview = ctx.world.Get<components::MeshRenderer>(active->previewEntity);
+  if (!camera || !preview) return;
+  const unsigned width = (ctx.graphics.GetRenderWidth() + 1u) / 2u;
+  const unsigned height = (ctx.graphics.GetRenderHeight() + 1u) / 2u;
+  if (!width || !height) return;
+  auto *device = ctx.graphics.GetDevice();
+  auto *context = ctx.graphics.GetContext();
+  if (!m_portalView || width != m_portalWidth || height != m_portalHeight) {
+    D3D11_TEXTURE2D_DESC colorDesc = {};
+    colorDesc.Width = width;
+    colorDesc.Height = height;
+    colorDesc.MipLevels = colorDesc.ArraySize = 1;
+    colorDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    colorDesc.SampleDesc.Count = 1;
+    colorDesc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> color, depth;
+    Microsoft::WRL::ComPtr<ID3D11RenderTargetView> target;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> view;
+    Microsoft::WRL::ComPtr<ID3D11DepthStencilView> depthView;
+    if (FAILED(device->CreateTexture2D(&colorDesc, nullptr, &color)) ||
+        FAILED(device->CreateRenderTargetView(color.Get(), nullptr, &target)) ||
+        FAILED(device->CreateShaderResourceView(color.Get(), nullptr, &view))) return;
+    D3D11_TEXTURE2D_DESC depthDesc = colorDesc;
+    depthDesc.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+    depthDesc.BindFlags = D3D11_BIND_DEPTH_STENCIL;
+    if (FAILED(device->CreateTexture2D(&depthDesc, nullptr, &depth)) ||
+        FAILED(device->CreateDepthStencilView(depth.Get(), nullptr, &depthView))) return;
+    m_portalColor = color;
+    m_portalTarget = target;
+    m_portalView = view;
+    m_portalDepth = depth;
+    m_portalDepthView = depthView;
+    m_portalWidth = width;
+    m_portalHeight = height;
+  }
+
+  Microsoft::WRL::ComPtr<ID3D11RenderTargetView> previousTarget;
+  Microsoft::WRL::ComPtr<ID3D11DepthStencilView> previousDepth;
+  context->OMGetRenderTargets(1, &previousTarget, &previousDepth);
+  UINT viewportCount = 1;
+  D3D11_VIEWPORT previousViewport = {};
+  context->RSGetViewports(&viewportCount, &previousViewport);
+  ID3D11ShaderResourceView *nullView = nullptr;
+  context->PSSetShaderResources(0, 1, &nullView);
+  auto *target = m_portalTarget.Get();
+  context->OMSetRenderTargets(1, &target, m_portalDepthView.Get());
+  const float clear[4] = {0.36f, 0.48f, 0.61f, 1.0f};
+  context->ClearRenderTargetView(target, clear);
+  context->ClearDepthStencilView(m_portalDepthView.Get(),
+                                 D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
+  D3D11_VIEWPORT viewport = {0.0f, 0.0f, static_cast<float>(width),
+                             static_cast<float>(height), 0.0f, 1.0f};
+  context->RSSetViewports(1, &viewport);
+
+  std::vector<std::pair<components::MeshRenderer *, bool>> hidden;
+  const auto hide = [&](ecs::Entity entity) {
+    if (auto *mr = ctx.world.Get<components::MeshRenderer>(entity)) {
+      hidden.emplace_back(mr, mr->isVisible);
+      mr->isVisible = false;
+    }
+  };
+  for (const auto &page : m_pages) {
+    hide(page.entity);
+    hide(page.previewEntity);
+    hide(page.searchBarEntity);
+  }
+  hide(m_shotBallEntity);
+  for (const auto entity : m_articleBurst) hide(entity);
+  for (const auto &shard : m_shards) hide(shard.entity);
+  const auto originalPosition = camera->position;
+  const auto shot = EvaluateShot(active->hitTime);
+  XMVECTOR forward = XMLoadFloat3(&shot.tangent);
+  const float settle = Smooth(active->hitTime + 0.15f,
+                              active->hitTime + 0.75f, t);
+  if (XMVectorGetX(XMVector3LengthSq(forward)) > 1.0e-6f) {
+    forward = XMVector3Normalize(forward);
+    XMStoreFloat3(&camera->position, XMVectorAdd(
+        XMLoadFloat3(&originalPosition), XMVectorScale(forward, 8.0f * (1.0f - settle))));
+  }
+  const float previewTime = (active->hitTime + 0.90f) * (1.0f - settle) + t * settle;
+  m_biomes.Update(ctx, previewTime, camera->position, camera->rotation);
+  game::systems::RenderPortalScene(ctx);
+  camera->position = originalPosition;
+  m_biomes.Update(ctx, t, originalPosition, camera->rotation);
+  for (const auto &[renderer, visible] : hidden) renderer->isVisible = visible;
+  auto *oldTarget = previousTarget.Get();
+  context->OMSetRenderTargets(1, &oldTarget, previousDepth.Get());
+  if (viewportCount) context->RSSetViewports(1, &previousViewport);
+  preview->textureSRV = m_portalView;
+  preview->hasTexture = true;
+}
+
 void TitleCinematicDirector::UpdateArticlePages(core::GameContext &ctx,
                                                 float prevT, float t,
                                                 float dt) {
@@ -3491,22 +3596,20 @@ void TitleCinematicDirector::UpdateArticlePages(core::GameContext &ctx,
     // 打ち抜いた瞬間、リンクの先の記事を一瞬見せる
     if (auto *pvMr =
             ctx.world.Get<components::MeshRenderer>(page.previewEntity)) {
-      const float preview = i + 1 < m_pages.size()
-          ? Smooth(page.hitTime, page.hitTime + 0.18f, t) *
-                (1.0f - Smooth(page.hitTime + 0.55f, page.hitTime + 0.90f, t))
-          : 0.0f;
+      const float preview = Smooth(page.hitTime - 0.85f, page.hitTime - 0.35f, t) *
+          (1.0f - Smooth(page.hitTime + 0.35f, page.hitTime + 0.75f, t));
       pvMr->isVisible = preview > 0.01f;
       if (pvMr->isVisible) {
-        pvMr->textureSRV = m_pages[i + 1].texture.srv;
-        pvMr->hasTexture = static_cast<bool>(pvMr->textureSRV);
-        pvMr->customFlags = {4.0f, 0.0f, 0.0f, 0.0f};
-        pvMr->articleOverlayUv = {0.0f, 0.0f, 0.0f, 0.0f};
+        pvMr->customFlags = {5.0f, 0.0f, 0.0f, 0.0f};
+        pvMr->articleOverlayUv = {
+            1.0f / std::max(1u, ctx.graphics.GetRenderWidth()),
+            1.0f / std::max(1u, ctx.graphics.GetRenderHeight()), 0.0f, 0.0f};
         pvMr->color = {1.0f, 1.0f, 1.0f, preview};
         if (auto *pvTr = ctx.world.Get<components::Transform>(page.previewEntity)) {
           pvTr->position = {page.hitWorldPos.x + hitDir.x * 0.35f,
                             page.hitWorldPos.y + hitDir.y * 0.35f,
                             page.hitWorldPos.z + hitDir.z * 0.35f};
-          pvTr->scale = {1.45f, 1.80f, 1.0f};
+          pvTr->scale = {2.0f, 2.0f, 1.0f};
           XMStoreFloat4(&pvTr->rotation,
                         XMQuaternionRotationRollPitchYaw(0.0f, page.yaw, 0.0f));
         }
@@ -3525,7 +3628,7 @@ void TitleCinematicDirector::UpdateArticlePages(core::GameContext &ctx,
     const float emergeGlow =
         (page.appearStart >= 0.0f && unfold < 1.0f) ? std::sin(unfold * kPi)
                                                     : 0.0f;
-    const float portal = Smooth(page.hitTime, page.hitTime + 0.22f, t) *
+    const float portal = Smooth(page.hitTime - 0.85f, page.hitTime - 0.12f, t) *
                          (1.0f - Smooth(page.hitTime + 0.75f,
                                         page.hitTime + 1.20f, t));
     const float nearLinkGlow =
