@@ -3633,6 +3633,35 @@ void TitleCinematicDirector::UpdateShardsAndParticles(
       shard.velocity.x *= dragFactor;
       shard.velocity.y = shard.velocity.y * dragFactor - 1.45f * dt + flutter * dt;
       shard.velocity.z *= dragFactor;
+      // ボール周辺の気流は進行方向に紙片を引き込み、軌道の周囲へ巻き上げる。
+      if (ballActive) {
+        const XMVECTOR velocity = XMLoadFloat3(&ballVel);
+        const float speed = XMVectorGetX(XMVector3Length(velocity));
+        if (speed > 0.01f) {
+          const XMVECTOR forward = XMVectorScale(velocity, 1.0f / speed);
+          const XMVECTOR offset = XMVectorSubtract(
+              XMLoadFloat3(&shard.position), XMLoadFloat3(&ballPos));
+          const float along = XMVectorGetX(XMVector3Dot(offset, forward));
+          const XMVECTOR radial = XMVectorSubtract(
+              offset, XMVectorScale(forward, along));
+          const float radius = XMVectorGetX(XMVector3Length(radial));
+          if (radius > 0.01f && radius < 4.0f && std::abs(along) < 5.0f) {
+            const XMVECTOR radialDir = XMVectorScale(radial, 1.0f / radius);
+            const XMVECTOR swirl = XMVector3Cross(forward, radialDir);
+            const float influence = (1.0f - Smooth(0.6f, 4.0f, radius)) *
+                                    (1.0f - Smooth(1.5f, 5.0f, std::abs(along)));
+            const float strength = std::min(speed, 18.0f) * influence;
+            const XMVECTOR acceleration = XMVectorScale(
+                XMVectorAdd(XMVectorScale(forward, 0.65f),
+                            XMVectorAdd(XMVectorScale(swirl, 0.9f),
+                                        XMVectorScale(radialDir, -0.18f))),
+                strength * dt);
+            XMVECTOR shardVelocity = XMLoadFloat3(&shard.velocity);
+            XMStoreFloat3(&shard.velocity,
+                          XMVectorAdd(shardVelocity, acceleration));
+          }
+        }
+      }
       shard.position.x += shard.velocity.x * dt;
       shard.position.y += shard.velocity.y * dt;
       shard.position.z += shard.velocity.z * dt;
