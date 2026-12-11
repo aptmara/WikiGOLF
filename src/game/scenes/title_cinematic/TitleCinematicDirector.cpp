@@ -1498,12 +1498,12 @@ resources::MeshHandle GetOrCreateLilyPadMesh(core::GameContext &ctx,
     return static_cast<uint32_t>(verts.size() - 1);
   };
 
-  constexpr int kSlices = 18;
-  constexpr float kNotchHalf = kPi / 12.0f;
+  constexpr int kSlices = 36;
+  constexpr float kNotchHalf = kPi / 24.0f;
   const float angSpan = 2.0f * kPi - 2.0f * kNotchHalf;
-  const XMFLOAT3 colCenter{0.10f, 0.34f, 0.12f};
-  const XMFLOAT3 colMid{0.17f, 0.45f, 0.15f};
-  const XMFLOAT3 colRim{0.24f, 0.54f, 0.19f};
+  const XMFLOAT3 colCenter{0.10f, 0.25f, 0.10f};
+  const XMFLOAT3 colMid{0.17f, 0.34f, 0.14f};
+  const XMFLOAT3 colRim{0.20f, 0.38f, 0.15f};
 
   const uint32_t centerIdx =
       pushVert({0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, colCenter);
@@ -1544,25 +1544,26 @@ resources::MeshHandle GetOrCreateLilyPadMesh(core::GameContext &ctx,
         const auto toWorld = [&](float lx, float ly, float lz) -> XMFLOAT3 {
           return {lx * cy + lz * sy, baseY + ly, -lx * sy + lz * cy};
         };
-        const XMFLOAT3 pBase = toWorld(0.0f, 0.0f, 0.022f);
-        const XMFLOAT3 pMidL =
-            toWorld(-halfW, sinT * len * 0.56f, 0.022f + cosT * len * 0.52f);
-        const XMFLOAT3 pMidR =
-            toWorld(halfW, sinT * len * 0.56f, 0.022f + cosT * len * 0.52f);
-        const XMFLOAT3 pTip =
-            toWorld(0.0f, sinT * len, 0.022f + cosT * len);
         const XMFLOAT3 nrm{sy * 0.25f, 0.96f, cy * 0.25f};
-        const uint32_t b = pushVert(pBase, nrm, cBase);
-        const uint32_t ml = pushVert(pMidL, nrm, cBase);
-        const uint32_t mr = pushVert(pMidR, nrm, cBase);
-        const uint32_t tp = pushVert(pTip, nrm, cTip);
-        indices.insert(indices.end(), {b, tp, mr, b, ml, tp});
+        const uint32_t base = pushVert(toWorld(0.0f, 0.0f, 0.022f), nrm, cBase);
+        const uint32_t l1 = pushVert(toWorld(-halfW * 0.72f, sinT * len * 0.32f,
+                                              0.022f + cosT * len * 0.32f), nrm, cBase);
+        const uint32_t r1 = pushVert(toWorld(halfW * 0.72f, sinT * len * 0.32f,
+                                              0.022f + cosT * len * 0.32f), nrm, cBase);
+        const uint32_t l2 = pushVert(toWorld(-halfW * 0.82f, sinT * len * 0.72f,
+                                              0.022f + cosT * len * 0.72f), nrm, cTip);
+        const uint32_t r2 = pushVert(toWorld(halfW * 0.82f, sinT * len * 0.72f,
+                                              0.022f + cosT * len * 0.72f), nrm, cTip);
+        const uint32_t tip = pushVert(toWorld(0.0f, sinT * len,
+                                              0.022f + cosT * len), nrm, cTip);
+        indices.insert(indices.end(), {base, r1, l1, l1, r1, r2,
+                                       l1, r2, l2, l2, r2, tip});
       }
     };
     addPetalRing(8, 0.0f, 0.42f, 0.135f, 0.036f, 0.022f,
-                 {0.98f, 0.88f, 0.92f}, {1.00f, 0.96f, 0.98f});
+                 {0.72f, 0.72f, 0.66f}, {0.88f, 0.86f, 0.79f});
     addPetalRing(6, 0.38f, 0.82f, 0.095f, 0.028f, 0.030f,
-                 {0.98f, 0.84f, 0.90f}, {1.00f, 0.95f, 0.97f});
+                 {0.70f, 0.68f, 0.61f}, {0.90f, 0.86f, 0.76f});
 
     constexpr int kStamenSlices = 8;
     const XMFLOAT3 cGold{0.96f, 0.82f, 0.24f};

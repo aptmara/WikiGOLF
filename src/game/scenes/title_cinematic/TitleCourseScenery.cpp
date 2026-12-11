@@ -634,19 +634,22 @@ resources::MeshHandle GetOrCreateMeadowFlowerMesh(core::GameContext &ctx) {
   return ctx.resource.CreateDynamicMesh(kName, verts, indices);
 }
 
-resources::MeshHandle GetOrCreateRiverRockMesh(core::GameContext &ctx) {
-  constexpr const char *kName = "TitleCourseRiverRock";
+resources::MeshHandle GetOrCreateRiverRockMesh(core::GameContext &ctx, int variant) {
+  constexpr const char *kNames[] = {"TitleCourseRiverRock0", "TitleCourseRiverRock1",
+                                     "TitleCourseRiverRock2"};
+  const char *kName = kNames[variant];
   if (const auto cached = ctx.resource.FindMesh(kName); cached.IsValid()) {
     return cached;
   }
 
   std::vector<graphics::Vertex> verts;
   std::vector<uint32_t> indices;
+  const float seed = static_cast<float>(variant);
   AppendOrganicBlob(verts, indices, {0.0f, 0.04f, 0.0f}, 0.52f, 0.34f, 0.44f,
-                    5, 8, 3.7f, {0.28f, 0.26f, 0.24f}, {0.50f, 0.48f, 0.44f},
+                    10, 18, 3.7f + seed * 2.9f, {0.28f, 0.26f, 0.24f}, {0.50f, 0.48f, 0.44f},
                     {0.46f, 0.50f, 0.40f});
   AppendOrganicBlob(verts, indices, {0.24f, -0.02f, 0.16f}, 0.34f, 0.24f,
-                    0.30f, 4, 7, 7.1f, {0.28f, 0.26f, 0.24f},
+                    0.30f, 8, 14, 7.1f + seed * 3.2f, {0.28f, 0.26f, 0.24f},
                     {0.50f, 0.48f, 0.44f}, {0.46f, 0.50f, 0.40f});
   FinalizeNormals(verts);
   return ctx.resource.CreateDynamicMesh(kName, verts, indices);
@@ -702,7 +705,9 @@ void PopulateTitleCourseScenery(
   const auto reedMesh = GetOrCreateReedClusterMesh(ctx);
   const auto azaleaMesh = GetOrCreateAzaleaMesh(ctx);
   const auto flowerMesh = GetOrCreateMeadowFlowerMesh(ctx);
-  const auto riverRockMesh = GetOrCreateRiverRockMesh(ctx);
+  const std::array<resources::MeshHandle, 3> riverRockMeshes = {
+      GetOrCreateRiverRockMesh(ctx, 0), GetOrCreateRiverRockMesh(ctx, 1),
+      GetOrCreateRiverRockMesh(ctx, 2)};
   const auto cylinderMesh = ctx.resource.LoadMesh("builtin/cylinder");
   const auto sphereMesh = ctx.resource.LoadMesh("builtin/sphere");
 
@@ -733,7 +738,7 @@ void PopulateTitleCourseScenery(
   }};
 
   for (size_t i = 0; i < kSpots.size(); ++i) {
-    const auto spot = kSpots[i];
+    auto spot = kSpots[i];
     if (!IsPlacementClear(spot.x, spot.z, layout)) {
       continue;
     }
@@ -743,6 +748,9 @@ void PopulateTitleCourseScenery(
     const float u1 = h1 < 0.0f ? (h1 + 1.0f) : h1;
     const float h2 = std::fmod(std::sin(idxF * 78.233f) * 29731.137f, 1.0f);
     const float u2 = h2 < 0.0f ? (h2 + 1.0f) : h2;
+    spot.x += (u1 - 0.5f) * 3.2f;
+    spot.z += (u2 - 0.5f) * 3.2f;
+    if (!IsPlacementClear(spot.x, spot.z, layout)) continue;
 
     const float distScale = (spot.z >= 52.0f) ? 1.25f : 1.0f;
     const float scale = (0.85f + 0.60f * u1) * distScale;
@@ -754,8 +762,10 @@ void PopulateTitleCourseScenery(
     const auto e = owner.Create(ctx.world);
     auto &tr = ctx.world.Add<components::Transform>(e);
     tr.position = {spot.x, groundY, spot.z};
-    tr.scale = {scale, scale, scale};
-    XMStoreFloat4(&tr.rotation, XMQuaternionRotationRollPitchYaw(0.0f, yaw, 0.0f));
+    tr.scale = {scale * (0.86f + 0.22f * u2), scale * (0.92f + 0.20f * u1),
+                scale * (0.91f + 0.18f * (1.0f - u2))};
+    XMStoreFloat4(&tr.rotation, XMQuaternionRotationRollPitchYaw(
+        (u1 - 0.5f) * 0.045f, yaw, (u2 - 0.5f) * 0.045f));
 
     auto &mr = ctx.world.Add<components::MeshRenderer>(e);
     mr.mesh = (species == 0) ? oakMesh : ((species == 1) ? cypressMesh : pineMesh);
@@ -771,6 +781,122 @@ void PopulateTitleCourseScenery(
     mr.isVisible = true;
     if (outFoliageEntities) {
       outFoliageEntities->push_back(e);
+    }
+  }
+
+  // 主木の周辺に若木を混ぜ、樹列の間に不均一な奥行きを作る。
+  for (size_t i = 0; i < kSpots.size(); i += 2) {
+    const float seed = static_cast<float>(i) + 31.0f;
+    const float angle = seed * 2.399963f;
+    const float radius = 3.0f + 1.6f * (0.5f + 0.5f * std::sin(seed * 2.1f));
+    const float x = kSpots[i].x + std::cos(angle) * radius;
+    const float z = kSpots[i].z + std::sin(angle) * radius;
+    if (std::abs(x) > 70.0f || std::abs(z) > 70.0f ||
+        !IsPlacementClear(x, z, layout)) continue;
+    const float variation = 0.5f + 0.5f * std::sin(seed * 3.71f);
+    const float scale = 0.45f + 0.30f * variation;
+    const auto entity = owner.Create(ctx.world);
+    auto &tr = ctx.world.Add<components::Transform>(entity);
+    tr.position = {x, SampleGroundHeight(ctx, x, z, layout.terrainOffsetY), z};
+    tr.scale = {scale * 0.92f, scale * (1.0f + 0.12f * variation), scale};
+    XMStoreFloat4(&tr.rotation, XMQuaternionRotationRollPitchYaw(
+        0.015f * std::sin(seed), angle, 0.02f * std::cos(seed)));
+    auto &mr = ctx.world.Add<components::MeshRenderer>(entity);
+    mr.mesh = (i % 4 == 0) ? oakMesh : pineMesh;
+    mr.shader = sceneryShader;
+    mr.color = {0.83f + 0.10f * variation, 0.90f + 0.08f * variation,
+                0.82f + 0.10f * variation, 1.0f};
+    mr.customFlags = {1.0f, 0.0f, 0.0f, 0.0f};
+    mr.twoSided = true;
+    mr.castShadow = z < 35.0f;
+    mr.boundsScale = 2.5f;
+    mr.keepsVisibleAtDistance = true;
+    if (outFoliageEntities) outFoliageEntities->push_back(entity);
+  }
+
+  // 遠景は低ポリゴンの樹冠を一つのメッシュにまとめ、山肌の高さへ配置する。
+  {
+    std::vector<graphics::Vertex> distantVertices;
+    std::vector<uint32_t> distantIndices;
+    const float halfWidth = layout.worldWidth * 0.5f;
+    const float halfDepth = layout.worldDepth * 0.5f;
+    const auto hash = [](float x) {
+      const float value = std::sin(x * 91.173f + 13.71f) * 43758.545f;
+      return value - std::floor(value);
+    };
+    for (int group = 0; group < 30; ++group) {
+      const float groupSeed = static_cast<float>(group);
+      const float groupAngle = groupSeed * 2.399963f;
+      const float groupDistance = 110.0f + 70.0f * hash(groupSeed + 0.1f);
+      const float centerX = std::cos(groupAngle) * groupDistance;
+      const float centerZ = std::sin(groupAngle) * groupDistance;
+      for (int tree = 0; tree < 14; ++tree) {
+        const float seed = groupSeed * 19.0f + static_cast<float>(tree);
+        const float angle = seed * 2.399963f;
+        const float spread = 3.0f + 15.0f * hash(seed + 2.0f);
+        const float x = centerX + std::cos(angle) * spread;
+        const float z = centerZ + std::sin(angle) * spread;
+        const float factor = std::max(std::abs(x) / halfWidth, std::abs(z) / halfDepth);
+        if (factor < 1.03f || factor > 3.75f) continue;
+        const float boundaryX = x / factor;
+        const float boundaryZ = z / factor;
+        const float extension = (factor - 1.0f) * halfWidth;
+        constexpr float kRings[] = {0.0f, 15.0f, 40.0f, 80.0f, 140.0f, 220.0f};
+        size_t ring = 0;
+        while (ring + 1 < std::size(kRings) - 1 && extension > kRings[ring + 1])
+          ++ring;
+        const auto ringHeight = [&](float distance) {
+          const float ringScale = 1.0f + distance / halfWidth;
+          const float rx = boundaryX * ringScale;
+          const float rz = boundaryZ * ringScale;
+          const float u = std::clamp(distance / 140.0f, 0.0f, 1.0f);
+          const float landscape = u * u * (3.0f - 2.0f * u);
+          return (5.0f + 2.8f * std::sin(rx * 0.027f + rz * 0.018f) +
+                  1.8f * std::cos(rz * 0.036f - rx * 0.011f)) * landscape;
+        };
+        const float mix = std::clamp((extension - kRings[ring]) /
+            (kRings[ring + 1] - kRings[ring]), 0.0f, 1.0f);
+        const float ground = SampleGroundHeight(ctx, boundaryX, boundaryZ,
+            layout.terrainOffsetY) + ringHeight(kRings[ring]) * (1.0f - mix) +
+            ringHeight(kRings[ring + 1]) * mix - 0.35f;
+        const float height = 5.5f + 5.5f * hash(seed + 4.0f);
+        const float radius = height * (0.17f + 0.07f * hash(seed + 8.0f));
+        const float tint = 0.72f + 0.25f * hash(seed + 15.0f);
+        AppendTaperedSegment(distantVertices, distantIndices,
+            {x, ground - 0.25f, z}, {x, ground + height * 0.82f, z},
+            0.12f, 0.025f, 4, {0.25f, 0.22f, 0.16f},
+            {0.29f, 0.26f, 0.18f}, false, false);
+        for (int tier = 0; tier < 9; ++tier) {
+          const float u = (static_cast<float>(tier) + 0.5f) / 9.0f;
+          const float y = ground + height * (0.25f + 0.68f * u);
+          const float r = radius * std::pow(1.0f - u, 0.75f);
+          const XMFLOAT3 color{0.12f * tint, 0.27f * tint, 0.15f * tint};
+          for (int plane = 0; plane < 3; ++plane) {
+            const float a = static_cast<float>(plane) * kPi / 3.0f + seed * 0.17f;
+            const XMFLOAT3 left{x - std::cos(a) * r, y, z - std::sin(a) * r};
+            const XMFLOAT3 right{x + std::cos(a) * r, y, z + std::sin(a) * r};
+            const XMFLOAT3 tip{x, y + height * 0.14f, z};
+            const uint32_t i0 = AppendVertex(distantVertices, left, {0.0f, 0.0f}, color);
+            const uint32_t i1 = AppendVertex(distantVertices, right, {1.0f, 0.0f}, color);
+            const uint32_t i2 = AppendVertex(distantVertices, tip, {0.5f, 1.0f}, color);
+            EmitTriangle(distantVertices, distantIndices, i0, i2, i1);
+          }
+        }
+      }
+    }
+    if (!distantVertices.empty()) {
+      FinalizeNormals(distantVertices);
+      const auto entity = owner.Create(ctx.world);
+      ctx.world.Add<components::Transform>(entity);
+      auto &mr = ctx.world.Add<components::MeshRenderer>(entity);
+      mr.mesh = ctx.resource.CreateDynamicMesh("TitleDistantForest",
+                                               distantVertices, distantIndices);
+      mr.shader = sceneryShader;
+      mr.customFlags = {1.0f, 0.0f, 0.0f, 0.0f};
+      mr.twoSided = true;
+      mr.castShadow = false;
+      mr.keepsVisibleAtDistance = true;
+      mr.boundsScale = 1.5f;
     }
   }
 
@@ -1107,7 +1233,7 @@ void PopulateTitleCourseScenery(
       const float a = safePondAngles[std::min(angleIdx, safePondAngles.size() - 1u)];
       const float pondJitter = 1.0f + 0.11f * std::sin(a * 3.0f + 0.6f) +
                                0.06f * std::cos(a * 5.0f - 1.1f);
-      const float normDist = 0.99f + 0.07f * u1;
+      const float normDist = 0.94f + 0.18f * u1;
       const float wx = layout.pondCenterXZ.x +
                        std::cos(a) * layout.pondRadiusX * pondJitter * normDist;
       const float wz = layout.pondCenterXZ.y +
@@ -1122,14 +1248,17 @@ void PopulateTitleCourseScenery(
       const auto e = owner.Create(ctx.world);
       auto &tr = ctx.world.Add<components::Transform>(e);
       tr.position = {wx, std::max(groundY - 0.02f, layout.pondWaterLevelY - 0.05f), wz};
-      const float rScale = 0.56f + 0.42f * u1;
-      tr.scale = {rScale, rScale * (0.68f + 0.25f * u2), rScale * (0.85f + 0.25f * u2)};
+      const float rScale = 0.22f + 0.56f * u1 * u1;
+      tr.scale = {rScale * (0.72f + 0.36f * u2),
+                  rScale * (0.38f + 0.28f * u2),
+                  rScale * (0.76f + 0.38f * u1)};
       XMStoreFloat4(&tr.rotation,
                     XMQuaternionRotationRollPitchYaw(0.0f, u1 * 2.0f * kPi, 0.0f));
       auto &mr = ctx.world.Add<components::MeshRenderer>(e);
-      mr.mesh = riverRockMesh;
+      mr.mesh = riverRockMeshes[static_cast<size_t>(s) % riverRockMeshes.size()];
       mr.shader = sceneryShader;
-      mr.color = {0.74f + 0.12f * u1, 0.74f + 0.12f * u1, 0.72f + 0.10f * u2, 1.0f};
+      mr.color = {0.70f + 0.22f * u1, 0.70f + 0.14f * u2,
+                  0.66f + 0.16f * u1, 1.0f};
       mr.customFlags = {0.0f, 0.0f, 0.0f, 0.0f};
       mr.castShadow = false;
       mr.isTransparent = false;
