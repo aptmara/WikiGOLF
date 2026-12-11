@@ -76,7 +76,7 @@ float4 main(PS_INPUT input) : SV_TARGET {
     float3 sunDir = normalize(SunDirection);
     float dotSun = saturate(dot(viewDir, sunDir));
     float sunCore = smoothstep(0.99968f, 0.99996f, dotSun);
-    float sunCorona = pow(dotSun, 520.0f) * 0.48f;
+    float sunCorona = pow(dotSun, 520.0f) * 0.32f;
     float sunMieTight = pow(dotSun, 42.0f) * 0.20f;
     float sunMieBroad = pow(dotSun, 7.0f) * 0.14f;
     float cloudness = saturate((color.r + color.g + color.b - 1.75f) * 1.4f);
@@ -138,7 +138,7 @@ float4 main(PS_INPUT input) : SV_TARGET {
     float horizonWarm = pow(1.0f - abs(viewDir.y), 6.0f) * pow(dotSun, 2.5f) * 0.22f;
     color.rgb += float3(1.08f, 0.90f, 0.66f) * horizonWarm;
     color.rgb += float3(1.05f, 0.93f, 0.72f) * (sunMieBroad + sunMieTight);
-    color.rgb += float3(1.08f, 0.94f, 0.70f) * (rayMask * 0.13f + sunCorona);
+    color.rgb += float3(1.08f, 0.94f, 0.70f) * (rayMask * 0.055f + sunCorona);
     color.rgb += haloRgb;
     color.rgb += float3(1.00f, 0.98f, 0.90f) * cloudness * (sunMieBroad * 0.9f + sunMieTight * 0.6f);
     color.rgb += float3(1.16f, 1.10f, 0.96f) * sunCore;

@@ -18,6 +18,7 @@ cbuffer ConstantBuffer : register(b0) {
 
 #include "ShadowSampling.hlsli"
 #include "TemporalVelocity.hlsli"
+#include "TitleAtmosphere.hlsli"
 
 /** @brief ピクセルシェーダー入力（TitleReflectiveVS と一致） */
 struct PS_INPUT {
@@ -133,14 +134,7 @@ SceneOutput main(PS_INPUT input, bool isFront : SV_IsFrontFace) {
                       : lerp(float3(0.75f, 0.90f, 0.65f), float3(1.04f, 0.96f, 0.62f), leafMask));
     lit += rimColor * rim;
 
-    float dist = distance(CameraPos.xyz, input.worldPos);
-    float fog = smoothstep(22.0f, 108.0f, dist) * 0.50f * CameraPos.w;
-    float sunScatter = pow(saturate(dot(-V, L)), 5.0f);
-    float3 fogColor = lerp(float3(0.66f, 0.84f, 0.97f),
-                           float3(0.76f, 0.90f, 0.98f),
-                           smoothstep(42.0f, 95.0f, dist)) +
-                      float3(0.46f, 0.31f, 0.12f) * sunScatter;
-    lit = lerp(lit, fogColor, fog);
+    lit = ApplyTitleAtmosphere(lit, input.worldPos, CameraPos, LightDir.xyz);
 
     return MakeSceneOutput(float4(min(lit, 1.25f), input.color.a), kCameraOnlyVelocity);
 }

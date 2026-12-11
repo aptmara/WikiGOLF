@@ -106,8 +106,12 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
       "TitleTerrain", L"Assets/shaders/TerrainVS.hlsl",
       L"Assets/shaders/TitleTerrainPS.hlsl");
   floorMr.isVisible = true;
-  floorMr.textureSRV = ctx.resource.LoadTextureSRV("Assets/textures/GRASS_BASE.png");
+  floorMr.textureSRV = ctx.resource.LoadTextureSRV(
+      "Assets/textures/terrain_materials/terrain_01_rough_albedo.png");
+  floorMr.normalMapSRV = ctx.resource.LoadTextureSRV(
+      "Assets/textures/terrain_materials/terrain_01_rough_normal_dx.png");
   floorMr.hasTexture = true;
+  floorMr.hasNormalMap = true;
   floorMr.color = {1.0f, 1.0f, 1.0f, 1.0f};
   floorMr.customFlags.x = 30.0f; // UV Scale
 

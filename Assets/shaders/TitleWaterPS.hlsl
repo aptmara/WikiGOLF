@@ -21,6 +21,7 @@ cbuffer ConstantBuffer : register(b0) {
 
 #include "ShadowSampling.hlsli"
 #include "TemporalVelocity.hlsli"
+#include "TitleAtmosphere.hlsli"
 
 /** @brief ピクセルシェーダー入力 */
 struct PS_INPUT {
@@ -266,6 +267,7 @@ SceneOutput main(PS_INPUT input) {
     float3 color = lerp(waterBase, envRefl * 1.04f, fresnel) +
                    float3(1.0f, 0.98f, 0.90f) * (specSharp + specBroad + diamondSparkle) +
                    foamCol + float3(0.08f, 0.14f, 0.14f) * grazing * shadow;
+    color = ApplyTitleAtmosphere(color, input.worldPos, CameraPos, LightDir.xyz);
     float edgeAlpha = 1.0f - smoothstep(0.84f, 0.99f, organicR);
     float alpha = saturate(lerp(0.86f, 0.97f, fresnel) * edgeAlpha * MaterialColor.a);
 

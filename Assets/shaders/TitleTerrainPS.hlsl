@@ -17,10 +17,12 @@ cbuffer ConstantBuffer : register(b0) {
 };
 
 Texture2D g_GrassTex : register(t0);
+Texture2D g_GrassNormal : register(t1);
 SamplerState g_Sampler : register(s0);
 
 #include "ShadowSampling.hlsli"
 #include "TemporalVelocity.hlsli"
+#include "TitleAtmosphere.hlsli"
 
 /** @brief ピクセルシェーダー入力（TerrainVS と一致） */
 struct PS_INPUT {
@@ -63,15 +65,11 @@ SceneOutput main(PS_INPUT input) {
                    smoothstep(0.10f, 0.40f, input.Color.b - input.Color.r);
     float grassW = saturate(1.0f - bunkerW - waterW);
 
-    float uvScale = max(MaterialFlags.z, 1.0f);
-    float texContrast = 1.0f;
-    if (MaterialFlags.x > 0.5f) {
-        float3 texCol = g_GrassTex.Sample(g_Sampler, input.Tex * uvScale).rgb;
-        float texLuma = dot(texCol, float3(0.299f, 0.587f, 0.114f));
-        texContrast = lerp(0.88f, 1.12f, saturate(texLuma * 1.45f));
-    }
-
     float2 worldXZ = input.WorldPos.xz;
+    float2 detailUv = worldXZ * 0.58f;
+    float3 grassTexture = g_GrassTex.Sample(g_Sampler, detailUv).rgb;
+    float texLuma = dot(grassTexture, float3(0.299f, 0.587f, 0.114f));
+    float texContrast = lerp(0.91f, 1.10f, saturate(texLuma * 2.2f));
     float broadNoise = TerrainNoise(worldXZ * 0.22f);
     float fineNoise = TerrainNoise(worldXZ * 1.65f);
     float microNoise = TerrainNoise(worldXZ * 5.8f);
@@ -106,6 +104,9 @@ SceneOutput main(PS_INPUT input) {
                            (1.0f + stripe * 0.078f + (fineNoise - 0.5f) * 0.06f +
                             (microNoise - 0.5f) * 0.05f);
     float3 grassAlbedo = lerp(roughAlbedo, fairwayAlbedo, fairwayMask) * texContrast;
+    float nearDetail = 1.0f - smoothstep(14.0f, 48.0f, distance(CameraPos.xyz, input.WorldPos));
+    float3 naturalGrass = grassTexture * float3(1.10f, 1.12f, 1.25f);
+    grassAlbedo = lerp(grassAlbedo, naturalGrass, nearDetail * (0.34f - 0.14f * fairwayMask));
 
     float teeBoxMask = smoothstep(2.5f, 1.7f, distance(worldXZ, float2(-2.2f, -39.5f)));
     float g0 = smoothstep(2.0f, 1.35f, distance(worldXZ, float2(-5.2f, -48.5f)));
@@ -144,6 +145,20 @@ SceneOutput main(PS_INPUT input) {
     bunkerAlbedo = lerp(bunkerAlbedo, bunkerAlbedo * float3(0.68f, 0.65f, 0.60f), wetSand);
     float3 waterAlbedo = float3(0.07f, 0.24f, 0.32f);
 
+    float2 pond = (worldXZ - float2(1.8f, -26.5f)) / float2(7.2f, 5.4f);
+    float pondAngle = atan2(pond.y, pond.x);
+    float pondShape = 1.0f + 0.11f * sin(pondAngle * 3.0f + 0.6f) +
+                      0.06f * cos(pondAngle * 5.0f - 1.1f);
+    float shoreDistance = length(pond) / pondShape;
+    float shore = smoothstep(0.84f, 0.98f, shoreDistance) *
+                  (1.0f - smoothstep(1.06f, 1.28f, shoreDistance));
+    float bankNoise = TerrainNoise(worldXZ * 1.4f) * 0.55f +
+                      TerrainNoise(worldXZ * 4.7f) * 0.45f;
+    float3 dampSoil = lerp(float3(0.18f, 0.17f, 0.12f),
+                           float3(0.35f, 0.31f, 0.22f), bankNoise);
+    grassAlbedo = lerp(grassAlbedo, dampSoil, shore * 0.48f);
+    bunkerAlbedo = lerp(bunkerAlbedo, dampSoil * 1.30f, shore * 0.62f);
+
     float bunkerRimShadow = 1.0f - 0.14f * smoothstep(0.01f, 0.14f, bunkerW) *
                             (1.0f - smoothstep(0.18f, 0.42f, bunkerW));
     grassAlbedo *= bunkerRimShadow;
@@ -153,6 +168,13 @@ SceneOutput main(PS_INPUT input) {
     albedo *= lerp(1.0f, 0.78f, wetness * (grassW + bunkerW));
 
     float3 N = normalize(input.Normal);
+    if (MaterialFlags.y > 0.5f && grassW > 0.01f) {
+        float3 n = g_GrassNormal.Sample(g_Sampler, detailUv).xyz * 2.0f - 1.0f;
+        float3 T = normalize(input.Tangent - N * dot(input.Tangent, N));
+        float3 B = normalize(cross(N, T));
+        float3 detailNormal = normalize(T * n.x + B * n.y + N * max(n.z, 0.2f));
+        N = normalize(lerp(N, detailNormal, nearDetail * grassW * 0.28f));
+    }
     float3 L = normalize(-LightDir.xyz);
     float3 V = normalize(CameraPos.xyz - input.WorldPos);
 
@@ -181,17 +203,7 @@ SceneOutput main(PS_INPUT input) {
     lit += float3(1.08f, 0.98f, 0.78f) * (fairwaySheen + sandSparkle);
     lit += float3(0.42f, 0.48f, 0.18f) * rim * (1.0f - bunkerW) * 0.20f;
 
-    float dist = distance(CameraPos.xyz, input.WorldPos);
-    float groundMist = exp(-max(input.WorldPos.y, 0.0f) * 0.42f) *
-                       smoothstep(18.0f, 95.0f, dist) * 0.11f;
-    float fog = saturate(smoothstep(22.0f, 108.0f, dist) * 0.50f + groundMist) * CameraPos.w;
-    float sunScatter = pow(saturate(dot(-V, L)), 5.0f);
-    float3 fogColor = lerp(float3(0.66f, 0.84f, 0.97f),
-                           float3(0.76f, 0.90f, 0.98f),
-                           smoothstep(42.0f, 95.0f, dist)) +
-                      float3(0.46f, 0.31f, 0.12f) * sunScatter +
-                      float3(0.24f, 0.18f, 0.08f) * groundMist;
-    lit = lerp(lit, fogColor, fog);
+    lit = ApplyTitleAtmosphere(lit, input.WorldPos, CameraPos, LightDir.xyz);
 
     return MakeSceneOutput(float4(lit, 1.0f), kCameraOnlyVelocity);
 }

@@ -6,6 +6,7 @@
 #include "GrassFieldCommon.hlsli"
 #include "ShadowSampling.hlsli"
 #include "TemporalVelocity.hlsli"
+#include "TitleAtmosphere.hlsli"
 
 struct PS_INPUT {
     float4 position : SV_POSITION;
@@ -120,6 +121,11 @@ SceneOutput main(PS_INPUT input) {
         }
     }
 
+    if (GrassTitleGust.w > 0.001f) {
+        float luminance = dot(finalColor, float3(0.2126f, 0.7152f, 0.0722f));
+        finalColor = lerp(luminance.xxx, finalColor, 0.86f) * float3(0.96f, 0.86f, 0.98f);
+    }
+
     float3 H = normalize(L + V);
     float leafSheen = pow(saturate(abs(dot(N, H))), 32.0f) *
                       lerp(0.20f, 0.10f, input.materialClass) * (0.72f + tipWeight * 0.28f);
@@ -128,13 +134,8 @@ SceneOutput main(PS_INPUT input) {
     // 地形と同じフォグ（GrassCamera.w はマップビュー中 0）
     float dist = distance(GrassCamera.xyz, input.worldPos);
     if (GrassTitleGust.w > 0.001f) {
-        float titleFog = smoothstep(22.0f, 108.0f, dist) * 0.50f * GrassCamera.w;
-        float sunScatter = pow(saturate(dot(-V, L)), 5.0f);
-        float3 titleFogColor = lerp(float3(0.66f, 0.84f, 0.97f),
-                                    float3(0.76f, 0.90f, 0.98f),
-                                    smoothstep(42.0f, 95.0f, dist)) +
-                               float3(0.46f, 0.31f, 0.12f) * sunScatter;
-        finalColor = lerp(finalColor, titleFogColor, titleFog);
+        finalColor = ApplyTitleAtmosphere(finalColor, input.worldPos,
+                                          GrassCamera, GrassLight.xyz);
     } else {
         float fogFactor = saturate((dist - 60.0f) / (400.0f - 60.0f)) * GrassCamera.w;
         finalColor = lerp(finalColor, float3(0.75f, 0.85f, 0.95f), fogFactor);
