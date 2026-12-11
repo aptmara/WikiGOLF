@@ -5,6 +5,8 @@
 
 #include "ResultScene.h"
 #include "TitleScene.h"
+#include "TitleMenuSheet.h"
+#include "title_cinematic/TitleMenuTouch.h"
 #include "TitleSceneSupport.h"
 #include "title_cinematic/TitleCinematicDirector.h"
 #include "../../audio/AudioSystem.h"
@@ -69,7 +71,7 @@ void TitleScene::Render(core::GameContext &ctx) {
   ctx.textRenderer->BeginDraw();
   D2D1_RECT_F rect = {0, 0, ctx.textRenderer->GetWidth(), ctx.textRenderer->GetHeight()};
   ctx.textRenderer->RenderImage(srv, rect);
-  const float fade = std::clamp(m_introFadeTime / 0.65f, 0.0f, 1.0f);
+  const float fade = std::clamp(m_introFadeTime / 0.35f, 0.0f, 1.0f);
   const float easedFade = fade * fade * (3.0f - 2.0f * fade);
   ctx.textRenderer->FillFullScreenRect({0.0f, 0.0f, 0.0f, easedFade});
   ctx.textRenderer->EndDraw();
@@ -96,7 +98,10 @@ void TitleScene::OnExit(core::GameContext &ctx) {
   }
   DestroyAllEntities(ctx);
   game::systems::ClearGrassField(ctx);
-  m_menuEntries.clear();
+  m_pendingLaunch = PendingLaunch::None;
+  m_launchElapsed = 0.0f;
+  m_menuTouch.reset();
+  m_menuSheet.reset();
 }
 
 void TitleScene::StopIntroAudio(core::GameContext &ctx) {

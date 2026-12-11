@@ -10,6 +10,7 @@
 #include "../../core/SceneManager.h"
 #include "../../ecs/World.h"
 #include "../components/UIButton.h"
+#include "../../graphics/TextRenderer.h"
 #include <functional>
 
 namespace game::systems {
@@ -53,8 +54,16 @@ public:
             return;
           }
 
-          bool inside = (mx >= btn.x && mx <= btn.x + btn.width &&
-                         my >= btn.y && my <= btn.y + btn.height);
+          // 傾けて描いたボタンは、マウスの位置を傾ける前の平面へ戻して判定する
+          float px = mx, py = my;
+          if (btn.perspectiveGroup != 0 && ctx.textRenderer) {
+            if (const auto *group =
+                    ctx.textRenderer->FindPerspectiveGroup(btn.perspectiveGroup)) {
+              group->Unproject(mx, my, px, py);
+            }
+          }
+          bool inside = (px >= btn.x && px <= btn.x + btn.width &&
+                         py >= btn.y && py <= btn.y + btn.height);
 
           if (inside) {
             if (lmbDown) {

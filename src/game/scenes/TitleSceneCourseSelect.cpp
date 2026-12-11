@@ -5,6 +5,7 @@
 
 #include "ResultScene.h"
 #include "TitleScene.h"
+#include "TitleMenuSheet.h"
 #include "TitleSceneSupport.h"
 #include "../../audio/AudioSystem.h"
 #include "../../core/GameContext.h"
@@ -289,6 +290,10 @@ void TitleScene::SetMainMenuVisible(core::GameContext& ctx, bool visible) {
       btn.visible = visible;
     }
   });
+  // 記事ページの紙ごと出し入れする（コース選択の間は隠す）
+  if (m_menuSheet) {
+    m_menuSheet->SetVisible(ctx, visible);
+  }
 }
 
 /**

@@ -9,6 +9,7 @@
 #include "BrushCache.h"
 #include "FontManager.h"
 #include "TextStyle.h"
+#include "UiPerspective.h"
 #include <DirectXMath.h>
 #include <d2d1_1.h>
 #include <d3d11.h>
@@ -81,6 +82,29 @@ public:
    *          仮想解像度でレターボックスされるが、これらは意図的にそれを迂回する。
    */
   void FillFullScreenRect(const DirectX::XMFLOAT4 &color);
+
+  /**
+   * @brief 傾けて描く UI のまとまりを登録します（id は 1 以上）。
+   * @details UIText / UIButton の perspectiveGroup に同じ id を入れると、
+   *          そのまとまりはこの設定で傾いて描かれ、当たり判定も傾きに合う。
+   */
+  void SetPerspectiveGroup(int id, const UiPerspective &group) {
+    m_perspectiveGroups[id] = group;
+  }
+  /** @brief 登録を消します（そのまとまりは傾けずに描かれる）。 */
+  void ClearPerspectiveGroup(int id) { m_perspectiveGroups.erase(id); }
+  /** @brief 登録された設定を返します。無ければ nullptr。 */
+  const UiPerspective *FindPerspectiveGroup(int id) const {
+    const auto it = m_perspectiveGroups.find(id);
+    return it == m_perspectiveGroups.end() ? nullptr : &it->second;
+  }
+  /**
+   * @brief まとまりの描画を始めます。以後の描画はオフスクリーンへ入る。
+   * @return 始められなかったとき false（そのまま画面へ描けばよい）。
+   */
+  bool BeginPerspectiveGroup(int id);
+  /** @brief オフスクリーンを傾けて画面へ貼り、描画先を戻します。 */
+  void EndPerspectiveGroup();
 
   /** @brief 角丸矩形を塗りつぶし */
   void FillRoundedRect(const D2D1_RECT_F &rect, float radius,
@@ -155,6 +179,45 @@ public:
                                                        const TextStyle &style,
                                                        float maxWidth);
 
+  /** @brief DrawTextBlock の細かい指定 */
+  struct TextBlockOptions {
+    float lineHeight = 0.0f;     ///< 行の高さ（0 = フォントの標準。CSS の line-height と同じく行の中央に文字を置く）
+    UINT32 boldStart = 0;        ///< 太字にする範囲の先頭（文字位置）
+    UINT32 boldLength = 0;       ///< 太字にする文字数（0 = 太字なし）
+    bool singleLineEllipsis = false; ///< 折り返さず、幅を超えたら末尾を … にする
+    bool anchorBaseline = false; ///< true なら rect.top を 1 行目のベースラインの位置として置く
+    bool measureOnly = false;    ///< true なら測るだけで描かない
+  };
+  /** @brief DrawTextBlock の結果（仮想解像度の寸法） */
+  struct TextBlockResult {
+    float width = 0.0f;
+    float height = 0.0f;
+    UINT32 lineCount = 0;
+  };
+  /**
+   * @brief 行の高さ・一部太字・省略記号を指定できる文字描画（UICustomDraw などから使う）。
+   * @details 折り返し幅は rect の幅。位置は rect の左上（anchorBaseline のときは 1 行目のベースライン）。
+   *          現在の変換（傾けるまとまりの中なら、その面）に従って描く。
+   */
+  TextBlockResult DrawTextBlock(const std::wstring &text, const D2D1_RECT_F &rect,
+                                const TextStyle &style,
+                                const TextBlockOptions &options = {});
+
+  /**
+   * @brief デバイス依存のリソース（ブラシ・レイヤー用の図形など）を作り置く側が、作り直しの要否を調べる番号。
+   * @details Shutdown のたびに増える。値が変わっていたら、作り置いたものを捨てて作り直す。
+   */
+  uint32_t ResourceGeneration() const { return m_resourceGeneration; }
+
+  /** @brief 自由な描画用: D2D の描画コンテキスト（BeginDraw の間だけ使う） */
+  ID2D1DeviceContext *GetD2DContext() const { return m_d2dContext.Get(); }
+  /** @brief 自由な描画用: D2D ファクトリ（ジオメトリ作成） */
+  ID2D1Factory1 *GetD2DFactory() const { return m_d2dFactory.Get(); }
+  /** @brief 自由な描画用: 色のブラシ（キャッシュ付き。呼び出し側で解放しない） */
+  ID2D1SolidColorBrush *GetSolidBrush(const D2D1_COLOR_F &color) {
+    return m_brushCache.GetBrush(color);
+  }
+
   /** @brief 画面サイズ取得 */
   float GetWidth() const { return core::kVirtualScreenWidth; }
   float GetHeight() const { return core::kVirtualScreenHeight; }
@@ -210,6 +273,14 @@ private:
                                            float maxWidth, float maxHeight);
 
   ComPtr<IDXGISwapChain> m_swapChain;
+
+  // 傾けて描く UI のまとまり
+  std::unordered_map<int, UiPerspective> m_perspectiveGroups;
+  ComPtr<ID2D1Bitmap1> m_groupBitmap;   ///< まとまりを描くオフスクリーン（使い回す）
+  ComPtr<ID2D1Image> m_groupPrevTarget;
+  D2D1_MATRIX_3X2_F m_groupPrevTransform = D2D1::Matrix3x2F::Identity();
+  D2D1_TEXT_ANTIALIAS_MODE m_groupPrevAA = D2D1_TEXT_ANTIALIAS_MODE_CLEARTYPE;
+  int m_activeGroupId = 0;  ///< 描いている最中のまとまりの id（0 なら無し。登録の入れ替えに耐えるよう、要素へのポインタは持たない）
 
   // D2D 1.1 オブジェクト
   ComPtr<ID2D1Factory1> m_d2dFactory;
@@ -351,6 +422,16 @@ private:
   static constexpr size_t kMaxRasterCacheEntries = 160;
   static constexpr size_t kMaxRasterCacheBytes = 24u * 1024u * 1024u;
   size_t m_rasterCacheBytes = 0;
+  uint32_t m_resourceGeneration = 0;
+  /// DrawTextBlock が組んだ TextLayout の作り置き（同じ文・同じ指定なら使い回す）
+  struct BlockLayoutEntry {
+    ComPtr<IDWriteTextLayout> layout;
+    float baseline = 0.0f;
+    float width = 0.0f;
+    float height = 0.0f;
+    UINT32 lineCount = 0;
+  };
+  std::unordered_map<std::wstring, BlockLayoutEntry> m_blockLayoutCache;
 
   uint64_t m_frameCounter = 0;
 

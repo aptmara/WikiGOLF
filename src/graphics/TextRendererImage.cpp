@@ -169,7 +169,11 @@ void TextRenderer::DrawImageBitmap(
     return;
   }
 
-  const auto virtualToScreen = ComputeVirtualToScreenTransform();
+  // 呼び出し時点の変換を基準にする（傾けた組の中でも、終わったあとにその変換へ戻せる）
+  D2D1_MATRIX_3X2_F baseRaw;
+  m_d2dContext->GetTransform(&baseRaw);
+  const D2D1::Matrix3x2F virtualToScreen(baseRaw._11, baseRaw._12, baseRaw._21, baseRaw._22,
+                                         baseRaw._31, baseRaw._32);
   if (grayscaleTint) {
     // 色ごとに一度だけ変換した画像を使い、エフェクトを毎回通さない
     if (ID2D1Bitmap1 *tinted = GetOrCreateTintedBitmap(bitmap, tintColor)) {

@@ -32,7 +32,7 @@ cbuffer GrassFrame : register(b5) {
     float4 GrassTrampleOrigin;   /**< xy: 踏み跡の窓の原点、zw: 前フレームの原点 */
     float4 GrassTrampleBall;     /**< xyz: ボール位置、w: 接地(1/0) */
     float4 GrassTrampleBallPrev; /**< xyz: 前フレームのボール位置、w: 押し倒す半径 */
-    float4 GrassTrampleMotion;   /**< xy: ボールの水平速度、z: 減衰率 */
+    float4 GrassTrampleMotion;   /**< xy: ボールの水平速度、z: 減衰率、w: 倒す強さの倍率 */
     float4 GrassFrustum[6];      /**< ジッター無しの視錐台平面（ワールド） */
     float4 GrassLayerA[2];       /**< x: タイルの一辺、y: r0、z: 最大距離、w: 消えていく幅 */
     float4 GrassLayerB[2];       /**< x: 葉の最大の高さ、y: LOD 段数、z: LOD0 のシュート数、w: 有効(1/0) */

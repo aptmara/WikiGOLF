@@ -7,6 +7,7 @@
 #include "../../core/GameContext.h"
 #include "../../core/Profiler.h"
 #include "../../graphics/TextRenderer.h"
+#include "../components/UICustomDraw.h"
 #include "../components/UIImage.h"
 #include "../components/UIText.h"
 #include <algorithm>
@@ -42,18 +43,25 @@ public:
       ecs::Entity entity = 0;
       const components::UIText *text = nullptr;
       const components::UIImage *image = nullptr;
+      const components::UICustomDraw *custom = nullptr;
     };
     std::vector<RenderItem> items;
     ctx.world.Query<components::UIText>().Each(
         [&](ecs::Entity e, const components::UIText &ui) {
           if (ui.visible) {
-            items.push_back({ui.layer, 1, e, &ui, nullptr});
+            items.push_back({ui.layer, 1, e, &ui, nullptr, nullptr});
           }
         });
     ctx.world.Query<components::UIImage>().Each(
         [&](ecs::Entity e, const components::UIImage &ui) {
           if (ui.visible && ui.HasTexture()) {
-            items.push_back({ui.layer, 0, e, nullptr, &ui});
+            items.push_back({ui.layer, 0, e, nullptr, &ui, nullptr});
+          }
+        });
+    ctx.world.Query<components::UICustomDraw>().Each(
+        [&](ecs::Entity e, const components::UICustomDraw &ui) {
+          if (ui.visible && ui.draw) {
+            items.push_back({ui.layer, 2, e, nullptr, nullptr, &ui});
           }
         });
 
@@ -73,7 +81,24 @@ public:
     size_t rasterHits = 0;
     size_t directDraws = 0;
 
+    // 傾けて描くまとまりは、層の順に並んだ連続する範囲ごとにオフスクリーンへ描いて貼る
+    int activeGroup = 0;
+    auto switchGroup = [&](int group) {
+      if (group == activeGroup) return;
+      if (activeGroup != 0) m_renderer.EndPerspectiveGroup();
+      activeGroup = 0;
+      if (group != 0 && m_renderer.BeginPerspectiveGroup(group)) activeGroup = group;
+    };
+
     for (const auto &item : items) {
+      switchGroup(item.text    ? (item.text->fullScreenCover ? 0 : item.text->perspectiveGroup)
+                  : item.image ? item.image->perspectiveGroup
+                  : item.custom ? item.custom->perspectiveGroup
+                                : 0);
+      if (item.custom) {
+        item.custom->draw(m_renderer);
+        continue;
+      }
       if (item.image) {
         const auto *image = item.image;
         const float width = image->width > 0.0f ? image->width : 100.0f;
@@ -138,6 +163,8 @@ public:
         ++directDraws;
       }
     }
+
+    switchGroup(0);
 
     // 破棄・非表示になったエンティティの安定度追跡データを間引く
     for (auto it = m_entityStates.begin(); it != m_entityStates.end();) {

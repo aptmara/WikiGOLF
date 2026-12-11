@@ -531,26 +531,26 @@ void RenderGrassField(core::GameContext &ctx, const GrassFieldFrameInput &input)
   }
 
   PROFILE_SCOPE("RenderSystem.Grass");
-  if (!isTitleShowcase) {
+  // タイトル演出でも、重い環境では負荷に応じて全密度の範囲を狭める（60fps 目標）。
+  // 目標を 15ms に緩めると重い場面で 16.6ms を超えるフレームが増えたので、本編と同じ値にする。
+  const GrassGpuLoadTarget loadTarget;
 #ifdef WIKIGOLF_DEBUG_TOOLS
-    // 計測用: WIKIGOLF_DEBUG_GRASS_FULL=1 で負荷による自動の間引きを止め、常に全密度で描く
-    static const bool s_debugGrassFull = [] {
-      char *value = nullptr;
-      size_t length = 0;
-      const bool enabled = _dupenv_s(&value, &length, "WIKIGOLF_DEBUG_GRASS_FULL") == 0 &&
-                           value && value[0] == '1';
-      std::free(value);
-      return enabled;
-    }();
-    if (!s_debugGrassFull) {
-      UpdateGrassGpuLoad(state->load, ctx.graphics.GetLatestGpuFrameMs());
-    }
-#else
-    UpdateGrassGpuLoad(state->load, ctx.graphics.GetLatestGpuFrameMs());
-#endif
+  // 計測用: WIKIGOLF_DEBUG_GRASS_FULL=1 で負荷による自動の間引きを止め、常に全密度で描く
+  static const bool s_debugGrassFull = [] {
+    char *value = nullptr;
+    size_t length = 0;
+    const bool enabled = _dupenv_s(&value, &length, "WIKIGOLF_DEBUG_GRASS_FULL") == 0 &&
+                         value && value[0] == '1';
+    std::free(value);
+    return enabled;
+  }();
+  if (!s_debugGrassFull) {
+    UpdateGrassGpuLoad(state->load, ctx.graphics.GetLatestGpuFrameMs(), loadTarget);
   }
-  const float distanceScale =
-      isTitleShowcase ? 1.0f : GrassDistanceScaleForBudget(state->load.budgetScale);
+#else
+  UpdateGrassGpuLoad(state->load, ctx.graphics.GetLatestGpuFrameMs(), loadTarget);
+#endif
+  const float distanceScale = GrassDistanceScaleForBudget(state->load.budgetScale);
 
   const float time = ctx.time;
   const XMFLOAT4 &camera = input.cameraPosition;
@@ -562,10 +562,14 @@ void RenderGrassField(core::GameContext &ctx, const GrassFieldFrameInput &input)
   XMFLOAT3 ball = {camera.x, camera.y, camera.z};
   bool touching = false;
   XMFLOAT2 ballVelocity = {0.0f, 0.0f};
+  float trampleRadius = kTrampleRadius;
+  float trampleStrength = 1.0f;
   if (const auto *trample = world.GetGlobal<components::GrassTrampleInput>()) {
     ball = trample->position;
     touching = trample->touching;
     ballVelocity = trample->velocity;
+    trampleRadius = trample->radius;
+    trampleStrength = trample->strength;
   }
   const XMFLOAT2 trampleOrigin =
       SnapOrigin(ball.x, ball.z, kTrampleTexelSize, kTrampleResolution);
@@ -633,9 +637,10 @@ void RenderGrassField(core::GameContext &ctx, const GrassFieldFrameInput &input)
                                  state->trampleOrigin.x, state->trampleOrigin.y);
   frame.trampleBall = XMFLOAT4(ball.x, ball.y, ball.z, touching ? 1.0f : 0.0f);
   frame.trampleBallPrev = XMFLOAT4(state->previousBall.x, state->previousBall.y,
-                                   state->previousBall.z, kTrampleRadius);
+                                   state->previousBall.z, trampleRadius);
   frame.trampleMotion = XMFLOAT4(ballVelocity.x, ballVelocity.y,
-                                 std::exp(-deltaTime / kTrampleRecoverySeconds), 0.0f);
+                                 std::exp(-deltaTime / kTrampleRecoverySeconds),
+                                 trampleStrength);
   ExtractFrustumPlanes(input.cullViewProjection, frame.frustum);
 
   std::array<uint32_t, kGrassLayerCount> lodCounts{};

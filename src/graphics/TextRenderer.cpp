@@ -206,10 +206,15 @@ void TextRenderer::Shutdown() {
   m_srvBitmapCache.clear();
   m_tintedBitmapCache.clear();
   m_layoutCache.clear();
+  m_blockLayoutCache.clear();
+  ++m_resourceGeneration;
   m_rasterCache.clear();
   m_rasterCacheBytes = 0;
   m_fontManager.Shutdown();
   m_imageColorMatrixEffect.Reset();
+  m_groupBitmap.Reset();
+  m_groupPrevTarget.Reset();
+  m_activeGroupId = 0;
   m_d2dContext.Reset();
   m_dwriteFactory.Reset();
   m_wicFactory.Reset();
@@ -226,6 +231,61 @@ void TextRenderer::BeginDraw() {
     }
     m_drawRefCount++;
   }
+}
+
+bool TextRenderer::BeginPerspectiveGroup(int id) {
+  if (!m_d2dContext || m_activeGroupId != 0) return false;
+  const UiPerspective *group = FindPerspectiveGroup(id);
+  if (!group) return false;
+  const D2D1_RECT_F &b = group->bounds;
+  const float scale = ComputeUniformScale();
+  const UINT32 pxW = static_cast<UINT32>(std::ceil((b.right - b.left) * scale));
+  const UINT32 pxH = static_cast<UINT32>(std::ceil((b.bottom - b.top) * scale));
+  if (pxW == 0 || pxH == 0) return false;
+
+  if (!m_groupBitmap || m_groupBitmap->GetPixelSize().width != pxW ||
+      m_groupBitmap->GetPixelSize().height != pxH) {
+    m_groupBitmap.Reset();
+    const D2D1_BITMAP_PROPERTIES1 props = D2D1::BitmapProperties1(
+        D2D1_BITMAP_OPTIONS_TARGET,
+        D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+    if (FAILED(m_d2dContext->CreateBitmap(D2D1::SizeU(pxW, pxH), nullptr, 0, &props,
+                                          &m_groupBitmap))) {
+      LOG_WARN("TextRenderer", "BeginPerspectiveGroup: CreateBitmap failed ({}x{})",
+               pxW, pxH);
+      return false;
+    }
+  }
+
+  m_d2dContext->GetTarget(&m_groupPrevTarget);
+  m_d2dContext->GetTransform(&m_groupPrevTransform);
+  m_groupPrevAA = m_d2dContext->GetTextAntialiasMode();
+  m_d2dContext->SetTarget(m_groupBitmap.Get());
+  m_d2dContext->Clear(D2D1::ColorF(0, 0, 0, 0));
+  // 透明な下地へ描くので ClearType は使えない（RenderTextCached と同じ理由）
+  m_d2dContext->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+  m_d2dContext->SetTransform(D2D1::Matrix3x2F::Translation(-b.left, -b.top) *
+                             D2D1::Matrix3x2F::Scale(scale, scale));
+  m_activeGroupId = id;
+  return true;
+}
+
+void TextRenderer::EndPerspectiveGroup() {
+  if (!m_d2dContext || m_activeGroupId == 0) return;
+  const UiPerspective *found = FindPerspectiveGroup(m_activeGroupId);
+  const UiPerspective group = found ? *found : UiPerspective{};
+  m_activeGroupId = 0;
+  m_d2dContext->SetTarget(m_groupPrevTarget.Get());
+  m_groupPrevTarget.Reset();
+  m_d2dContext->SetTransform(m_groupPrevTransform);
+  m_d2dContext->SetTextAntialiasMode(m_groupPrevAA);
+
+  // 仮想座標の bounds へ貼り、平面上の点を傾けて写す（その後に画面への拡大がかかる）
+  const D2D1_MATRIX_4X4_F perspective = group.Matrix();
+  if (!found) return;  // 描いている間に登録が消えた。貼らずに戻すだけ
+  m_d2dContext->DrawBitmap(m_groupBitmap.Get(), &group.bounds, 1.0f,
+                           D2D1_INTERPOLATION_MODE_LINEAR, nullptr, // 透視変形では線形まで
+                           &perspective);
 }
 
 void TextRenderer::EndDraw() {

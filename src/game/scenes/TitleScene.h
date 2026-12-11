@@ -7,7 +7,9 @@
 #include "../../core/Scene.h"
 #include "../../ecs/Entity.h"
 #include "../../graphics/TextStyle.h"
+#include "title_cinematic/TitleGlobeSpin.h"
 #include <DirectXMath.h>
+#include <array>
 #include <atomic>
 #include <vector>
 #include <string>
@@ -20,7 +22,10 @@ namespace game::scenes {
 
 namespace title_cinematic {
 class TitleCinematicDirector;
+class TitleMenuTouch;
+class TitleMenuRobot;
 }
+class TitleMenuSheet;
 
 /**
  * @brief ゲームのタイトル画面シーンクラス
@@ -64,18 +69,6 @@ private:
   ecs::Entity m_shadowFocusEntity = 0; /**< シャドウマップ注視点*/
 
   // --- メニュー UI ---
-  /**
-   * @brief メニュー項目 1 つ分の状態
-   * @note UIText エンティティ + ホバーアニメーション制御
-*/
-  struct MenuEntry {
-    ecs::Entity entity;          /**< UIText エンティティ (背景・ラベル)*/
-    ecs::Entity iconEntity = 0;  /**< UIText エンティティ (アイコン)*/
-    std::wstring label;          /**< ラベル文字列*/
-    float baseY;                 /**< Y 座標ベース値*/
-    bool isHovered = false;      /**< ホバー状態*/
-  };
-  std::vector<MenuEntry> m_menuEntries;
 
   // --- 演出制御 ---
   float m_time = 0.0f;
@@ -108,6 +101,35 @@ private:
   bool m_startConnectionChecking = false; /**< 通常スタート前の接続確認中かどうか*/
   float m_startConnectionElapsed = 0.0f;  /**< 通常スタート接続確認の経過秒数*/
   bool m_oniMode = false;
+  /** @brief メニューの「記事ページ」（リンクの帯・白い輪・決定時の白い光）*/
+  std::unique_ptr<TitleMenuSheet> m_menuSheet;
+  /** @brief メニュー中にマウスで芝と木に触れる遊び（メニューに入ったときに作る） */
+  std::unique_ptr<title_cinematic::TitleMenuTouch> m_menuTouch;
+  /** @brief メニュー中に画面の右下でゴルフをするロボット（作るのはメニューに入ってから。shared_ptr は不完全型のまま破棄できるため） */
+  std::shared_ptr<title_cinematic::TitleMenuRobot> m_menuRobot;
+  /** @brief マウスで回せる地球儀の向き（メニューに入ったときに導入の終わりの向きを引き継ぐ） */
+  title_cinematic::TitleGlobeSpin m_globeSpin;
+  /**
+   * @brief 地球儀の回転と、芝と木に触れる遊びを 1 フレーム進めます。
+   * @param pointerActive マウスで地球儀・芝・木に触れてよいとき true
+   * @param grabAllowed 地球儀をつかんでいる間は紙の上へ出ても回し続けてよいとき true
+   */
+  void UpdateMenuTouch(core::GameContext &ctx, bool pointerActive, bool grabAllowed = false);
+  /** @brief 撮影用（WIKIGOLF_TITLE_DEBUG_GLOBE）に、地球儀をなでるマウス位置を返します。 */
+  bool DebugGlobePointer(core::GameContext &ctx, float &outX, float &outY) const;
+
+  // --- 決定時の打ち出し演出 ---
+  enum class PendingLaunch { None, NewGame, Daily, Tutorial };
+  PendingLaunch m_pendingLaunch = PendingLaunch::None;
+  float m_launchElapsed = 0.0f;
+
+  /** @brief メニューの action を実行します（クリックと Enter キーの共通処理）。*/
+  void HandleMenuAction(core::GameContext &ctx, const std::string &action,
+                        bool &startDailyChallenge, bool &startTutorial,
+                        bool &exitGame);
+
+  /** @brief 打ち出し演出を経たあとの、実際のシーン切り替えを行います。*/
+  void ExecuteLaunch(core::GameContext &ctx, PendingLaunch launch);
 
   /**
    * @brief スタートアップロード完了時の処理を行います。
@@ -182,6 +204,7 @@ private:
 #ifdef WIKIGOLF_DEBUG_TOOLS
   bool m_debugCourseAutoChecked = false; /**< 計測用の自動コース指定を一度だけ見る */
   bool m_debugCourseAutoStart = false;   /**< 確認が通ったら自動でスタートする */
+  bool m_debugLaunchChecked = false;     /**< WIKIGOLF_TITLE_DEBUG_LAUNCH を読み済みか */
 
   /**
    * @brief 計測用に、環境変数のページでコース選択を確認まで進めます。

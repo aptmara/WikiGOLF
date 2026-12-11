@@ -29,6 +29,8 @@ struct UIImage {
 
   bool visible = true; ///< 表示可否
   int layer = 0;       ///< レイヤー（大きいほど前面）
+  /** @brief 傾けて描くまとまりの番号（0 = 傾けない。TextRenderer::SetPerspectiveGroup） */
+  int perspectiveGroup = 0;
 
   /** @brief テクスチャを持っているか*/
   bool HasTexture() const { return textureSRV != nullptr || !texturePath.empty(); }

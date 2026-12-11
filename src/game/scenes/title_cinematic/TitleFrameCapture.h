@@ -75,7 +75,7 @@ private:
   bool m_audioFlushed = false;
   float m_fps = 30.0f;
   float m_timelineTime = 0.0f;
-  float m_autoExitDuration = 20.0f;
+  float m_autoExitDuration = 23.0f;
   std::filesystem::path m_outputDir;
   std::vector<float> m_keyframeTimes;
   size_t m_nextKeyframeIndex = 0;

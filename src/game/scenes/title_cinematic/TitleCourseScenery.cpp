@@ -716,6 +716,81 @@ void PopulateTitleCourseScenery(
     }
   }
 
+  // メニュー背景用の木。IsPlacementClear を通さず、専用の簡単な除外だけ行う。
+  // species: 0=oak, 1=cypress, 2=pine
+  struct BackdropSpot {
+    float x;
+    float z;
+    int species;
+    float scale;
+  };
+  constexpr std::array<BackdropSpot, 11> kMenuBackdropSpots = {{
+      // 右側: 手前から奥へ層になるように
+      {17.5f, 20.0f, 1, 1.5f},  // 右端で画面を縁取る
+      {14.0f, 23.5f, 0, 1.25f},  // 球に重ならないよう右へ寄せる
+      {18.0f, 26.0f, 0, 1.3f},
+      {13.0f, 30.0f, 2, 1.4f},
+      {8.0f, 36.0f, 1, 1.3f},
+      {20.0f, 33.0f, 1, 1.5f},
+      {15.0f, 40.0f, 0, 1.5f},
+      {11.0f, 47.0f, 2, 1.6f},
+      // 左側: グリーンと旗の後ろ
+      {-12.0f, 33.0f, 0, 1.3f},
+      {-16.0f, 39.0f, 1, 1.5f},
+      {-8.0f, 45.0f, 2, 1.5f},
+  }};
+  const auto isBackdropClear = [](float x, float z) {
+    if (z < 12.0f) {
+      return false;
+    }
+    const auto nearPoint = [&](float cx, float cz, float r) {
+      const float dx = x - cx;
+      const float dz = z - cz;
+      return dx * dx + dz * dz < r * r;
+    };
+    // バンカー / グリーン / 旗
+    return !(nearPoint(6.2f, 18.2f, 6.0f) || nearPoint(-5.8f, 21.6f, 8.0f) ||
+             nearPoint(-7.2f, 21.0f, 8.0f));
+  };
+  for (size_t i = 0; i < kMenuBackdropSpots.size(); ++i) {
+    const auto &spot = kMenuBackdropSpots[i];
+    if (!isBackdropClear(spot.x, spot.z)) {
+      continue;
+    }
+    const float idxF = static_cast<float>(i) + 101.0f;
+    const float h1 = std::fmod(std::sin(idxF * 12.9898f) * 43758.5453f, 1.0f);
+    const float u1 = h1 < 0.0f ? (h1 + 1.0f) : h1;
+    const float h2 = std::fmod(std::sin(idxF * 78.233f) * 29731.137f, 1.0f);
+    const float u2 = h2 < 0.0f ? (h2 + 1.0f) : h2;
+    const float scale = spot.scale * (0.92f + 0.16f * u1);
+    const float groundY =
+        SampleGroundHeight(ctx, spot.x, spot.z, layout.terrainOffsetY);
+
+    const auto e = owner.Create(ctx.world);
+    auto &tr = ctx.world.Add<components::Transform>(e);
+    tr.position = {spot.x, groundY, spot.z};
+    tr.scale = {scale, scale, scale};
+    XMStoreFloat4(&tr.rotation,
+                  XMQuaternionRotationRollPitchYaw(0.0f, u2 * 2.0f * kPi, 0.0f));
+
+    auto &mr = ctx.world.Add<components::MeshRenderer>(e);
+    mr.mesh = (spot.species == 0)   ? oakMesh
+              : (spot.species == 1) ? cypressMesh
+                                    : pineMesh;
+    mr.shader = sceneryShader;
+    mr.color = {0.90f + 0.18f * u1, 0.94f + 0.12f * u2, 0.88f + 0.16f * u1,
+                1.0f};
+    mr.customFlags = {1.0f, 0.0f, 0.0f, 0.0f};
+    mr.castShadow = true;
+    mr.isTransparent = false;
+    mr.boundsScale = 2.5f;
+    mr.keepsVisibleAtDistance = true;
+    mr.isVisible = true;
+    if (outFoliageEntities) {
+      outFoliageEntities->push_back(e);
+    }
+  }
+
   constexpr std::array<XMFLOAT2, 4> kFlagPositions = {
       {{-5.2f, -48.5f}, {-5.6f, -25.0f}, {8.5f, -15.5f}, {-7.2f, 21.0f}}};
   for (const auto &fp : kFlagPositions) {

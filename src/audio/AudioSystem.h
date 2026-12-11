@@ -69,6 +69,9 @@ public:
   /** @brief ラベル付き一回再生音声を停止 */
   void StopOneShot(const std::string &label);
 
+  /** @brief ラベル付き一回再生音声を、seconds 秒かけて小さくしてから止める */
+  void FadeOutOneShot(const std::string &label, float seconds);
+
   /**
    * @brief BGMを再生（ループ）
    * @param name ファイル名

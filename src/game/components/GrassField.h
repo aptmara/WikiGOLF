@@ -68,6 +68,10 @@ struct GrassTrampleInput {
   bool airborne = false;
   /** 空中で最後に測った落下の速さ[m/s] */
   float fallSpeed = 0.0f;
+  /** 押し倒す半径[m]（ボールは 0.45。タイトルのマウスはもっと広い） */
+  float radius = 0.45f;
+  /** 押し倒す強さの倍率（ボールは 1。遠くから見るタイトルのマウスは強める） */
+  float strength = 1.0f;
 };
 
 /** @brief 芝を揺らす出来事の種類（GrassFieldVS.hlsl の GRASS_IMPULSE_* と同じ値） */

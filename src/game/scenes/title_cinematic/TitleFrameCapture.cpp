@@ -105,9 +105,9 @@ TitleFrameCapture::TitleFrameCapture() {
     m_keyframeTimes = ParseTimesList(timesEnv);
   }
   if (m_keyframeTimes.empty()) {
-    m_keyframeTimes = {0.40f, 1.50f, 2.70f, 3.60f,  4.15f,  4.65f,
-                       5.40f, 5.85f, 6.50f, 7.20f,  8.10f,  8.65f,
-                       9.70f, 10.45f, 12.20f, 13.80f, 15.60f, 17.65f};
+    m_keyframeTimes = {0.40f, 1.50f, 2.70f, 3.40f, 4.50f, 5.70f, 6.60f,
+                       7.15f, 7.65f, 8.40f, 8.85f, 9.50f, 10.20f, 11.10f,
+                       11.65f, 12.70f, 13.45f, 15.20f, 16.80f, 18.60f, 20.65f};
   }
   LOG_INFO("TitleCapture",
            "Capture enabled mode={} fps={:.1f} autoExit={} duration={:.2f}s",

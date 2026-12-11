@@ -496,6 +496,101 @@ void TextRenderer::DrawTextCore(const std::wstring &text,
   }
 }
 
+TextRenderer::TextBlockResult
+TextRenderer::DrawTextBlock(const std::wstring &text, const D2D1_RECT_F &rect,
+                            const TextStyle &style,
+                            const TextBlockOptions &options) {
+  TextBlockResult result;
+  if (!m_d2dContext || !m_dwriteFactory || text.empty()) return result;
+  IDWriteTextFormat *format =
+      m_fontManager.GetFormat(style.fontFamily, style.fontSize, style.align);
+  if (!format) return result;
+
+  const float maxWidth = (std::max)(1.0f, rect.right - rect.left);
+
+  // 同じ文・同じ指定なら、組んだ TextLayout を使い回す（毎フレーム作り直さない）
+  std::wstring key = text;
+  key.push_back(L'\x1');
+  key += std::to_wstring(style.fontSize);
+  key.push_back(L'|');
+  key += std::to_wstring(maxWidth);
+  key.push_back(L'|');
+  key += std::to_wstring(options.lineHeight);
+  key.push_back(L'|');
+  key += std::to_wstring(options.boldStart);
+  key.push_back(L'|');
+  key += std::to_wstring(options.boldLength);
+  key.push_back(L'|');
+  key += std::to_wstring(static_cast<int>(style.align));
+  key.push_back(options.singleLineEllipsis ? L'E' : L'W');
+  key += std::wstring(style.fontFamily.begin(), style.fontFamily.end());
+
+  float baseline = 0.0f;
+  ComPtr<IDWriteTextLayout> layout;
+  if (auto it = m_blockLayoutCache.find(key); it != m_blockLayoutCache.end()) {
+    layout = it->second.layout;
+    baseline = it->second.baseline;
+    result.width = it->second.width;
+    result.height = it->second.height;
+    result.lineCount = it->second.lineCount;
+  } else {
+    if (FAILED(m_dwriteFactory->CreateTextLayout(
+            text.c_str(), static_cast<UINT32>(text.length()), format, maxWidth,
+            10000.0f, &layout))) {
+      return result;
+    }
+    if (options.boldLength > 0) {
+      layout->SetFontWeight(DWRITE_FONT_WEIGHT_BOLD,
+                            DWRITE_TEXT_RANGE{options.boldStart, options.boldLength});
+    }
+    if (options.singleLineEllipsis) {
+      layout->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+      ComPtr<IDWriteInlineObject> sign;
+      if (SUCCEEDED(m_dwriteFactory->CreateEllipsisTrimmingSign(layout.Get(), &sign))) {
+        const DWRITE_TRIMMING trimming{DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};
+        layout->SetTrimming(&trimming, sign.Get());
+      }
+    }
+
+    // 1 行目の標準の高さとベースラインを測り、CSS の line-height と同じ「行の中央」に揃える
+    {
+      UINT32 count = 0;
+      layout->GetLineMetrics(nullptr, 0, &count);
+      if (count > 0) {
+        std::vector<DWRITE_LINE_METRICS> lines(count);
+        if (SUCCEEDED(layout->GetLineMetrics(lines.data(), count, &count)) && count > 0) {
+          baseline = lines[0].baseline;
+          if (options.lineHeight > 0.0f) {
+            baseline += (options.lineHeight - lines[0].height) * 0.5f;
+          }
+        }
+      }
+    }
+    if (options.lineHeight > 0.0f) {
+      layout->SetLineSpacing(DWRITE_LINE_SPACING_METHOD_UNIFORM, options.lineHeight,
+                             baseline);
+    }
+    DWRITE_TEXT_METRICS metrics{};
+    layout->GetMetrics(&metrics);
+    result.width = metrics.widthIncludingTrailingWhitespace;
+    result.height = metrics.height;
+    result.lineCount = metrics.lineCount;
+
+    // 変わり続ける文字列で際限なく増えないよう上限を設ける
+    constexpr size_t kMaxBlockLayouts = 512;
+    if (m_blockLayoutCache.size() >= kMaxBlockLayouts) m_blockLayoutCache.clear();
+    m_blockLayoutCache[key] = {layout, baseline, result.width, result.height, result.lineCount};
+  }
+  if (options.measureOnly) return result;
+
+  ID2D1SolidColorBrush *brush = m_brushCache.GetBrush(style.color);
+  if (!brush) return result;
+  const float y = options.anchorBaseline ? rect.top - baseline : rect.top;
+  m_d2dContext->DrawTextLayout(D2D1::Point2F(rect.left, y), layout.Get(), brush,
+                               D2D1_DRAW_TEXT_OPTIONS_NONE);
+  return result;
+}
+
 void TextRenderer::RenderText(const std::wstring &text, float x, float y,
                               const TextStyle &style) {
   D2D1_RECT_F rect = D2D1::RectF(x, y, m_width, m_height);

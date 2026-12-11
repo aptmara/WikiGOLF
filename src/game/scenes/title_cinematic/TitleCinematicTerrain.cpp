@@ -184,6 +184,19 @@ BuildTitleCinematicTerrain(const TitleTerrainLayout &layout) {
         }
       }
 
+      // メニュー背景用の丘。右奥を持ち上げて層を作り、左奥は紙の右端付近を締める。
+      // グリーン・バンカー・旗・球の周りには届かない距離に置いている。
+      {
+        const float rdx = wx - 13.0f;
+        const float rdz = wz - 36.0f;
+        const float rDist = std::sqrt(rdx * rdx + rdz * rdz);
+        worldY += 2.2f * (1.0f - SmoothStep(3.0f, 11.5f, rDist));
+        const float ldx = wx + 14.0f;
+        const float ldz = wz - 42.0f;
+        const float lDist = std::sqrt(ldx * ldx + ldz * ldz);
+        worldY += 1.0f * (1.0f - SmoothStep(2.0f, 9.5f, lDist));
+      }
+
       data.heightMap[idx] =
           Lerp(worldY, originalWorldY, sanctuaryWeight) - layout.terrainOffsetY;
       data.materialMap[idx] = material;

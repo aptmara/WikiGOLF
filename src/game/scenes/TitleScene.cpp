@@ -5,6 +5,8 @@
 
 #include "ResultScene.h"
 #include "TitleScene.h"
+#include "TitleMenuSheet.h"
+#include "title_cinematic/TitleMenuTouch.h"
 #include "TitleSceneSupport.h"
 #include "title_cinematic/TitleFrameCapture.h"
 #include "../../audio/AudioSystem.h"
@@ -56,7 +58,9 @@ void TitleScene::OnEnter(core::GameContext &ctx) {
 
   m_time = 0.0f;
   m_introFadeTime = 0.0f;
-  m_menuEntries.clear();
+  m_menuTouch.reset();
+  m_menuRobot.reset();
+  m_menuSheet.reset();
   m_oniMode = false;
 
   // マウスカーソル表示

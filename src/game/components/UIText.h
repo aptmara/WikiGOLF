@@ -26,6 +26,8 @@ struct UIText {
     float opacity = 1.0f;       ///< スタイル全体へ適用する透明度（0.0-1.0）
     bool visible = true;        ///< 可視性（false なら描画スキップ）
     int layer = 0;              ///< レイヤー（大きいほど前面に描画）
+    /** @brief 傾けて描くまとまりの番号（0 = 傾けない。TextRenderer::SetPerspectiveGroup） */
+    int perspectiveGroup = 0;
 
     /**
      * @brief trueの場合、x/y/width/heightを無視し、style.bgColorで物理画面全体

@@ -34,6 +34,10 @@
 
 namespace game::scenes::title_cinematic {
 namespace {
+// メニュー表示中のカメラ（紙が左を覆うので、球と旗が右の空いた所に来るよう左へずらす）
+constexpr DirectX::XMFLOAT3 kMenuCamPos{0.0f, 4.20f, -12.0f};
+constexpr DirectX::XMFLOAT3 kMenuCamLook{-3.10f, 2.50f, 0.0f};
+constexpr float kMenuTurnStart = 17.10f;  // 左へ向き始める時刻（ロゴが退いた後）
 
 using namespace DirectX;
 
@@ -224,6 +228,7 @@ void TitleCinematicDirector::Initialize(core::GameContext &ctx,
   m_sceneClock = 0.0f;
   m_finished = false;
   m_clubTrailSamples.clear();
+  m_approachLightSamples.clear();
 
   m_introCover = m_owner.Create(ctx.world);
   auto &cover = ctx.world.Add<components::UIText>(m_introCover);
@@ -386,24 +391,39 @@ void TitleCinematicDirector::BuildTimelines(core::GameContext &ctx) {
     const float y = SampleGroundY(ctx, x, z) + eyeLift;
     m_camPosSpline.AddKey(time, {x, y, z});
     const float lz = z + lookAheadZ;
-    const float lx = PathCenterX(lz, teeX, teeZ);
+    const float lx = PathCenterX(lz, teeX, teeZ) +
+                     5.0f * (1.0f - Smooth(-4.85f, -2.70f, time));
     const float ly = SampleGroundY(ctx, lx, lz) + lookLift;
     m_camLookSpline.AddKey(time, {lx, ly, lz});
   };
-  addGlideBeat(-kLeadIn, -74.6f, 0.22f, 10.5f, 0.56f);
-  addGlideBeat(-0.85f, -67.8f, 0.16f, 11.0f, 0.50f);
-  addGlideBeat(0.30f, -59.2f, 0.14f, 11.5f, 0.48f);
+  addGlideBeat(-kLeadIn, -74.0f, 15.5f, 25.0f, 7.20f);
+  addGlideBeat(-4.35f, -72.8f, 13.4f, 25.0f, 5.00f);
+  addGlideBeat(-3.55f, -70.5f, 8.0f, 22.0f, 2.50f);
+  addGlideBeat(-2.75f, -67.5f, 3.25f, 17.0f, 1.10f);
+  addGlideBeat(-2.05f, -64.5f, 0.55f, 14.0f, 0.55f);
+  addGlideBeat(-0.85f, -60.6f, 0.16f, 11.0f, 0.50f);
+  addGlideBeat(0.30f, -55.1f, 0.14f, 11.5f, 0.48f);
   addGlideBeat(1.45f, -49.2f, 0.15f, 11.0f, 0.54f);
 
   const float x27 = PathCenterX(-43.4f, teeX, teeZ);
   m_camPosSpline.AddKey(2.65f, {x27, SampleGroundY(ctx, x27, -43.4f) + 0.38f, -43.4f});
   m_camLookSpline.AddKey(2.65f, {teeX + 0.10f, teeGroundY + 0.72f, teeZ + 1.2f});
 
-  m_camPosSpline.AddKey(3.95f, {teeX - 2.35f, teeGroundY + 1.02f, teeZ - 2.95f});
-  m_camLookSpline.AddKey(3.95f, {teeX + 0.35f, teeGroundY + 0.78f, teeZ + 1.60f});
-
-  m_camPosSpline.AddKey(4.70f, {-3.55f, teeGroundY + 1.85f, -40.30f});
-  m_camLookSpline.AddKey(4.70f, {-0.85f, 3.05f, -32.00f});
+  const float shotYaw = std::atan2(hit0.x - teeX, hit0.z - teeZ);
+  XMFLOAT3 golferOffset{};
+  XMStoreFloat3(&golferOffset, XMVector3Transform(
+      XMVectorSet(-0.9f, 0.0f, -0.4f, 0.0f), XMMatrixRotationY(shotYaw)));
+  const float golferX = teeX + golferOffset.x;
+  const float golferZ = teeZ + golferOffset.z;
+  const float golferY = SampleGroundY(ctx, golferX, golferZ);
+  m_camPosSpline.AddKey(3.55f, {teeX + 1.45f, teeGroundY + 0.50f, teeZ - 2.15f});
+  m_camLookSpline.AddKey(3.55f, {golferX, golferY + 1.05f, golferZ});
+  m_camPosSpline.AddKey(4.15f, {teeX + 1.30f, teeGroundY + 0.48f, teeZ - 1.90f});
+  m_camLookSpline.AddKey(4.15f, {golferX, golferY + 1.05f, golferZ});
+  m_camPosSpline.AddKey(4.55f, {teeX + 0.65f, teeGroundY + 0.85f, teeZ - 1.65f});
+  m_camLookSpline.AddKey(4.55f, {teeX - 0.25f, teeGroundY + 0.92f, teeZ + 0.85f});
+  m_camPosSpline.AddKey(5.10f, {teeX - 0.70f, teeGroundY + 1.70f, teeZ - 0.20f});
+  m_camLookSpline.AddKey(5.10f, {-1.35f, 2.60f, -35.40f});
 
   m_camPosSpline.AddKey(5.65f, {-2.20f, 3.05f, -37.80f});
   m_camLookSpline.AddKey(5.65f, {-0.35f, 3.90f, -30.60f});
@@ -426,11 +446,21 @@ void TitleCinematicDirector::BuildTimelines(core::GameContext &ctx) {
   m_camPosSpline.AddKey(12.10f, {-0.80f, 4.25f, -14.80f});
   m_camLookSpline.AddKey(12.10f, {0.0f, 2.95f, 0.0f});
 
-  m_camPosSpline.AddKey(13.55f, {-0.25f, 4.18f, -12.65f});
+  m_camPosSpline.AddKey(13.55f, {-0.25f, 4.18f, -11.25f});
   m_camLookSpline.AddKey(13.55f, {0.0f, 2.68f, 0.0f});
 
-  m_camPosSpline.AddKey(15.40f, {0.0f, 4.20f, -12.0f});
-  m_camLookSpline.AddKey(15.40f, {0.0f, 2.50f, 0.0f});
+  m_camPosSpline.AddKey(14.45f, {-0.08f, 4.05f, -9.80f});
+  m_camLookSpline.AddKey(14.45f, {0.0f, 2.70f, 0.0f});
+
+  m_camPosSpline.AddKey(15.10f, {0.0f, 4.05f, -9.80f});
+  m_camLookSpline.AddKey(15.10f, {0.0f, 2.65f, 0.0f});
+
+  m_camPosSpline.AddKey(17.40f, {0.0f, 4.20f, -12.0f});
+  m_camLookSpline.AddKey(17.40f, {0.0f, 2.50f, 0.0f});
+
+  // メニューへ向けて左を向く動きは、曲線に入れると前の区間まで揺れるので UpdateCamera で足す
+  m_camPosSpline.AddKey(19.00f, {0.0f, 4.20f, -12.0f});
+  m_camLookSpline.AddKey(19.00f, {0.0f, 2.50f, 0.0f});
 
   auto sceneryShader = ctx.resource.LoadShader(
       "TitleScenery", L"Assets/shaders/TitleSceneryVS.hlsl",
@@ -610,6 +640,19 @@ void TitleCinematicDirector::CreateArticlePages(core::GameContext &ctx) {
     sbMr.boundsScale = 12.0f;
     sbMr.keepsVisibleAtDistance = true;
     sbMr.isVisible = false;
+
+    page.previewEntity = m_owner.Create(ctx.world);
+    ctx.world.Add<components::Transform>(page.previewEntity);
+    auto &pvMr = ctx.world.Add<components::MeshRenderer>(page.previewEntity);
+    pvMr.mesh = searchQuadMesh;
+    pvMr.shader = pageShader;
+    pvMr.twoSided = true;
+    pvMr.castShadow = false;
+    pvMr.isTransparent = true;
+    pvMr.blendMode = components::BlendMode::Alpha;
+    pvMr.boundsScale = 12.0f;
+    pvMr.keepsVisibleAtDistance = true;
+    pvMr.isVisible = false;
   }
   const auto tileMesh = GetOrCreateArticleSphereTileMesh(ctx);
   struct HeroWindow {
@@ -694,6 +737,7 @@ void TitleCinematicDirector::CreateRibbonsAndPond(core::GameContext &ctx) {
       L"Assets/shaders/TitleRibbonPS.hlsl");
 
   m_ballRibbon = CreateRibbonStrip(ctx, 144, ribbonShader);
+  m_approachLightTrail = CreateRibbonStrip(ctx, 48, ribbonShader);
   m_knowledgeNetwork.vertices.resize(30 * 4);
   std::vector<uint32_t> networkIndices;
   networkIndices.reserve(30 * 6);
@@ -1026,6 +1070,11 @@ void TitleCinematicDirector::CreateShardsAndParticles(core::GameContext &ctx) {
   m_shotImpactFlash = makeParticle(game::particle::shape::kNone,
                                   game::particle::variant::kCrossStar,
                                   {1.8f, 1.55f, 0.85f, 0.0f});
+  m_ballBirthHalo = makeParticle(game::particle::shape::kImpactHalo, 0.0f,
+                                 {1.35f, 1.15f, 0.70f, 0.0f});
+  m_approachGlow = makeParticle(game::particle::shape::kNone,
+                                game::particle::variant::kCrossStar,
+                                {1.65f, 1.32f, 0.72f, 0.0f});
   m_shotImpactStreaks.clear();
   for (int i = 0; i < 28; ++i) {
     m_shotImpactStreaks.push_back(makeParticle(
@@ -1981,7 +2030,7 @@ void TitleCinematicDirector::UpdateSunShafts(core::GameContext &ctx, float t,
     if (isMenuIdle) {
       shaftEnv = (s >= 5) ? 0.68f : 0.0f;
     } else if (s < 3) {
-      shaftEnv = Smooth(-1.0f, 0.45f, t) * (1.0f - Smooth(2.75f, 3.95f, t));
+      shaftEnv = Smooth(-4.65f, -3.55f, t) * (1.0f - Smooth(2.75f, 3.95f, t));
     } else if (s < 5) {
       shaftEnv = Smooth(5.2f, 6.4f, t) * (1.0f - Smooth(9.4f, 10.8f, t)) * 0.95f;
     } else {
@@ -2124,7 +2173,7 @@ bool TitleCinematicDirector::Update(core::GameContext &ctx, float dt) {
   const float prevT = m_time - kLeadIn;
   m_time = std::min(m_time + dt, kDuration);
   if (auto *cover = ctx.world.Get<components::UIText>(m_introCover)) {
-    cover->opacity = 1.0f - Smooth(0.15f, 2.20f, m_time);
+    cover->opacity = 1.0f - Smooth(0.0f, 0.85f, m_time);
     cover->visible = cover->opacity > 0.0f;
   }
   const float t = m_time - kLeadIn;
@@ -2211,7 +2260,7 @@ bool TitleCinematicDirector::Update(core::GameContext &ctx, float dt) {
         trackFocus.z + (0.0f - trackFocus.z) * focusMix};
   }
 
-  UpdateUiChoreography(ctx, t, false);
+  UpdateUiChoreography(ctx, t - kUiDelay, false);
 
   if (m_time >= kDuration) {
     m_biomes.Reset(ctx);
@@ -2239,6 +2288,15 @@ void TitleCinematicDirector::UpdateCamera(core::GameContext &ctx, float t) {
   const auto lookSample = m_camLookSpline.EvaluateCamera(t);
 
   XMFLOAT3 eye = posSample.position;
+  if (t < 2.65f) {
+    const float groundY = SampleGroundY(ctx, eye.x, eye.z);
+    const float u = std::clamp((t + kLeadIn) / (kLeadIn - 1.65f), 0.0f, 1.0f);
+    const float descent = u * u * u * (u * (u * 6.0f - 15.0f) + 10.0f);
+    const float clearance = 0.18f + 15.32f * (1.0f - descent);
+    const float release = Smooth(1.35f, 2.65f, t);
+    const float groundRelativeY = groundY + clearance;
+    eye.y = groundRelativeY + (eye.y - groundRelativeY) * release;
+  }
   const float groundFollow = 1.0f - Smooth(2.20f, 3.20f, t);
   if (groundFollow > 0.001f) {
     const float minGroundY = SampleGroundY(ctx, eye.x, eye.z) + 0.13f;
@@ -2248,8 +2306,8 @@ void TitleCinematicDirector::UpdateCamera(core::GameContext &ctx, float t) {
   }
   const float sprintEnv = Smooth(-1.20f, -0.10f, t) * (1.0f - Smooth(1.80f, 2.90f, t));
   if (sprintEnv > 0.001f) {
-    eye.x += std::sin(t * 7.5f) * 0.012f * sprintEnv;
-    eye.y += std::cos(t * 9.2f) * 0.010f * sprintEnv;
+    eye.x += std::sin(t * 2.3f) * 0.008f * sprintEnv;
+    eye.y += std::cos(t * 2.9f) * 0.006f * sprintEnv;
   }
   const float launchLag = Smooth(4.15f, 4.32f, t) *
                           (1.0f - Smooth(4.32f, 4.95f, t));
@@ -2272,7 +2330,23 @@ void TitleCinematicDirector::UpdateCamera(core::GameContext &ctx, float t) {
   }
 
   const XMVECTOR eyeVec = XMLoadFloat3(&eye);
-  const XMVECTOR targetVec = XMLoadFloat3(&lookSample.position);
+  XMVECTOR targetVec = XMLoadFloat3(&lookSample.position);
+  // メニューの紙が出る前に、視線をなめらかに左へ振る（終わりで kMenuCamLook に一致する）
+  targetVec = XMVectorAdd(
+      targetVec, XMVectorSet(kMenuCamLook.x * Smooth(kMenuTurnStart, kTimelineEnd, t), 0.0f, 0.0f, 0.0f));
+  XMVECTOR approachForward = XMVectorSubtract(targetVec, eyeVec);
+  if (XMVectorGetX(XMVector3LengthSq(approachForward)) < 1.0e-6f) {
+    approachForward = XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f);
+  } else {
+    approachForward = XMVector3Normalize(approachForward);
+  }
+  const XMVECTOR lightAhead = XMVectorAdd(eyeVec, XMVectorScale(approachForward, 5.5f));
+  const XMFLOAT3 teeBall = m_ballSpline.EvaluateSmooth(kShotImpactTime).position;
+  const XMVECTOR approachLight = XMVectorLerp(
+      lightAhead, XMLoadFloat3(&teeBall), Smooth(1.10f, 2.80f, t));
+  XMStoreFloat3(&m_approachLightPos, approachLight);
+  const float followLight = 1.0f - Smooth(2.35f, 3.20f, t);
+  targetVec = XMVectorLerp(targetVec, approachLight, followLight);
   XMVECTOR fwd = XMVectorSubtract(targetVec, eyeVec);
   if (XMVectorGetX(XMVector3LengthSq(fwd)) < 1.0e-6f) {
     fwd = XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f);
@@ -2289,9 +2363,10 @@ void TitleCinematicDirector::UpdateCamera(core::GameContext &ctx, float t) {
       1.0f / 0.70f);
   const float lateralAccel = XMVectorGetX(XMVector3Dot(acc, right));
   const float bankMask = (1.0f - Smooth(10.5f, 13.5f, t));
-  const float act1BankBoost = 1.0f + 1.45f * (1.0f - Smooth(2.0f, 3.3f, t));
+  const float act1BankBoost = 1.0f + 0.50f * Smooth(-2.80f, -1.40f, t) *
+                                         (1.0f - Smooth(2.0f, 3.3f, t));
   const float bankAngle =
-      std::clamp(-lateralAccel * 0.0085f * act1BankBoost, -0.068f, 0.068f) *
+      std::clamp(-lateralAccel * 0.0085f * act1BankBoost, -0.045f, 0.045f) *
       bankMask;
   const XMVECTOR bankedUp = XMVector3Rotate(
       worldUp, XMQuaternionRotationAxis(fwd, bankAngle));
@@ -2304,7 +2379,8 @@ void TitleCinematicDirector::UpdateCamera(core::GameContext &ctx, float t) {
   }
 
   if (auto *cam = ctx.world.Get<components::Camera>(m_refs.cameraEntity)) {
-    const float fGlide = 72.0f - 24.0f * Smooth(1.95f, 3.90f, t);
+    const float fGlide = 64.0f + 8.0f * Smooth(-3.75f, -1.35f, t) -
+                         24.0f * Smooth(1.95f, 3.90f, t);
     const float fFlight = fGlide + 8.0f * Smooth(4.15f, 5.40f, t);
     const float fBase =
         fFlight + (45.0f - fFlight) * Smooth(11.20f, 15.20f, t);
@@ -2548,7 +2624,7 @@ void TitleCinematicDirector::UpdateBallAndRibbons(
   const float teeX = m_refs.terrainLayout.teePositionXZ.x;
   const float teeZ = m_refs.terrainLayout.teePositionXZ.y;
   const float teeGroundY = SampleGroundY(ctx, teeX, teeZ);
-  outBallPos = {teeX, teeGroundY + 0.24f, teeZ};
+  outBallPos = m_approachLightPos;
   outBallVel = {0.0f, 0.0f, 0.0f};
   if (t >= kShotImpactTime) {
     const auto ballSample = EvaluateShot(std::min(t, 13.25f));
@@ -2559,19 +2635,58 @@ void TitleCinematicDirector::UpdateBallAndRibbons(
   }
 
   if (auto *ballMr = ctx.world.Get<components::MeshRenderer>(m_shotBallEntity)) {
-    const bool showBall = t <= 13.32f;
+    const bool showBall = t > 3.25f && t <= 13.32f;
     ballMr->isVisible = showBall;
     const float fade = 1.0f - Smooth(13.18f, 13.32f, t);
     ballMr->color = {1.0f, 1.0f, 1.0f, fade};
   }
   if (auto *ballTr = ctx.world.Get<components::Transform>(m_shotBallEntity)) {
     ballTr->position = outBallPos;
-    const float scaleMult = 0.56f + 0.48f * Smooth(4.22f, 4.95f, t);
-    const float bs = m_shotBallScale * scaleMult;
+    const float scaleMult = 0.78f - 0.22f * Smooth(1.0f, 2.80f, t) +
+                            0.48f * Smooth(4.22f, 4.95f, t);
+    const float birth = Smooth(3.25f, 3.75f, t);
+    const float bs = m_shotBallScale * scaleMult * birth;
     ballTr->scale = {bs, bs, bs};
     const float spin = std::max(0.0f, t - kShotImpactTime);
     XMStoreFloat4(&ballTr->rotation,
                   XMQuaternionRotationRollPitchYaw(spin * 14.0f, spin * 5.0f, 0.0f));
+  }
+
+  if (t >= -4.80f && t <= 2.80f &&
+      (m_approachLightSamples.empty() || t > m_approachLightSamples.back().first)) {
+    m_approachLightSamples.emplace_back(t, m_approachLightPos);
+  }
+  const float oldestLightSample = t - 0.75f;
+  m_approachLightSamples.erase(
+      std::remove_if(m_approachLightSamples.begin(), m_approachLightSamples.end(),
+                     [oldestLightSample](const auto &sample) {
+                       return sample.first < oldestLightSample;
+                     }),
+      m_approachLightSamples.end());
+  if (auto *mr = ctx.world.Get<components::MeshRenderer>(m_approachLightTrail.entity)) {
+    const float alpha = Smooth(-4.80f, -4.05f, t) *
+                        (1.0f - Smooth(2.15f, 2.80f, t));
+    mr->isVisible = alpha > 0.01f && m_approachLightSamples.size() >= 2;
+    if (mr->isVisible) {
+      std::vector<XMFLOAT3> points;
+      points.reserve(m_approachLightTrail.segmentCount + 1);
+      const size_t last = m_approachLightSamples.size() - 1;
+      for (size_t i = 0; i <= m_approachLightTrail.segmentCount; ++i) {
+        const float u = static_cast<float>(i) /
+                        static_cast<float>(m_approachLightTrail.segmentCount);
+        const float index = (1.0f - u) * static_cast<float>(last);
+        const size_t a = std::min(static_cast<size_t>(index), last);
+        const size_t b = std::min(a + 1, last);
+        const float mix = index - static_cast<float>(a);
+        const auto &p = m_approachLightSamples[a].second;
+        const auto &q = m_approachLightSamples[b].second;
+        points.push_back({p.x + (q.x - p.x) * mix, p.y + (q.y - p.y) * mix,
+                          p.z + (q.z - p.z) * mix});
+      }
+      UpdateRibbonGeometry(ctx, m_approachLightTrail, points, camPos, 0.12f, 0.01f,
+                           {1.55f, 1.25f, 0.66f, alpha * 0.90f},
+                           {0.72f, 1.00f, 1.28f, 0.0f});
+    }
   }
 
   if (auto *mr = ctx.world.Get<components::MeshRenderer>(m_ballRibbon.entity)) {
@@ -2757,19 +2872,26 @@ void TitleCinematicDirector::UpdateBallAndRibbons(
                                        page.hitTime + 0.75f, t));
     approach = std::max(approach, surge);
   }
-  const float speedEnv = Smooth(-kLeadIn + 0.50f, -kLeadIn + 1.40f, t) *
+  const float speedEnv = Smooth(-4.0f, -2.50f, t) *
                          (1.0f - Smooth(12.55f, 13.40f, t));
-  const float act1Sprint = Smooth(-kLeadIn + 0.35f, -kLeadIn + 1.10f, t) *
+  const float act1Sprint = Smooth(-2.40f, -1.25f, t) *
                            (1.0f - Smooth(2.15f, 2.95f, t));
   const float orbitRush = Smooth(11.45f, 13.05f, t) *
                           (1.0f - Smooth(13.25f, 13.70f, t));
+  const auto integratedSmooth = [t](float begin, float end) {
+    const float duration = end - begin;
+    const float u = std::max((t - begin) / duration, 0.0f);
+    if (u >= 1.0f) return duration * (u - 0.5f);
+    return duration * (u * u * u - 0.5f * u * u * u * u);
+  };
+  const float windClock = m_sceneClock + 1.80f *
+      (integratedSmooth(-2.40f, -1.25f) - integratedSmooth(2.15f, 2.95f));
   for (size_t s = 0; s < m_speedLines.size(); ++s) {
     auto &line = m_speedLines[s];
     auto *mr = ctx.world.Get<components::MeshRenderer>(line.entity);
     if (!mr) continue;
-    const float phaseSpeed = (0.48f + 0.035f * static_cast<float>(s % 3)) *
-                             (1.0f + 1.80f * act1Sprint);
-    const float phase = std::fmod(std::max(0.0f, m_sceneClock) * phaseSpeed +
+    const float phaseSpeed = 0.48f + 0.035f * static_cast<float>(s % 3);
+    const float phase = std::fmod(windClock * phaseSpeed +
                                       static_cast<float>(s) * 0.173f, 1.0f);
     const float envelope = std::max(speedEnv, orbitRush) * std::sin(phase * kPi);
     mr->isVisible = envelope > 0.01f;
@@ -2798,7 +2920,7 @@ void TitleCinematicDirector::UpdateBallAndRibbons(
   }
 
   const float windAlpha =
-      Smooth(-kLeadIn + 0.15f, -kLeadIn + 0.65f, t) * (1.0f - Smooth(2.65f, 3.40f, t));
+      Smooth(-2.65f, -1.85f, t) * (1.0f - Smooth(3.35f, 3.75f, t));
   const float convAlpha =
       Smooth(10.95f, 11.45f, t) * (1.0f - Smooth(12.95f, 13.48f, t));
   constexpr float kLateralBase[3] = {0.56f, 1.18f, 1.95f};
@@ -2811,7 +2933,7 @@ void TitleCinematicDirector::UpdateBallAndRibbons(
     if (!mr) {
       continue;
     }
-    const bool showAct1Wind = windAlpha > 0.01f && t < 3.45f;
+    const bool showAct1Wind = windAlpha > 0.01f && t < 3.75f;
     const bool showAct4Conv =
         !showAct1Wind && k < 3 && convAlpha > 0.01f && t >= 10.95f && t < 13.52f;
     mr->isVisible = showAct1Wind || showAct4Conv;
@@ -2849,7 +2971,20 @@ void TitleCinematicDirector::UpdateBallAndRibbons(
         const float py = SampleGroundY(ctx, px, pz) + kHeightBase[layer] +
                          kHeightRise[layer] * (1.0f - u) +
                          0.09f * std::sin(sampleT * 8.5f + u * kPi + phaseOffset);
-        pts.push_back({px, py, pz});
+        const float follow = Smooth(1.10f, 2.80f, t);
+        const float gather = Smooth(2.80f, 3.65f, t);
+        const float angle = static_cast<float>(k) * (2.0f * kPi / 6.0f) +
+                            m_sceneClock * 0.60f - u * 1.15f;
+        const float radius = (1.05f + 0.50f * u) * (1.0f - gather);
+        XMVECTOR towardLight = XMLoadFloat3(&m_approachLightPos);
+        towardLight = XMVectorAdd(towardLight,
+                                  XMVectorScale(cameraRight, std::cos(angle) * radius));
+        towardLight = XMVectorAdd(towardLight,
+                                  XMVectorScale(cameraUp, std::sin(angle) * radius));
+        XMFLOAT3 point{};
+        XMStoreFloat3(&point, XMVectorLerp(XMVectorSet(px, py, pz, 1.0f),
+                                            towardLight, follow));
+        pts.push_back(point);
       }
       const XMFLOAT4 headCol =
           (layer == 2)
@@ -3243,32 +3378,62 @@ void TitleCinematicDirector::UpdateArticlePages(core::GameContext &ctx,
                                    : page.restCenter.y + page.height * 0.18f;
     const float yDocked =
         page.restCenter.y + page.height * 0.50f + barHeight * 0.56f;
+    const float barAppear =
+        Smooth(page.searchStart, page.searchStart + 0.18f, t);
     const float barFadeOut =
         1.0f - Smooth(page.hitTime, page.hitTime + 0.36f, t);
+    const float barAlpha = barAppear * barFadeOut;
     const float barRise =
         Smooth(page.appearStart - 0.04f,
                page.appearStart + page.appearDuration * 0.68f, t);
     const float barY = yTyping + (yDocked - yTyping) * barRise +
                        0.45f * (1.0f - barFadeOut);
+    // 検索欄：検索語を打ち込み、記事が開くと記事の上へ退く
     if (auto *sbMr =
             ctx.world.Get<components::MeshRenderer>(page.searchBarEntity)) {
+      sbMr->isVisible = barAlpha > 0.005f;
+      if (sbMr->isVisible) {
+        const float typingProgress = std::clamp(
+            (t - page.typeStart) / std::max(page.typeEnd - page.typeStart, 1.0e-4f),
+            0.0f, 1.0f);
+        const float hitFlash =
+            Smooth(page.typeEnd - 0.02f, page.typeEnd + 0.07f, t) *
+            (1.0f - Smooth(page.typeEnd + 0.12f, page.typeEnd + 0.42f, t));
+        sbMr->customFlags = {3.0f, page.searchBarTex.charCount, 0.0f, 0.0f};
+        sbMr->articleOverlayUv = {typingProgress, page.searchBarTex.queryStartU,
+                                  page.searchBarTex.queryEndU, hitFlash};
+        sbMr->color = {1.0f, 1.0f, 1.0f, barAlpha};
+        if (auto *sbTr =
+                ctx.world.Get<components::Transform>(page.searchBarEntity)) {
+          const float popScale =
+              0.86f + 0.14f * barAppear + 0.035f * std::sin(barAppear * kPi);
+          sbTr->position = {page.restCenter.x, barY, page.restCenter.z};
+          sbTr->scale = {barWidth * popScale, barHeight * popScale, 1.0f};
+          XMStoreFloat4(&sbTr->rotation,
+                        XMQuaternionRotationRollPitchYaw(0.0f, page.yaw, 0.0f));
+        }
+      }
+    }
+    // 打ち抜いた瞬間、リンクの先の記事を一瞬見せる
+    if (auto *pvMr =
+            ctx.world.Get<components::MeshRenderer>(page.previewEntity)) {
       const float preview = i + 1 < m_pages.size()
           ? Smooth(page.hitTime, page.hitTime + 0.18f, t) *
                 (1.0f - Smooth(page.hitTime + 0.55f, page.hitTime + 0.90f, t))
           : 0.0f;
-      sbMr->isVisible = preview > 0.01f;
-      if (sbMr->isVisible) {
-        sbMr->textureSRV = m_pages[i + 1].texture.srv;
-        sbMr->hasTexture = static_cast<bool>(sbMr->textureSRV);
-        sbMr->customFlags = {4.0f, 0.0f, 0.0f, 0.0f};
-        sbMr->articleOverlayUv = {0.0f, 0.0f, 0.0f, 0.0f};
-        sbMr->color = {1.0f, 1.0f, 1.0f, preview};
-        if (auto *sbTr = ctx.world.Get<components::Transform>(page.searchBarEntity)) {
-          sbTr->position = {page.hitWorldPos.x + hitDir.x * 0.35f,
+      pvMr->isVisible = preview > 0.01f;
+      if (pvMr->isVisible) {
+        pvMr->textureSRV = m_pages[i + 1].texture.srv;
+        pvMr->hasTexture = static_cast<bool>(pvMr->textureSRV);
+        pvMr->customFlags = {4.0f, 0.0f, 0.0f, 0.0f};
+        pvMr->articleOverlayUv = {0.0f, 0.0f, 0.0f, 0.0f};
+        pvMr->color = {1.0f, 1.0f, 1.0f, preview};
+        if (auto *pvTr = ctx.world.Get<components::Transform>(page.previewEntity)) {
+          pvTr->position = {page.hitWorldPos.x + hitDir.x * 0.35f,
                             page.hitWorldPos.y + hitDir.y * 0.35f,
                             page.hitWorldPos.z + hitDir.z * 0.35f};
-          sbTr->scale = {1.45f, 1.80f, 1.0f};
-          XMStoreFloat4(&sbTr->rotation,
+          pvTr->scale = {1.45f, 1.80f, 1.0f};
+          XMStoreFloat4(&pvTr->rotation,
                         XMQuaternionRotationRollPitchYaw(0.0f, page.yaw, 0.0f));
         }
       }
@@ -3363,6 +3528,33 @@ void TitleCinematicDirector::UpdateShardsAndParticles(
   const auto *camTr = ctx.world.Get<components::Transform>(m_refs.cameraEntity);
   const XMFLOAT4 camRot =
       camTr ? camTr->rotation : XMFLOAT4{0.0f, 0.0f, 0.0f, 1.0f};
+
+  const float guidingLight = Smooth(-4.70f, -4.00f, t) *
+                             (1.0f - Smooth(3.25f, 3.75f, t));
+  if (auto *mr = ctx.world.Get<components::MeshRenderer>(m_approachGlow)) {
+    mr->isVisible = guidingLight > 0.01f;
+    mr->color.w = guidingLight * 0.90f;
+  }
+  if (auto *tr = ctx.world.Get<components::Transform>(m_approachGlow)) {
+    tr->position = m_approachLightPos;
+    tr->rotation = camRot;
+    const float size = 0.27f + 0.15f * Smooth(-4.0f, -1.0f, t) -
+                       0.16f * Smooth(2.35f, 3.25f, t);
+    tr->scale = {size, size, size};
+  }
+
+  const float birthGlow = Smooth(3.35f, 3.65f, t) *
+                          (1.0f - Smooth(3.75f, 4.10f, t));
+  if (auto *mr = ctx.world.Get<components::MeshRenderer>(m_ballBirthHalo)) {
+    mr->isVisible = birthGlow > 0.01f;
+    mr->color.w = birthGlow * 0.35f;
+  }
+  if (auto *tr = ctx.world.Get<components::Transform>(m_ballBirthHalo)) {
+    tr->position = m_approachLightPos;
+    tr->rotation = camRot;
+    const float size = 0.22f + 0.42f * Smooth(2.55f, 3.25f, t);
+    tr->scale = {size, size, size};
+  }
 
   const float shotAge = t - kShotImpactTime;
   const bool showImpact = shotAge >= 0.0f && shotAge < 0.75f;
@@ -3553,7 +3745,16 @@ void TitleCinematicDirector::UpdateShardsAndParticles(
                  (1.0f - Smooth(13.35f, 13.85f, t)) * pondShardVis};
   }
 
-  const float grassActive = 1.0f - Smooth(2.5f, 3.3f, t);
+  const float grassClearance = camPos.y - SampleGroundY(ctx, camPos.x, camPos.z);
+  const float grassActive = Smooth(-2.90f, -1.90f, t) *
+                            (1.0f - Smooth(0.45f, 4.0f, grassClearance)) *
+                            (1.0f - Smooth(2.5f, 3.3f, t));
+  const XMMATRIX grassCamRotation = XMMatrixRotationQuaternion(XMLoadFloat4(&camRot));
+  const XMVECTOR flatForward = XMVector3Normalize(
+      XMVectorSet(XMVectorGetX(grassCamRotation.r[2]), 0.0f,
+                  XMVectorGetZ(grassCamRotation.r[2]), 0.0f));
+  const XMVECTOR flatRight = XMVector3Normalize(
+      XMVector3Cross(XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f), flatForward));
   for (size_t i = 0; i < m_grassParticles.size(); ++i) {
     auto *mr = ctx.world.Get<components::MeshRenderer>(m_grassParticles[i]);
     auto *tr = ctx.world.Get<components::Transform>(m_grassParticles[i]);
@@ -3568,14 +3769,16 @@ void TitleCinematicDirector::UpdateShardsAndParticles(
     const float hashA = std::fmod(seed * 0.6180339f, 1.0f);
     const float hashB = std::fmod(seed * 0.3819660f + 0.27f, 1.0f);
     const float phase =
-        std::fmod(t * (1.25f + 0.18f * (i % 5)) + hashA, 1.0f);
+        std::fmod(m_sceneClock * (1.25f + 0.18f * (i % 5)) + hashA, 1.0f);
     mr->isVisible = true;
     mr->color.w = grassActive * std::sin(phase * kPi) * 0.78f;
     const float sideSign = (i % 2 == 0) ? 1.0f : -1.0f;
-    const float px = camPos.x + sideSign * (0.22f + 1.05f * hashB + 0.95f * phase);
-    const float pz =
-        std::max(camPos.z + 1.15f + 4.45f * hashA - phase * 0.85f,
-                 camPos.z + 1.05f);
+    const float lateral = sideSign * (0.22f + 1.05f * hashB + 0.95f * phase);
+    const float forward = 1.15f + 4.45f * hashA - phase * 0.85f;
+    const float px = camPos.x + XMVectorGetX(flatRight) * lateral +
+                     XMVectorGetX(flatForward) * forward;
+    const float pz = camPos.z + XMVectorGetZ(flatRight) * lateral +
+                     XMVectorGetZ(flatForward) * forward;
     const float py = SampleGroundY(ctx, px, pz) + 0.04f + std::sin(phase * kPi) * (0.24f + 0.32f * hashB);
     tr->position = {px, py, pz};
     const XMVECTOR rollRot = XMQuaternionRotationRollPitchYaw(
@@ -3586,7 +3789,7 @@ void TitleCinematicDirector::UpdateShardsAndParticles(
     tr->scale = {size * 0.30f, size * 1.45f, size};
   }
 
-  const float moteEnv = Smooth(0.2f, 1.2f, t) * (1.0f - Smooth(14.5f, 16.5f, t));
+  const float moteEnv = Smooth(-4.50f, -3.45f, t) * (1.0f - Smooth(14.5f, 16.5f, t));
   const float stardustEnv =
       Smooth(12.80f, 13.55f, t) * (1.0f - Smooth(14.95f, 16.45f, t));
   for (size_t i = 0; i < m_motes.size(); ++i) {
@@ -3598,17 +3801,33 @@ void TitleCinematicDirector::UpdateShardsAndParticles(
     const float seed = static_cast<float>(i);
     if (i < 80) {
       const float phase =
-          std::fmod(t * (0.14f + 0.02f * (i % 5)) + seed * 0.37f, 1.0f);
-      const float alpha = moteEnv * std::sin(phase * kPi) * 0.52f;
+          std::fmod(m_sceneClock * (0.14f + 0.02f * (i % 5)) + seed * 0.37f, 1.0f);
+      const float moteStrength = 0.22f + 0.30f * Smooth(-3.20f, 0.20f, t);
+      const float gatherStart = -1.45f + 0.12f * static_cast<float>(i % 9);
+      const float gatherEnd = 3.10f + 0.08f * static_cast<float>(i % 7);
+      const float gather = (t < 4.0f) ? Smooth(gatherStart, gatherEnd, t) : 0.0f;
+      const float arrivalFade = 1.0f - Smooth(3.35f, 4.0f, t);
+      const float laterFade = Smooth(5.0f, 5.8f, t);
+      const float alpha = moteEnv * std::sin(phase * kPi) * moteStrength *
+                          std::max(arrivalFade, laterFade);
       mr->isVisible = alpha > 0.01f;
       mr->color.w = alpha;
       if (mr->isVisible) {
         const float xOff = (static_cast<float>(i % 16) - 7.5f) * 0.85f +
                            0.45f * std::sin(t * 1.4f + seed);
         const float zOff = 1.8f + static_cast<float>(i % 8) * 2.1f;
-        tr->position = {camPos.x + xOff,
-                        std::max(0.2f, camPos.y - 0.5f + phase * 3.2f),
-                        camPos.z + zOff};
+        const XMFLOAT3 driftPos{camPos.x + xOff,
+                                 std::max(0.2f, camPos.y - 0.5f + phase * 3.2f),
+                                 camPos.z + zOff};
+        const XMFLOAT3 target = m_approachLightPos;
+        const float spiral = std::sin(gather * kPi) * 0.35f;
+        const float angle = seed * 2.399963f + t * 1.5f;
+        tr->position = {driftPos.x + (target.x - driftPos.x) * gather +
+                            std::cos(angle) * spiral,
+                        driftPos.y + (target.y - driftPos.y) * gather +
+                            0.25f * spiral,
+                        driftPos.z + (target.z - driftPos.z) * gather +
+                            std::sin(angle) * spiral};
         tr->rotation = camRot;
         const float sz = 0.028f + 0.016f * (i % 3);
         tr->scale = {sz, sz, sz};
@@ -3915,8 +4134,14 @@ void TitleCinematicDirector::UpdateGrassWindAndImpulses(
     gust.previousBallGust = last->ballGust;
   }
 
+  const float cameraClearance = camPos.y - SampleGroundY(ctx, camPos.x, camPos.z);
+  const float groundProximity = 1.0f - Smooth(0.35f, 5.0f, cameraClearance);
+  const auto cameraMotion = m_camPosSpline.EvaluateCamera(t);
+  const float groundSpeed = std::sqrt(cameraMotion.tangent.x * cameraMotion.tangent.x +
+                                      cameraMotion.tangent.z * cameraMotion.tangent.z);
+  const float speedResponse = 0.72f + 0.28f * Smooth(1.5f, 7.0f, groundSpeed);
   const float camWindStrength =
-      1.65f * Smooth(-kLeadIn, -kLeadIn + 0.4f, t) *
+      1.65f * groundProximity * speedResponse * Smooth(-2.80f, -1.80f, t) *
           (1.0f - Smooth(2.6f, 3.8f, t)) +
       0.85f * Smooth(4.4f, 5.1f, t) * (1.0f - Smooth(11.6f, 12.8f, t));
   const float act1Lead = 1.0f - Smooth(2.4f, 3.6f, t);
@@ -4017,7 +4242,7 @@ void TitleCinematicDirector::UpdatePostProcess(core::GameContext &ctx, float t) 
        cuePulse(8.65f, 3.4f), cuePulse(10.60f, 3.2f),
        cuePulse(kGlobeAppearTime, 2.2f)});
   const float glideBlur =
-      0.58f * Smooth(-kLeadIn + 0.15f, -kLeadIn + 0.80f, t) *
+      0.58f * Smooth(-3.35f, -1.85f, t) *
       (1.0f - Smooth(2.15f, 3.05f, t));
   const float sprintChroma =
       0.0042f * Smooth(-0.50f, 0.30f, t) * (1.0f - Smooth(1.90f, 2.75f, t));
@@ -4104,6 +4329,30 @@ void TitleCinematicDirector::CreateTitleLetterReveal(core::GameContext &ctx) {
     return;
   }
   const components::UIText logo = *logoPtr;
+  m_logoBaseX = logo.x;
+  m_logoBaseY = logo.y;
+  m_logoBaseW = logo.width > 0.0f ? logo.width : core::kVirtualScreenWidth;
+  m_logoBaseFont = logo.style.fontSize;
+  m_logoBaseShadow = logo.style.shadowOffsetX;
+  m_logoBaseOutline = logo.style.outlineWidth;
+  m_logoMenuTextW = 0.0f;
+  if (m_refs.logoMenuFontSize > 0.0f) {
+    // 右上に置いたときの文字列の幅（右端を揃えるため）
+    auto menuStyle = logo.style;
+    menuStyle.fontSize = m_refs.logoMenuFontSize;
+    menuStyle.align = graphics::TextAlign::Left;
+    if (ctx.textRenderer && ctx.textRenderer->IsValid()) {
+      const auto menuSlots =
+          ctx.textRenderer->MeasureCharacterSlots(logo.text, menuStyle, 4000.0f);
+      for (const auto &slot : menuSlots) {
+        m_logoMenuTextW = std::max(m_logoMenuTextW, slot.left + slot.width);
+      }
+    }
+    if (m_logoMenuTextW <= 0.0f) {
+      m_logoMenuTextW = m_refs.logoMenuFontSize * 0.62f *
+                        static_cast<float>(logo.text.size());
+    }
+  }
 
   const float logoWidth =
       logo.width > 0.0f ? logo.width : core::kVirtualScreenWidth;
@@ -4170,18 +4419,27 @@ void TitleCinematicDirector::UpdateUiChoreography(core::GameContext &ctx,
   handled.reserve(m_animTexts.size() + m_animImages.size() +
                   m_animButtons.size() + 4);
 
+  // メニューに入るとき、ロゴは中央の大きな姿から右上の小さな姿へ退く
+  constexpr float kLogoRetreatStart = 16.02f;
+  constexpr float kLogoRetreatEnd = 16.72f;
+  const bool logoRetreats = m_refs.logoMenuFontSize > 0.0f && m_logoBaseFont > 0.0f;
+  const float logoRetreat =
+      !logoRetreats ? 0.0f
+      : forceComplete ? 1.0f
+                      : Smooth(kLogoRetreatStart, kLogoRetreatEnd, t);
+
   if (auto *orn =
           ctx.world.Get<components::UIText>(m_refs.titleOrnamentEntity)) {
     handled.insert(m_refs.titleOrnamentEntity);
     if (forceComplete) {
       orn->x = m_ornamentBaseX;
       orn->y = m_ornamentBaseY;
-      orn->opacity = 1.0f;
+      orn->opacity = 1.0f - logoRetreat;
     } else {
       constexpr float kOrnStart = 14.55f;
       constexpr float kOrnDur = 1.15f;
       const float easeOut = easeCubicOut(kOrnStart, kOrnDur, t);
-      orn->opacity = Smooth(kOrnStart, kOrnStart + kOrnDur, t);
+      orn->opacity = Smooth(kOrnStart, kOrnStart + kOrnDur, t) * (1.0f - logoRetreat);
       orn->x = m_ornamentBaseX;
       orn->y = m_ornamentBaseY - 10.0f * (1.0f - easeOut);
     }
@@ -4192,6 +4450,23 @@ void TitleCinematicDirector::UpdateUiChoreography(core::GameContext &ctx,
   if (auto *logo = ctx.world.Get<components::UIText>(m_refs.titleLogoEntity)) {
     handled.insert(m_refs.titleLogoEntity);
     logo->opacity = logoSettled ? 1.0f : 0.0f;
+    if (logoRetreats) {
+      const float k = logoRetreat;
+      // 文字サイズは整数に丸め、縮む間に作られる文字の絵の種類を抑える
+      const float fontSize =
+          std::round(m_logoBaseFont + (m_refs.logoMenuFontSize - m_logoBaseFont) * k);
+      const float sizeRatio = fontSize / m_logoBaseFont;
+      const float baseCx = m_logoBaseX + m_logoBaseW * 0.5f;
+      const float menuCx = m_refs.logoMenuRight - m_logoMenuTextW * 0.5f;
+      const float cx = baseCx + (menuCx - baseCx) * k;
+      logo->x = cx - m_logoBaseW * 0.5f;
+      logo->width = m_logoBaseW;
+      logo->y = m_logoBaseY + (m_refs.logoMenuTop - m_logoBaseY) * k;
+      logo->style.fontSize = fontSize;
+      logo->style.shadowOffsetX = m_logoBaseShadow * sizeRatio;
+      logo->style.shadowOffsetY = m_logoBaseShadow * sizeRatio;
+      logo->style.outlineWidth = std::max(1.2f, m_logoBaseOutline * sizeRatio);
+    }
   }
   for (const auto &lr : m_titleLetters) {
     auto *lt = ctx.world.Get<components::UIText>(lr.entity);
@@ -4474,6 +4749,7 @@ void TitleCinematicDirector::SkipToEnd(core::GameContext &ctx) {
   if (m_finished) {
     return;
   }
+  m_skipped = true;
   m_time = kDuration;
   m_biomes.Reset(ctx);
   if (auto *cover = ctx.world.Get<components::UIText>(m_introCover)) {
@@ -4515,9 +4791,9 @@ void TitleCinematicDirector::SkipToEnd(core::GameContext &ctx) {
   TitleFrameCapture::Instance().SetTimelineTime(m_time);
 
   if (auto *camTr = ctx.world.Get<components::Transform>(m_refs.cameraEntity)) {
-    camTr->position = {0.0f, 4.20f, -12.0f};
+    camTr->position = kMenuCamPos;
     const XMMATRIX view = XMMatrixLookAtLH(
-        XMLoadFloat3(&camTr->position), XMVectorSet(0.0f, 2.50f, 0.0f, 1.0f),
+        XMLoadFloat3(&camTr->position), XMLoadFloat3(&kMenuCamLook),
         XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f));
     XMStoreFloat4(&camTr->rotation,
                   XMQuaternionRotationMatrix(XMMatrixInverse(nullptr, view)));
@@ -4560,6 +4836,10 @@ void TitleCinematicDirector::SkipToEnd(core::GameContext &ctx) {
             ctx.world.Get<components::MeshRenderer>(page.searchBarEntity)) {
       sbMr->isVisible = false;
     }
+    if (auto *pvMr =
+            ctx.world.Get<components::MeshRenderer>(page.previewEntity)) {
+      pvMr->isVisible = false;
+    }
   }
   for (auto &shard : m_shards) {
     shard.active = false;
@@ -4568,11 +4848,13 @@ void TitleCinematicDirector::SkipToEnd(core::GameContext &ctx) {
     }
   }
   m_clubTrailSamples.clear();
+  m_approachLightSamples.clear();
   for (const auto e : {m_shotBallEntity, m_shotTeeEntity, m_golferEntity,
-                       m_ballRibbon.entity, m_clubRibbon.entity,
+                       m_ballRibbon.entity, m_approachLightTrail.entity,
+                       m_approachGlow, m_clubRibbon.entity,
                        m_impactShockRing.entity, m_meadowShockRing.entity,
                        m_birthSunburstEntity,
-                       m_ballGlintEntity, m_shotImpactFlash,
+                       m_ballGlintEntity, m_shotImpactFlash, m_ballBirthHalo,
                        m_linkArches[0].entity, m_linkArches[1].entity,
                        m_windRibbons[0].entity, m_windRibbons[1].entity,
                        m_windRibbons[2].entity, m_windRibbons[3].entity,
@@ -4647,7 +4929,7 @@ void TitleCinematicDirector::SkipToEnd(core::GameContext &ctx) {
   UpdateBirds(ctx, m_sceneClock, kTimelineEnd);
   UpdateLilyPads(ctx, m_sceneClock, kTimelineEnd);
   UpdateAzaleaPetals(ctx, m_sceneClock, kTimelineEnd);
-  const XMFLOAT3 endCamPos{0.0f, 4.20f, -12.0f};
+  const XMFLOAT3 endCamPos = kMenuCamPos;
   const auto *endCamTr = ctx.world.Get<components::Transform>(m_refs.cameraEntity);
   const XMFLOAT4 endCamRot =
       endCamTr ? endCamTr->rotation : XMFLOAT4{0.0f, 0.0f, 0.0f, 1.0f};
@@ -4666,7 +4948,7 @@ void TitleCinematicDirector::UpdateMenuIdle(core::GameContext &ctx,
   m_sceneClock += dt;
   const auto *camTr = ctx.world.Get<components::Transform>(m_refs.cameraEntity);
   const XMFLOAT3 camPos =
-      camTr ? camTr->position : XMFLOAT3{0.0f, 4.20f, -12.0f};
+      camTr ? camTr->position : kMenuCamPos;
   const XMFLOAT4 camRot =
       camTr ? camTr->rotation : XMFLOAT4{0.0f, 0.0f, 0.0f, 1.0f};
   UpdateBirds(ctx, m_sceneClock, kTimelineEnd);
@@ -4719,6 +5001,179 @@ void TitleCinematicDirector::UpdateMenuIdle(core::GameContext &ctx,
   }
 }
 
+void TitleCinematicDirector::BeginMenuLaunch(core::GameContext &ctx) {
+  if (const auto *globe =
+          ctx.world.Get<components::Transform>(m_refs.globeEntity)) {
+    m_launchStart = globe->position;
+    m_launchBaseRot = globe->rotation;
+    m_launchBaseScale = globe->scale.y;
+  }
+  m_launchTime = 0.0f;
+  m_launchTrail.clear();
+  m_launchTrailClock = 0.0f;
+  m_launchActive = true;
+}
+
+void TitleCinematicDirector::UpdateMenuLaunch(core::GameContext &ctx,
+                                              float dt) {
+  if (!m_launchActive) {
+    return;
+  }
+  m_launchTime += dt;
+  const float tau = m_launchTime;
+  const float kBaseScale = m_launchBaseScale;
+
+  // CSS の cubic-bezier(x1,y1,x2,y2) と同じ時間の曲げ方
+  const auto cssBezier = [](float x1, float y1, float x2, float y2, float t) {
+    t = std::clamp(t, 0.0f, 1.0f);
+    float lo = 0.0f, hi = 1.0f, sp = t;
+    for (int i = 0; i < 24; ++i) {
+      sp = 0.5f * (lo + hi);
+      const float inv = 1.0f - sp;
+      const float x = 3.0f * inv * inv * sp * x1 + 3.0f * inv * sp * sp * x2 +
+                      sp * sp * sp;
+      (x < t ? lo : hi) = sp;
+    }
+    const float inv = 1.0f - sp;
+    return 3.0f * inv * inv * sp * y1 + 3.0f * inv * sp * sp * y2 + sp * sp * sp;
+  };
+
+  const auto *camTr = ctx.world.Get<components::Transform>(m_refs.cameraEntity);
+  const XMFLOAT3 camPos =
+      camTr ? camTr->position : kMenuCamPos;
+  const XMFLOAT4 camRot =
+      camTr ? camTr->rotation : XMFLOAT4{0.0f, 0.0f, 0.0f, 1.0f};
+
+  // 球（改善案 2 の HTML と同じ動き。0.76 秒、cubic-bezier(.45,0,.3,1)）
+  // HTML は画面上の位置と大きさで動きを決めているので、その値を求めてから
+  // カメラの視線に沿って 3D の位置へ戻す（大きさ 1/s は奥行き s 倍で表す）。
+  //   18%: scale(1.06, .9) translateY(4%) で少し沈んでつぶれる
+  //  100%: translate(55%, -150%) scale(.12) で右上の空の奥へ
+  constexpr float kShotDuration = 0.76f;
+  constexpr float kSquashAt = 0.18f;
+  const float u = cssBezier(0.45f, 0.0f, 0.30f, 1.0f, tau / kShotDuration);
+  if (auto *globe = ctx.world.Get<components::Transform>(m_refs.globeEntity)) {
+    const XMVECTOR camP = XMLoadFloat3(&camPos);
+    const XMMATRIX camM = XMMatrixRotationQuaternion(XMLoadFloat4(&camRot));
+    const XMVECTOR right = camM.r[0];
+    const XMVECTOR up = camM.r[1];
+    const XMVECTOR fwd = camM.r[2];
+    float fovY = XMConvertToRadians(45.0f);
+    if (const auto *cam = ctx.world.Get<components::Camera>(m_refs.cameraEntity)) {
+      fovY = cam->fov;
+    }
+    const float ty = std::tan(fovY * 0.5f);
+    const float tx = ty * (core::kVirtualScreenWidth / core::kVirtualScreenHeight);
+
+    // 打つ前の球を画面に写した位置と大きさ
+    const XMVECTOR rel = XMVectorSubtract(XMLoadFloat3(&m_launchStart), camP);
+    const float zc = std::max(0.1f, XMVectorGetX(XMVector3Dot(rel, fwd)));
+    const float ndcX0 = XMVectorGetX(XMVector3Dot(rel, right)) / (zc * tx);
+    const float ndcY0 = XMVectorGetX(XMVector3Dot(rel, up)) / (zc * ty);
+    const float ballPx = kBaseScale / zc / (2.0f * ty) * core::kVirtualScreenHeight;
+
+    // 画面上のずれ（px、下が正）と大きさ（横・縦）
+    float offX = 0.0f, offY = 0.0f, scaleX = 1.0f, scaleY = 1.0f;
+    const float squashDrop = 0.04f * ballPx * 0.90f;
+    if (u < kSquashAt) {
+      const float k = u / kSquashAt;
+      offY = squashDrop * k;
+      scaleX = 1.0f + 0.06f * k;
+      scaleY = 1.0f - 0.10f * k;
+    } else {
+      const float k = (u - kSquashAt) / (1.0f - kSquashAt);
+      offX = 0.55f * ballPx * k;
+      offY = squashDrop + (-1.50f * ballPx - squashDrop) * k;
+      scaleX = 1.06f + (0.12f - 1.06f) * k;
+      scaleY = 0.90f + (0.12f - 0.90f) * k;
+    }
+    const float uniform = std::max(0.05f, 0.5f * (scaleX + scaleY));
+    const float ndcX = ndcX0 + offX / (core::kVirtualScreenWidth * 0.5f);
+    const float ndcY = ndcY0 - offY / (core::kVirtualScreenHeight * 0.5f);
+    const float depth = zc / uniform;
+    const XMVECTOR ray = XMVectorAdd(
+        fwd, XMVectorAdd(XMVectorScale(right, ndcX * tx), XMVectorScale(up, ndcY * ty)));
+    XMStoreFloat3(&globe->position, XMVectorAdd(camP, XMVectorScale(ray, depth)));
+    globe->scale = {kBaseScale * scaleX / uniform, kBaseScale * scaleY / uniform,
+                    kBaseScale * scaleX / uniform};
+
+    // 打たれた球は前へ転がる向きに回る
+    const float spinAngle = 14.0f * std::max(0.0f, u - kSquashAt);
+    const XMVECTOR base = XMLoadFloat4(&m_launchBaseRot);
+    const XMVECTOR spin = XMQuaternionRotationRollPitchYaw(spinAngle, 0.0f, 0.0f);
+    XMStoreFloat4(&globe->rotation, XMQuaternionMultiply(base, spin));
+  }
+
+  // 光跡（HTML の .trail: 0.12 秒後から 0.76 秒、不透明度 0 → .9（半ば）→ 0）
+  // 先頭が頭（球）、末尾が尾。UpdateBallAndRibbons の m_ballRibbon と同じ並び
+  if (auto *mr = ctx.world.Get<components::MeshRenderer>(m_ballRibbon.entity)) {
+    const float trailT = (tau - 0.12f) / kShotDuration;
+    if (u > kSquashAt && trailT <= 1.0f) {
+      if (const auto *globe =
+              ctx.world.Get<components::Transform>(m_refs.globeEntity)) {
+        // 点は 1/60 秒ごとに足す（フレームレートで光跡の長さが変わらないように）
+        m_launchTrailClock += dt;
+        if (m_launchTrail.empty() || m_launchTrailClock >= 1.0f / 60.0f) {
+          m_launchTrailClock = 0.0f;
+          m_launchTrail.push_back(globe->position);
+          if (m_launchTrail.size() > 48) {
+            m_launchTrail.erase(m_launchTrail.begin());
+          }
+        } else {
+          m_launchTrail.back() = globe->position; // 頭は毎フレーム球に付いていく
+        }
+      }
+    }
+    const float trailAlpha =
+        trailT <= 0.0f || trailT >= 1.0f ? 0.0f
+        : trailT < 0.5f                  ? 0.9f * trailT / 0.5f
+                                         : 0.9f * (1.0f - trailT) / 0.5f;
+    if (m_launchTrail.size() >= 2 && trailAlpha > 0.01f) {
+      // リボンの頂点数は固定なので、軌跡を segmentCount+1 点に補間する
+      const size_t n = m_launchTrail.size();
+      std::vector<XMFLOAT3> pts;
+      pts.reserve(m_ballRibbon.segmentCount + 1);
+      for (size_t i = 0; i <= m_ballRibbon.segmentCount; ++i) {
+        const float f = static_cast<float>(i) /
+                        static_cast<float>(m_ballRibbon.segmentCount) *
+                        static_cast<float>(n - 1);
+        const size_t fromHead = std::min(static_cast<size_t>(f), n - 2);
+        const float mix = f - static_cast<float>(fromHead);
+        const auto &p = m_launchTrail[n - 1 - fromHead];
+        const auto &q = m_launchTrail[n - 2 - fromHead];
+        pts.push_back({p.x + (q.x - p.x) * mix, p.y + (q.y - p.y) * mix,
+                       p.z + (q.z - p.z) * mix});
+      }
+      mr->isVisible = true;
+      // 遠い頭ほど太く、近い尾ほど細くして、画面上ではほぼ同じ太さの白い線に見せる
+      UpdateRibbonGeometry(ctx, m_ballRibbon, pts, camPos, 0.9f, 0.1f,
+                           {1.35f, 1.35f, 1.35f, trailAlpha},
+                           {1.0f, 1.0f, 1.0f, 0.0f});
+    } else {
+      mr->isVisible = false;
+    }
+  }
+
+  // 打った瞬間の小さな光（球のカメラ側の面）。広がる白い光は画面側（TitleMenuSheet）
+  const XMFLOAT3 contact{m_launchStart.x, m_launchStart.y - 0.3f,
+                         m_launchStart.z - 1.6f};
+  const float flashP = std::clamp((tau - 0.10f) / 0.30f, 0.0f, 1.0f);
+  const bool showFlash = tau >= 0.10f && tau <= 0.40f;
+  if (auto *mr = ctx.world.Get<components::MeshRenderer>(m_shotImpactFlash)) {
+    mr->isVisible = showFlash;
+    mr->color.w = showFlash ? 0.9f * (1.0f - flashP) : 0.0f;
+  }
+  if (auto *tr = ctx.world.Get<components::Transform>(m_shotImpactFlash)) {
+    const float size = 1.0f + 3.0f * (1.0f - (1.0f - flashP) * (1.0f - flashP));
+    tr->position = contact;
+    tr->rotation = camRot;
+    tr->scale = {size, size, size};
+  }
+  if (auto *mr = ctx.world.Get<components::MeshRenderer>(m_ballBirthHalo)) {
+    mr->isVisible = false;
+  }
+}
+
 void TitleCinematicDirector::Shutdown(core::GameContext &ctx) {
   m_biomes.Reset(ctx);
   components::TitleGrassGust off{};
@@ -4733,11 +5188,14 @@ void TitleCinematicDirector::Shutdown(core::GameContext &ctx) {
   m_knowledgeNodes.fill(0);
   m_extraArticles.fill(0);
   m_clubTrailSamples.clear();
+  m_approachLightSamples.clear();
   m_teeMarkers.fill(0);
   m_birthSunburstEntity = 0;
   m_sunShafts.fill(0);
   m_lensFlares.fill(0);
   m_ballGlintEntity = 0;
+  m_ballBirthHalo = 0;
+  m_approachGlow = 0;
   m_shards.clear();
   m_grassParticles.clear();
   m_divotParticles.clear();

@@ -42,6 +42,10 @@ struct TitleCinematicRefs {
   TitleTerrainLayout terrainLayout;
   ecs::Entity titleOrnamentEntity = 0;
   ecs::Entity titleLogoEntity = 0;
+  /** @brief メニュー時のロゴの右端・上端・文字サイズ（0 なら動かさない） */
+  float logoMenuRight = 0.0f;
+  float logoMenuTop = 0.0f;
+  float logoMenuFontSize = 0.0f;
   std::vector<UiRevealItem> uiTextItems;
   std::vector<UiRevealItem> uiImageItems;
   std::vector<UiRevealItem> uiButtonItems;
@@ -53,9 +57,11 @@ struct TitleCinematicRefs {
 /** @brief タイトル導入の5幕3D演出を統括するクラス */
 class TitleCinematicDirector {
 public:
-  static constexpr float kLeadIn = 2.0f;
-  static constexpr float kTimelineEnd = 17.50f;
+  static constexpr float kLeadIn = 5.0f;
+  static constexpr float kTimelineEnd = 19.00f;
   static constexpr float kDuration = kTimelineEnd + kLeadIn;
+  /** @brief UI の入場の時刻は、演出の時刻より、この秒数だけ遅れて進む */
+  static constexpr float kUiDelay = 1.40f;
 
   /** @brief シーン内の3D演出用リソース・エンティティ・軌道を初期化します。 */
   void Initialize(core::GameContext &ctx, const TitleCinematicRefs &refs);
@@ -66,6 +72,18 @@ public:
   /** @brief タイトルメニュー待機中に穏やかな草原の風と光粒を継続更新します。 */
   void UpdateMenuIdle(core::GameContext &ctx, float dt);
 
+  /** @brief メニューで決定したときの Wiki 球の打ち出し演出を開始します。 */
+  void BeginMenuLaunch(core::GameContext &ctx);
+
+  /** @brief 打ち出し演出を dt 秒進めます（UpdateMenuIdle の後に呼ぶ）。 */
+  void UpdateMenuLaunch(core::GameContext &ctx, float dt);
+
+  bool IsMenuLaunchActive() const { return m_launchActive; }
+  /** @brief 景色の木・低木・花のエンティティ（メニューで木に触れる遊びに使う） */
+  const std::vector<ecs::Entity> &GetSceneryFoliageEntities() const {
+    return m_sceneryFoliageEntities;
+  }
+
   /** @brief 演出を最終フレーム状態まで即座に進めて完了させます。 */
   void SkipToEnd(core::GameContext &ctx);
 
@@ -74,11 +92,15 @@ public:
 
   float GetElapsedTime() const { return m_time; }
   bool IsFinished() const { return m_finished; }
+  /** @brief クリックやキーで演出を飛ばして終えたか（最後まで見た場合は false） */
+  bool WasSkipped() const { return m_skipped; }
 
 private:
   struct PageActor {
     ecs::Entity entity = 0;
     ecs::Entity searchBarEntity = 0;
+    /** @brief 打ち抜いた瞬間に次の記事を見せる板 */
+    ecs::Entity previewEntity = 0;
     TitleArticlePageMesh mesh;
     TitleArticleTexture texture;
     TitleSearchBarTexture searchBarTex;
@@ -229,12 +251,15 @@ private:
   float m_time = 0.0f;
   float m_sceneClock = 0.0f;
   bool m_finished = false;
+  bool m_skipped = false;
 
   TimedSpline3D m_camPosSpline;
   TimedSpline3D m_camLookSpline;
   TimedSpline3D m_ballSpline;
 
   ecs::Entity m_shotBallEntity = 0;
+  DirectX::XMFLOAT3 m_approachLightPos{0.0f, 0.0f, 0.0f};
+  ecs::Entity m_approachGlow = 0;
   float m_shotBallScale = 1.0f;
   ecs::Entity m_shotTeeEntity = 0;
   ecs::Entity m_pondEntity = 0;
@@ -260,6 +285,8 @@ private:
   std::array<ecs::Entity, 192> m_extraArticles{};
   std::array<ExtraArticleSlot, 192> m_extraSlots{};
   RibbonStrip m_ballRibbon;
+  RibbonStrip m_approachLightTrail;
+  std::vector<std::pair<float, DirectX::XMFLOAT3>> m_approachLightSamples;
   RibbonStrip m_knowledgeNetwork;
   std::array<ecs::Entity, 12> m_knowledgeNodes{};
   std::array<RibbonStrip, 2> m_orbitWake;
@@ -279,6 +306,7 @@ private:
   std::vector<ecs::Entity> m_divotParticles;
   std::vector<ecs::Entity> m_shotImpactStreaks;
   ecs::Entity m_shotImpactFlash = 0;
+  ecs::Entity m_ballBirthHalo = 0;
   std::vector<ecs::Entity> m_motes;
   std::vector<ecs::Entity> m_waterDrops;
   std::vector<ecs::Entity> m_archPulses;
@@ -325,7 +353,24 @@ private:
   std::vector<AnimatedUiRecord> m_animImages;
   std::vector<AnimatedUiRecord> m_animButtons;
   float m_ornamentBaseX = 0.0f;
+  // ロゴの元の配置と、メニュー時（右上）の文字列幅
+  float m_logoBaseX = 0.0f;
+  float m_logoBaseY = 0.0f;
+  float m_logoBaseW = 0.0f;
+  float m_logoBaseFont = 0.0f;
+  float m_logoBaseShadow = 0.0f;
+  float m_logoBaseOutline = 0.0f;
+  float m_logoMenuTextW = 0.0f;
   float m_ornamentBaseY = 0.0f;
+
+  // メニュー決定時の打ち出し演出
+  bool m_launchActive = false;
+  float m_launchTime = 0.0f;
+  DirectX::XMFLOAT3 m_launchStart{0.0f, 2.7f, 0.0f};
+  DirectX::XMFLOAT4 m_launchBaseRot{0.0f, 0.0f, 0.0f, 1.0f}; /**< 打ち出し開始時の球の回転 */
+  std::vector<DirectX::XMFLOAT3> m_launchTrail;
+  float m_launchTrailClock = 0.0f; /**< 光跡に点を足す間隔を測る */
+  float m_launchBaseScale = 3.42f; /**< 打ち出し開始時の球の大きさ */
 };
 
 } // namespace game::scenes::title_cinematic

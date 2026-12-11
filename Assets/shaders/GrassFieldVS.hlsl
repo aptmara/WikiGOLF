@@ -366,7 +366,7 @@ BladeMotion EvaluateMotion(Blade blade, Texture2D<float4> windTexture, float2 wi
         float amount = trample.b;
         float2 bendDirection = trample.rg * 2.0f - 1.0f;
         float flexibility = blade.flex * blade.flex;
-        offset += bendDirection * lerp(0.01f, 0.30f, flexibility) * amount;
+        offset += bendDirection * lerp(0.01f, 0.30f, flexibility) * amount * GrassTrampleMotion.w;
     }
 
     float maxOffset = blade.height * 0.9f;

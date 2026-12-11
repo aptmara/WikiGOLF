@@ -166,6 +166,24 @@ void AudioSystem::StopOneShot(const std::string &label) {
   m_oneShotVoices.erase(it);
 }
 
+void AudioSystem::FadeOutOneShot(const std::string &label, float seconds) {
+  auto it = m_oneShotVoices.find(label);
+  if (it == m_oneShotVoices.end()) {
+    return;
+  }
+  auto voice = std::move(it->second);
+  m_oneShotVoices.erase(it);
+  if (!voice || !voice->voice) {
+    return;
+  }
+  float volume = 0.0f;
+  voice->voice->GetVolume(&volume);
+  voice->currentVolume = volume;
+  voice->isStopping = true;
+  voice->fadeSpeed = std::max(0.1f, volume) / std::max(seconds, 0.01f);
+  m_fadingVoices.push_back(std::move(voice));
+}
+
 void AudioSystem::SetLoopingSE(core::GameContext &ctx, const std::string &label,
                                const std::string &name, float volume,
                                float pitch) {
