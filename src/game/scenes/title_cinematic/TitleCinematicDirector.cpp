@@ -47,6 +47,7 @@ constexpr float kShotImpactTime = 4.15f;
 constexpr float kWaterSkip1Time = 6.82f;
 constexpr float kWaterSkip2Time = 7.46f;
 constexpr float kGlobeAppearTime = 13.30f;
+constexpr std::array<float, 3> kPortalCameraPass = {6.53f, 9.36f, 11.15f};
 constexpr float kPhi = 1.618033989f;
 constexpr XMFLOAT3 kNetworkPoints[12] = {
     {0, 1, kPhi}, {0, -1, kPhi}, {0, 1, -kPhi}, {0, -1, -kPhi},
@@ -430,22 +431,27 @@ void TitleCinematicDirector::BuildTimelines(core::GameContext &ctx) {
   m_camPosSpline.AddKey(5.65f, {-2.20f, 3.05f, -37.80f});
   m_camLookSpline.AddKey(5.65f, {-0.35f, 3.90f, -30.60f});
 
-  m_camPosSpline.AddKey(6.80f, {-2.65f, pondY + 1.55f, -33.00f});
-  m_camLookSpline.AddKey(6.80f, {0.95f, pondY + 0.45f, -26.40f});
+  m_camPosSpline.AddKey(6.30f, {-0.80f, 3.05f, -31.80f});
+  m_camLookSpline.AddKey(6.30f, {0.50f, 2.10f, -26.40f});
+  m_camPosSpline.AddKey(6.53f, {-0.35f, 2.95f, -30.35f});
+  m_camLookSpline.AddKey(6.53f, {0.75f, pondY + 1.00f, -25.80f});
+  m_camPosSpline.AddKey(6.80f, {0.05f, pondY + 3.05f, -29.10f});
+  m_camLookSpline.AddKey(6.80f, {1.10f, pondY + 0.70f, -24.80f});
 
-  m_camPosSpline.AddKey(7.55f, {-1.85f, pondY + 1.75f, -29.80f});
+  m_camPosSpline.AddKey(7.55f, {0.70f, pondY + 2.75f, -26.25f});
   m_camLookSpline.AddKey(7.55f, {1.85f, pondY + 0.95f, -23.50f});
 
-  m_camPosSpline.AddKey(8.65f, {-0.25f, 3.65f, -26.80f});
-  m_camLookSpline.AddKey(8.65f, {2.25f, 4.45f, -19.80f});
+  m_camPosSpline.AddKey(8.65f, {1.80f, 3.20f, -22.90f});
+  m_camLookSpline.AddKey(8.65f, {2.60f, 3.45f, -19.80f});
+  m_camPosSpline.AddKey(9.36f, {2.55f, 3.50f, -19.55f});
+  m_camLookSpline.AddKey(9.36f, {1.55f, 4.75f, -14.80f});
 
-  m_camPosSpline.AddKey(9.75f, {-1.35f, 4.20f, -22.60f});
-  m_camLookSpline.AddKey(9.75f, {0.55f, 5.15f, -11.50f});
+  m_camPosSpline.AddKey(10.15f, {1.40f, 4.60f, -15.70f});
+  m_camLookSpline.AddKey(10.15f, {0.20f, 4.80f, -10.20f});
+  m_camPosSpline.AddKey(11.15f, {0.20f, 4.55f, -10.05f});
+  m_camLookSpline.AddKey(11.15f, {0.0f, 3.20f, 0.0f});
 
-  m_camPosSpline.AddKey(10.65f, {-0.45f, 4.75f, -18.80f});
-  m_camLookSpline.AddKey(10.65f, {0.15f, 5.45f, -10.20f});
-
-  m_camPosSpline.AddKey(12.10f, {-0.80f, 4.25f, -14.80f});
+  m_camPosSpline.AddKey(12.10f, {-0.35f, 4.25f, -10.20f});
   m_camLookSpline.AddKey(12.10f, {0.0f, 2.95f, 0.0f});
 
   m_camPosSpline.AddKey(13.55f, {-0.25f, 4.18f, -11.25f});
@@ -3409,9 +3415,12 @@ void TitleCinematicDirector::RenderPortal(core::GameContext &ctx) {
   if (m_finished) return;
   const float t = m_time - kLeadIn;
   PageActor *active = nullptr;
-  for (auto &page : m_pages) {
-    if (t >= page.hitTime - 0.85f && t < page.hitTime + 0.75f) {
+  size_t activeIndex = 0;
+  for (size_t i = 0; i < m_pages.size(); ++i) {
+    auto &page = m_pages[i];
+    if (t >= page.hitTime - 0.85f && t < kPortalCameraPass[i] + 0.15f) {
       active = &page;
+      activeIndex = i;
       break;
     }
   }
@@ -3489,8 +3498,8 @@ void TitleCinematicDirector::RenderPortal(core::GameContext &ctx) {
   const auto originalPosition = camera->position;
   const auto shot = EvaluateShot(active->hitTime);
   XMVECTOR forward = XMLoadFloat3(&shot.tangent);
-  const float settle = Smooth(active->hitTime + 0.15f,
-                              active->hitTime + 0.75f, t);
+  const float settle = Smooth(kPortalCameraPass[activeIndex] - 0.30f,
+                              kPortalCameraPass[activeIndex] + 0.15f, t);
   if (XMVectorGetX(XMVector3LengthSq(forward)) > 1.0e-6f) {
     forward = XMVector3Normalize(forward);
     XMStoreFloat3(&camera->position, XMVectorAdd(
@@ -3598,7 +3607,8 @@ void TitleCinematicDirector::UpdateArticlePages(core::GameContext &ctx,
     if (auto *pvMr =
             ctx.world.Get<components::MeshRenderer>(page.previewEntity)) {
       const float preview = Smooth(page.hitTime - 0.85f, page.hitTime - 0.35f, t) *
-          (1.0f - Smooth(page.hitTime + 0.35f, page.hitTime + 0.75f, t));
+          (1.0f - Smooth(kPortalCameraPass[i] - 0.08f,
+                         kPortalCameraPass[i] + 0.15f, t));
       pvMr->isVisible = preview > 0.01f;
       if (pvMr->isVisible) {
         pvMr->customFlags = {5.0f, 0.0f, 0.0f, 0.0f};
@@ -3630,8 +3640,8 @@ void TitleCinematicDirector::UpdateArticlePages(core::GameContext &ctx,
         (page.appearStart >= 0.0f && unfold < 1.0f) ? std::sin(unfold * kPi)
                                                     : 0.0f;
     const float portal = Smooth(page.hitTime - 0.85f, page.hitTime - 0.12f, t) *
-                         (1.0f - Smooth(page.hitTime + 0.75f,
-                                        page.hitTime + 1.20f, t));
+                         (1.0f - Smooth(kPortalCameraPass[i] + 0.12f,
+                                        kPortalCameraPass[i] + 0.35f, t));
     const float nearLinkGlow =
         1.45f * std::exp(-std::pow((t - page.hitTime) / 0.88f, 2.0f));
     mr->customFlags = {0.0f, portal > 0.001f ? 1.0f + portal : emergeGlow,
@@ -3639,10 +3649,10 @@ void TitleCinematicDirector::UpdateArticlePages(core::GameContext &ctx,
 
     float midFade = 1.0f;
     if (i == 0) {
-      midFade = 1.0f - Smooth(6.25f, 6.65f, t) *
+      midFade = 1.0f - Smooth(6.60f, 6.95f, t) *
                            (1.0f - Smooth(11.65f, 12.05f, t));
     } else if (i == 1) {
-      midFade = 1.0f - Smooth(9.05f, 9.48f, t) *
+      midFade = 1.0f - Smooth(9.45f, 9.80f, t) *
                            (1.0f - Smooth(11.25f, 11.75f, t));
     }
     const float pageAlpha = handoffFade * midFade;
