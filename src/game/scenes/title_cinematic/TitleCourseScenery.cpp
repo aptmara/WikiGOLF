@@ -695,7 +695,8 @@ resources::MeshHandle GetOrCreateHeroTeeMesh(core::GameContext &ctx) {
 void PopulateTitleCourseScenery(
     core::GameContext &ctx, ecs::EntityOwner &owner,
     const TitleTerrainLayout &layout,
-    std::vector<ecs::Entity> *outFoliageEntities) {
+    std::vector<ecs::Entity> *outFoliageEntities,
+    ecs::Entity *outDistantForest) {
   auto sceneryShader = ctx.resource.LoadShader(
       "TitleScenery", L"Assets/shaders/TitleSceneryVS.hlsl",
       L"Assets/shaders/TitleSceneryPS.hlsl");
@@ -897,6 +898,7 @@ void PopulateTitleCourseScenery(
       mr.castShadow = false;
       mr.keepsVisibleAtDistance = true;
       mr.boundsScale = 1.5f;
+      if (outDistantForest) *outDistantForest = entity;
     }
   }
 

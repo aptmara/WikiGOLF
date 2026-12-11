@@ -31,6 +31,7 @@ resources::MeshHandle GetOrCreateHeroTeeMesh(core::GameContext &ctx);
 void PopulateTitleCourseScenery(
     core::GameContext &ctx, ecs::EntityOwner &owner,
     const TitleTerrainLayout &layout,
-    std::vector<ecs::Entity> *outFoliageEntities = nullptr);
+    std::vector<ecs::Entity> *outFoliageEntities = nullptr,
+    ecs::Entity *outDistantForest = nullptr);
 
 } // namespace game::scenes::title_cinematic

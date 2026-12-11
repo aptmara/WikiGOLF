@@ -285,13 +285,16 @@ void TitleCinematicDirector::Initialize(core::GameContext &ctx,
 
   BuildTimelines(ctx);
   m_sceneryFoliageEntities.clear();
+  ecs::Entity distantForest = 0;
   PopulateTitleCourseScenery(ctx, m_owner, m_refs.terrainLayout,
-                             &m_sceneryFoliageEntities);
+                             &m_sceneryFoliageEntities, &distantForest);
   CreateGolfer(ctx);
   CreateArticlePages(ctx);
   CreateRibbonsAndPond(ctx);
   CreateShardsAndParticles(ctx);
-  m_biomes.Initialize(ctx, m_owner, m_refs.skyboxEntity, m_sceneryFoliageEntities,
+  auto biomeFoliage = m_sceneryFoliageEntities;
+  if (distantForest) biomeFoliage.push_back(distantForest);
+  m_biomes.Initialize(ctx, m_owner, m_refs.skyboxEntity, biomeFoliage,
                       m_refs.terrainLayout, m_refs.terrainEntity);
   CreateBirds(ctx);
   CreateLilyPads(ctx);
