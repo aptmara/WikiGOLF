@@ -276,6 +276,66 @@ void AppendOrganicBlob(std::vector<graphics::Vertex> &verts,
   }
 }
 
+void AppendConiferBranches(std::vector<graphics::Vertex> &verts,
+                           std::vector<uint32_t> &indices, float height,
+                           float maxRadius, bool narrow) {
+  constexpr int kLayers = 32;
+  for (int layer = 0; layer < kLayers; ++layer) {
+    const float u = (static_cast<float>(layer) + 0.5f) / kLayers;
+    const float y = 1.0f + u * (height - 1.0f);
+    const float taper = std::pow(1.0f - u, narrow ? 0.55f : 0.80f);
+    const float layerRadius = maxRadius * taper *
+        (0.88f + 0.12f * std::sin(static_cast<float>(layer) * 2.17f));
+    constexpr int kBranches = 9;
+    for (int branch = 0; branch < kBranches; ++branch) {
+      const float seed = static_cast<float>(layer * kBranches + branch);
+      const float branchY = y + 0.10f * std::sin(seed * 3.17f);
+      const float angle = static_cast<float>(branch) * 2.0f * kPi / kBranches +
+                          static_cast<float>(layer) * 1.17f;
+      const XMVECTOR direction = XMVectorSet(std::cos(angle), 0.0f,
+                                             std::sin(angle), 0.0f);
+      const XMVECTOR side = XMVectorSet(-std::sin(angle), 0.0f,
+                                         std::cos(angle), 0.0f);
+      const float reach = layerRadius * (0.75f + 0.25f * (0.5f + 0.5f * std::sin(seed * 2.13f)));
+      XMFLOAT3 branchEnd{};
+      XMStoreFloat3(&branchEnd, XMVectorAdd(
+          XMVectorSet(0.0f, branchY, 0.0f, 0.0f),
+          XMVectorAdd(XMVectorScale(direction, reach), XMVectorSet(0.0f, -0.08f * reach, 0.0f, 0.0f))));
+      AppendTaperedSegment(verts, indices, {0.0f, branchY, 0.0f}, branchEnd,
+                           0.026f * (1.0f - u) + 0.008f, 0.004f, 4,
+                           {0.25f, 0.21f, 0.13f}, {0.28f, 0.25f, 0.15f}, false, false);
+      for (int tuft = 0; tuft < 9; ++tuft) {
+        const float t = 0.20f + 0.08f * static_cast<float>(tuft);
+        const float spread = (0.10f + 0.30f * (1.0f - t)) *
+                             (0.7f + 0.3f * taper);
+        const XMVECTOR center = XMVectorAdd(XMVectorSet(0.0f, branchY, 0.0f, 0.0f),
+            XMVectorAdd(XMVectorScale(direction, reach * t),
+                        XMVectorSet(0.0f, -0.08f * reach * t, 0.0f, 0.0f)));
+        for (int wing = -1; wing <= 1; wing += 2) {
+          const XMVECTOR tip = XMVectorAdd(center,
+              XMVectorAdd(XMVectorScale(direction, 0.15f + 0.12f * taper),
+                          XMVectorAdd(XMVectorScale(side, spread * static_cast<float>(wing)),
+                                      XMVectorSet(0.0f, 0.11f + 0.23f * std::sin(seed + tuft * 1.7f), 0.0f, 0.0f))));
+          const XMVECTOR back = XMVectorSubtract(center, XMVectorScale(direction, 0.11f));
+          XMFLOAT3 v0{}, v1{}, v2{}, v3{};
+          XMStoreFloat3(&v0, back);
+          XMStoreFloat3(&v1, XMVectorAdd(center, XMVectorScale(side, 0.08f)));
+          XMStoreFloat3(&v2, tip);
+          XMStoreFloat3(&v3, XMVectorSubtract(center, XMVectorScale(side, 0.08f)));
+          const float shade = 0.80f + 0.20f * (0.5f + 0.5f * std::sin(seed * 1.91f + tuft));
+          const XMFLOAT3 color{0.11f * shade, 0.29f * shade, 0.14f * shade};
+          const uint32_t i0 = AppendVertex(verts, v0, {0.0f, 0.0f}, color);
+          const uint32_t i1 = AppendVertex(verts, v1, {0.0f, 1.0f}, color);
+          const uint32_t i2 = AppendVertex(verts, v2, {1.0f, 1.0f}, color);
+          const uint32_t i3 = AppendVertex(verts, v3, {1.0f, 0.0f}, color);
+          EmitTriangle(verts, indices, i0, i1, i2);
+          EmitTriangle(verts, indices, i0, i2, i3);
+        }
+      }
+    }
+  }
+}
+
 resources::MeshHandle GetOrCreatePineMesh(core::GameContext &ctx) {
   constexpr const char *kName = "TitleCoursePineTree";
   if (const auto cached = ctx.resource.FindMesh(kName); cached.IsValid()) {
@@ -295,38 +355,10 @@ resources::MeshHandle GetOrCreatePineMesh(core::GameContext &ctx) {
   AppendLatheSection(verts, indices, trunk, 10, 1.0f, 0.0f, false, 0.0f,
                      {0.28f, 0.19f, 0.12f}, true, 0.05f, {0.42f, 0.29f, 0.19f});
 
-  struct TierSpec {
-    float yBot;
-    float yTop;
-    float rBot;
-    float rTop;
-    float phase;
-    XMFLOAT3 colBot;
-    XMFLOAT3 colMid;
-    XMFLOAT3 colTop;
-  };
-  const std::array<TierSpec, 6> tiers = {{
-      {1.45f, 2.75f, 2.15f, 0.62f, 0.00f, {0.08f, 0.20f, 0.11f}, {0.17f, 0.39f, 0.16f}, {0.26f, 0.49f, 0.19f}},
-      {2.20f, 3.55f, 1.88f, 0.52f, 0.65f, {0.09f, 0.23f, 0.12f}, {0.19f, 0.43f, 0.17f}, {0.28f, 0.51f, 0.19f}},
-      {2.95f, 4.30f, 1.58f, 0.42f, 1.30f, {0.11f, 0.26f, 0.12f}, {0.22f, 0.46f, 0.18f}, {0.30f, 0.53f, 0.20f}},
-      {3.70f, 5.00f, 1.28f, 0.32f, 1.95f, {0.13f, 0.29f, 0.13f}, {0.24f, 0.49f, 0.19f}, {0.32f, 0.55f, 0.20f}},
-      {4.45f, 5.70f, 0.96f, 0.20f, 2.60f, {0.15f, 0.33f, 0.14f}, {0.26f, 0.52f, 0.19f}, {0.33f, 0.57f, 0.21f}},
-      {5.18f, 6.45f, 0.62f, 0.04f, 3.25f, {0.18f, 0.37f, 0.15f}, {0.29f, 0.54f, 0.20f}, {0.34f, 0.58f, 0.21f}},
-  }};
-
-  for (size_t t = 0; t < tiers.size(); ++t) {
-    const auto &tier = tiers[t];
-    const float yMid = 0.5f * (tier.yBot + tier.yTop);
-    const float rMid = 0.5f * (tier.rBot + tier.rTop) * 0.95f;
-    const std::vector<RingSpec> rings = {
-        {tier.yBot, tier.rBot, tier.colBot, 0.14f},
-        {yMid, rMid, tier.colMid, 0.09f},
-        {tier.yTop, tier.rTop, tier.colTop, 0.03f},
-    };
-    AppendLatheSection(verts, indices, rings, 20, 7.0f, tier.phase, true,
-                       0.24f, {0.07f, 0.18f, 0.09f}, t + 1 == tiers.size(),
-                       0.16f, tier.colTop);
-  }
+  AppendTaperedSegment(verts, indices, {0.0f, 2.50f, 0.0f},
+                       {0.0f, 6.25f, 0.0f}, 0.075f, 0.012f, 7,
+                       {0.34f, 0.25f, 0.16f}, {0.30f, 0.24f, 0.16f}, false, true);
+  AppendConiferBranches(verts, indices, 6.45f, 2.25f, false);
 
   FinalizeNormals(verts);
   return ctx.resource.CreateDynamicMesh(kName, verts, indices);
@@ -349,21 +381,10 @@ resources::MeshHandle GetOrCreateCypressMesh(core::GameContext &ctx) {
   AppendLatheSection(verts, indices, trunk, 10, 1.0f, 0.0f, false, 0.0f,
                      {0.29f, 0.19f, 0.12f}, true, 0.04f, {0.39f, 0.27f, 0.18f});
 
-  const std::vector<RingSpec> canopy = {
-      {0.95f, 0.42f, {0.08f, 0.21f, 0.11f}, 0.10f},
-      {1.70f, 0.86f, {0.10f, 0.26f, 0.13f}, 0.13f},
-      {2.30f, 0.68f, {0.12f, 0.30f, 0.14f}, 0.11f},
-      {3.05f, 0.96f, {0.15f, 0.35f, 0.15f}, 0.13f},
-      {3.75f, 0.74f, {0.17f, 0.38f, 0.16f}, 0.11f},
-      {4.55f, 0.86f, {0.20f, 0.43f, 0.18f}, 0.12f},
-      {5.30f, 0.66f, {0.22f, 0.46f, 0.19f}, 0.11f},
-      {6.05f, 0.50f, {0.25f, 0.49f, 0.20f}, 0.11f},
-      {6.75f, 0.32f, {0.27f, 0.52f, 0.20f}, 0.10f},
-      {7.45f, 0.12f, {0.29f, 0.54f, 0.21f}, 0.10f},
-  };
-  AppendLatheSection(verts, indices, canopy, 20, 5.0f, 0.35f, true, 0.16f,
-                     {0.07f, 0.18f, 0.09f}, true, 0.26f,
-                     {0.29f, 0.54f, 0.21f});
+  AppendTaperedSegment(verts, indices, {0.0f, 1.25f, 0.0f},
+                       {0.0f, 7.25f, 0.0f}, 0.10f, 0.012f, 7,
+                       {0.35f, 0.24f, 0.16f}, {0.31f, 0.24f, 0.16f}, false, true);
+  AppendConiferBranches(verts, indices, 7.45f, 1.05f, true);
 
   FinalizeNormals(verts);
   return ctx.resource.CreateDynamicMesh(kName, verts, indices);
@@ -394,32 +415,68 @@ resources::MeshHandle GetOrCreateOakMesh(core::GameContext &ctx) {
                        {1.12f, 3.08f, -0.36f}, 0.13f, 0.06f, 8,
                        {0.35f, 0.24f, 0.16f}, {0.38f, 0.27f, 0.18f}, false, true);
 
-  struct BlobSpec {
-    XMFLOAT3 center;
-    float rx;
-    float ry;
-    float rz;
-    float seed;
-  };
-  const std::array<BlobSpec, 11> blobs = {{
-      {{0.00f, 3.85f, 0.00f}, 1.55f, 1.18f, 1.50f, 0.4f},
-      {{-1.35f, 3.25f, 0.45f}, 1.18f, 0.92f, 1.14f, 1.7f},
-      {{1.32f, 3.38f, -0.40f}, 1.18f, 0.90f, 1.14f, 2.9f},
-      {{0.58f, 3.35f, 1.25f}, 1.08f, 0.86f, 1.06f, 4.1f},
-      {{-0.55f, 3.45f, -1.20f}, 1.10f, 0.88f, 1.08f, 5.3f},
-      {{-0.52f, 4.78f, 0.22f}, 1.16f, 0.98f, 1.12f, 6.5f},
-      {{0.55f, 4.70f, -0.20f}, 1.12f, 0.94f, 1.08f, 7.8f},
-      {{-1.78f, 3.92f, -0.62f}, 0.72f, 0.58f, 0.68f, 9.1f},
-      {{1.75f, 3.98f, 0.65f}, 0.70f, 0.56f, 0.66f, 10.4f},
-      {{-0.18f, 5.32f, 0.74f}, 0.74f, 0.58f, 0.72f, 11.7f},
-      {{0.35f, 3.02f, -1.52f}, 0.72f, 0.54f, 0.70f, 12.9f},
-  }};
-  const XMFLOAT3 colBot{0.06f, 0.20f, 0.08f};
-  const XMFLOAT3 colMid{0.23f, 0.49f, 0.16f};
-  const XMFLOAT3 colTop{0.42f, 0.66f, 0.22f};
-  for (const auto &b : blobs) {
-    AppendOrganicBlob(verts, indices, b.center, b.rx, b.ry, b.rz, 10, 16,
-                      b.seed, colBot, colMid, colTop);
+  // 幹から細枝を分岐させ、それぞれに個別の葉を配置する。
+  // 面の向き・大きさ・色を変え、樹冠の向こう側にも光が通る形にする。
+  constexpr int kBranches = 28;
+  for (int branch = 0; branch < kBranches; ++branch) {
+    const float b = static_cast<float>(branch);
+    const float angle = b * 2.399963f;
+    const float height = 1.9f + 2.35f * (b / (kBranches - 1));
+    const float reach = 1.35f + 0.85f * std::sin((b + 2.0f) * 1.73f) * 0.5f + 0.42f;
+    const XMFLOAT3 branchStart{0.0f, height, 0.0f};
+    const XMFLOAT3 branchEnd{std::cos(angle) * reach,
+                             height + 0.85f + 0.25f * std::sin(b * 2.1f),
+                             std::sin(angle) * reach};
+    AppendTaperedSegment(verts, indices, branchStart, branchEnd,
+                         0.085f, 0.028f, 6, {0.30f, 0.22f, 0.13f},
+                         {0.37f, 0.29f, 0.17f}, false, false);
+    for (int twig = 0; twig < 4; ++twig) {
+      const float u = 0.32f + 0.19f * static_cast<float>(twig);
+      const float twigAngle = angle + (twig == 1 ? -0.72f : 0.65f);
+      const XMFLOAT3 twigStart{branchEnd.x * u,
+                               height + (branchEnd.y - height) * u,
+                               branchEnd.z * u};
+      const XMFLOAT3 twigEnd{twigStart.x + std::cos(twigAngle) * 0.78f,
+                             twigStart.y + 0.48f + 0.08f * twig,
+                             twigStart.z + std::sin(twigAngle) * 0.78f};
+      AppendTaperedSegment(verts, indices, twigStart, twigEnd,
+                           0.022f, 0.007f, 4, {0.30f, 0.24f, 0.15f},
+                           {0.36f, 0.31f, 0.19f}, false, false);
+      for (int leaf = 0; leaf < 18; ++leaf) {
+        const float seed = b * 41.0f + static_cast<float>(twig * 18 + leaf);
+        const float along = (static_cast<float>(leaf) + 0.5f) / 18.0f;
+        const float sideSign = (leaf % 2 == 0) ? 1.0f : -1.0f;
+        const float leafAngle = twigAngle + sideSign * (0.75f + 0.25f * std::sin(seed));
+        const float len = 0.38f + 0.18f * (0.5f + 0.5f * std::sin(seed * 2.7f));
+        const float width = len * (0.34f + 0.08f * (0.5f + 0.5f * std::sin(seed * 1.3f)));
+        const XMFLOAT3 base{twigStart.x + (twigEnd.x - twigStart.x) * along,
+                            twigStart.y + (twigEnd.y - twigStart.y) * along,
+                            twigStart.z + (twigEnd.z - twigStart.z) * along};
+        const XMVECTOR root = XMLoadFloat3(&base);
+        const XMVECTOR axis = XMVector3Normalize(XMVectorSet(
+            std::cos(leafAngle), 0.18f + 0.32f * std::sin(seed * 1.9f),
+            std::sin(leafAngle), 0.0f));
+        const XMVECTOR side = XMVector3Normalize(XMVector3Cross(
+            axis, XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f)));
+        const XMVECTOR mid = XMVectorAdd(root, XMVectorScale(axis, len * 0.52f));
+        XMFLOAT3 tip{}, left{}, right{}, ridge{};
+        XMStoreFloat3(&tip, XMVectorAdd(root, XMVectorScale(axis, len)));
+        XMStoreFloat3(&left, XMVectorAdd(mid, XMVectorScale(side, width)));
+        XMStoreFloat3(&right, XMVectorSubtract(mid, XMVectorScale(side, width)));
+        XMStoreFloat3(&ridge, XMVectorAdd(mid, XMVectorSet(0.0f, 0.035f, 0.0f, 0.0f)));
+        const float variation = 0.82f + 0.18f * (0.5f + 0.5f * std::sin(seed * 3.17f));
+        const XMFLOAT3 color{0.19f * variation, 0.44f * variation, 0.13f * variation};
+        const uint32_t v0 = AppendVertex(verts, base, {0.5f, 0.0f}, color);
+        const uint32_t v1 = AppendVertex(verts, left, {0.0f, 0.5f}, color);
+        const uint32_t v2 = AppendVertex(verts, tip, {0.5f, 1.0f}, color);
+        const uint32_t v3 = AppendVertex(verts, right, {1.0f, 0.5f}, color);
+        const uint32_t vc = AppendVertex(verts, ridge, {0.5f, 0.5f}, color);
+        EmitTriangle(verts, indices, v0, v1, vc);
+        EmitTriangle(verts, indices, v1, v2, vc);
+        EmitTriangle(verts, indices, v2, v3, vc);
+        EmitTriangle(verts, indices, v3, v0, vc);
+      }
+    }
   }
 
   FinalizeNormals(verts);
@@ -707,6 +764,7 @@ void PopulateTitleCourseScenery(
                 1.0f};
     mr.customFlags = {1.0f, 0.0f, 0.0f, 0.0f};
     mr.castShadow = (spot.z < 52.0f);
+    mr.twoSided = true;
     mr.isTransparent = false;
     mr.boundsScale = 2.5f;
     mr.keepsVisibleAtDistance = true;
@@ -782,6 +840,7 @@ void PopulateTitleCourseScenery(
                 1.0f};
     mr.customFlags = {1.0f, 0.0f, 0.0f, 0.0f};
     mr.castShadow = true;
+    mr.twoSided = true;
     mr.isTransparent = false;
     mr.boundsScale = 2.5f;
     mr.keepsVisibleAtDistance = true;
