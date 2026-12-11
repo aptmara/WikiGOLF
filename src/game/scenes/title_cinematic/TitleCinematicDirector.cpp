@@ -397,9 +397,9 @@ void TitleCinematicDirector::BuildTimelines(core::GameContext &ctx) {
     const float ly = SampleGroundY(ctx, lx, lz) + lookLift;
     m_camLookSpline.AddKey(time, {lx, ly, lz});
   };
-  addGlideBeat(-kLeadIn, -74.0f, 15.5f, 25.0f, 7.20f);
-  addGlideBeat(-4.35f, -72.8f, 13.4f, 25.0f, 5.00f);
-  addGlideBeat(-3.55f, -70.5f, 8.0f, 22.0f, 2.50f);
+  addGlideBeat(-kLeadIn, -74.0f, 20.5f, 25.0f, 7.20f);
+  addGlideBeat(-4.35f, -72.8f, 16.4f, 25.0f, 5.00f);
+  addGlideBeat(-3.55f, -70.5f, 9.5f, 22.0f, 2.50f);
   addGlideBeat(-2.75f, -67.5f, 3.25f, 17.0f, 1.10f);
   addGlideBeat(-2.05f, -64.5f, 0.55f, 14.0f, 0.55f);
   addGlideBeat(-0.85f, -60.6f, 0.16f, 11.0f, 0.50f);
@@ -2320,7 +2320,7 @@ void TitleCinematicDirector::UpdateCamera(core::GameContext &ctx, float t) {
     const float groundY = SampleGroundY(ctx, eye.x, eye.z);
     const float u = std::clamp((t + kLeadIn) / (kLeadIn - 1.65f), 0.0f, 1.0f);
     const float descent = u * u * u * (u * (u * 6.0f - 15.0f) + 10.0f);
-    const float clearance = 0.18f + 15.32f * (1.0f - descent);
+    const float clearance = 0.18f + 20.32f * (1.0f - descent);
     const float release = Smooth(1.35f, 2.65f, t);
     const float groundRelativeY = groundY + clearance;
     eye.y = groundRelativeY + (eye.y - groundRelativeY) * release;
