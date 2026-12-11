@@ -655,6 +655,26 @@ void TitleCinematicDirector::CreateArticlePages(core::GameContext &ctx) {
     pvMr.isVisible = false;
   }
   const auto tileMesh = GetOrCreateArticleSphereTileMesh(ctx);
+  for (size_t i = 0; i < m_articleBurst.size(); ++i) {
+    const auto entity = m_owner.Create(ctx.world);
+    m_articleBurst[i] = entity;
+    ctx.world.Add<components::Transform>(entity);
+    auto &renderer = ctx.world.Add<components::MeshRenderer>(entity);
+    renderer.mesh = tileMesh;
+    renderer.shader = pageShader;
+    const size_t textureIndex = m_pages.size() + i % 36;
+    if (textureIndex < textures.size()) {
+      renderer.textureSRV = textures[textureIndex].srv;
+      renderer.hasTexture = static_cast<bool>(renderer.textureSRV);
+    }
+    renderer.customFlags = {2.0f, 0.0f, 0.0f, 0.0f};
+    renderer.articleOverlayUv = {0.0f, 1.0f, 0.0f, 0.0f};
+    renderer.twoSided = true;
+    renderer.castShadow = false;
+    renderer.boundsScale = 8.0f;
+    renderer.keepsVisibleAtDistance = true;
+    renderer.isVisible = false;
+  }
   struct HeroWindow {
     float theta;
     float phi;
@@ -3206,14 +3226,53 @@ void TitleCinematicDirector::UpdateKnowledgeNetwork(core::GameContext &ctx,
     if (!mr || !tr) {
       continue;
     }
-  const float travelField = Smooth(5.85f, 6.45f, t) *
-                            (1.0f - Smooth(9.80f, 10.25f, t));
-  const auto *travelCamera =
-      ctx.world.Get<components::Transform>(m_refs.cameraEntity);
-  const XMFLOAT4 travelRotation = travelCamera
-      ? travelCamera->rotation : XMFLOAT4{0.0f, 0.0f, 0.0f, 1.0f};
-  const XMMATRIX travelBasis =
-      XMMatrixRotationQuaternion(XMLoadFloat4(&travelRotation));
+  const auto *burstCamera = ctx.world.Get<components::Transform>(m_refs.cameraEntity);
+  const XMFLOAT4 cameraRotation = burstCamera
+      ? burstCamera->rotation : XMFLOAT4{0.0f, 0.0f, 0.0f, 1.0f};
+  size_t burstPage = 0;
+  for (size_t page = 1; page < m_pages.size(); ++page) {
+    if (t >= m_pages[page].hitTime) burstPage = page;
+  }
+  const auto &impactPage = m_pages[burstPage];
+  const float burstAge = t - impactPage.hitTime;
+  const auto hitSample = EvaluateShot(impactPage.hitTime);
+  XMVECTOR forward = XMLoadFloat3(&hitSample.tangent);
+  if (XMVectorGetX(XMVector3LengthSq(forward)) < 1.0e-6f)
+    forward = XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f);
+  forward = XMVector3Normalize(forward);
+  XMVECTOR right = XMVector3Cross(XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f), forward);
+  if (XMVectorGetX(XMVector3LengthSq(right)) < 1.0e-6f)
+    right = XMVectorSet(1.0f, 0.0f, 0.0f, 0.0f);
+  right = XMVector3Normalize(right);
+  const XMVECTOR up = XMVector3Normalize(XMVector3Cross(forward, right));
+  for (size_t i = 0; i < m_articleBurst.size(); ++i) {
+    auto *mr = ctx.world.Get<components::MeshRenderer>(m_articleBurst[i]);
+    auto *tr = ctx.world.Get<components::Transform>(m_articleBurst[i]);
+    if (!mr || !tr) continue;
+    const float seed = static_cast<float>(i);
+    const float delay = 0.12f * std::fmod(seed * 0.618034f, 1.0f);
+    const float age = burstAge - delay;
+    const float fade = Smooth(0.0f, 0.20f, age) *
+                       (1.0f - Smooth(1.05f, 1.75f, age));
+    mr->isVisible = fade > 0.01f;
+    if (!mr->isVisible) continue;
+    const float angle = seed * 2.399963f;
+    const float speed = 4.0f + 3.8f * std::fmod(seed * 0.381966f, 1.0f);
+    const float distance = speed * std::max(age, 0.0f);
+    const XMVECTOR radial = XMVectorAdd(XMVectorScale(right, std::cos(angle)),
+                                         XMVectorScale(up, std::sin(angle)));
+    const XMVECTOR offset = XMVectorAdd(XMVectorScale(radial, distance),
+        XMVectorScale(forward, (1.8f + 2.0f * std::fmod(seed * 0.27f, 1.0f)) * age));
+    XMStoreFloat3(&tr->position,
+                  XMVectorAdd(XMLoadFloat3(&impactPage.hitWorldPos), offset));
+    const XMVECTOR tumble = XMQuaternionRotationRollPitchYaw(
+        age * (0.5f + std::fmod(seed, 4.0f)), age * 0.65f,
+        angle * 0.35f + age * 0.8f);
+    XMStoreFloat4(&tr->rotation,
+                  XMQuaternionMultiply(tumble, XMLoadFloat4(&cameraRotation)));
+    const float size = (0.48f + 0.35f * std::fmod(seed * 0.71f, 1.0f)) * fade;
+    tr->scale = {size, size, size};
+  }
     const auto &slot = m_extraSlots[i];
     const float start = 10.35f + slot.snapOrder * 0.72f + slot.randA * 0.32f;
     const float snapEnd = 11.65f + slot.snapOrder * 1.18f + slot.randB * 0.12f;
@@ -3222,40 +3281,6 @@ void TitleCinematicDirector::UpdateKnowledgeNetwork(core::GameContext &ctx,
     const float crystalReveal =
         1.0f - Smooth(crystalStart, crystalStart + 0.26f, t);
     mr->isVisible = (appear > 0.01f && crystalReveal > 0.01f);
-    if (t < 10.25f) {
-      if (i % 3 != 0) {
-        mr->isVisible = false;
-        continue;
-      }
-      const float seed = static_cast<float>(i);
-      const float phase = std::fmod(slot.randA * 29.0f +
-                                    (t - 5.85f) * (2.1f + slot.randB), 29.0f);
-      const float depth = 9.0f + phase;
-      const float angle = slot.theta + slot.randB * 2.0f;
-      const float radius = 4.4f + 7.5f * slot.randB + depth * 0.10f;
-      const XMVECTOR offset = XMVectorAdd(
-          XMVectorScale(travelBasis.r[2], depth),
-          XMVectorAdd(XMVectorScale(travelBasis.r[0], std::cos(angle) * radius),
-                      XMVectorScale(travelBasis.r[1], std::sin(angle) * radius * 0.65f)));
-      XMStoreFloat3(&tr->position, XMVectorAdd(XMLoadFloat3(&camPos), offset));
-      const XMVECTOR tumble = XMQuaternionRotationRollPitchYaw(
-          0.24f * std::sin(t * 0.55f + seed),
-          0.35f * std::sin(t * 0.37f + slot.theta),
-          (slot.randA - 0.5f) * 0.85f + 0.12f * std::sin(t + seed));
-      XMStoreFloat4(&tr->rotation,
-                    XMQuaternionMultiply(tumble, XMLoadFloat4(&travelRotation)));
-      const float depthFade = Smooth(9.0f, 13.0f, depth) *
-                              (1.0f - Smooth(32.0f, 38.0f, depth));
-      const float visibility = travelField * depthFade;
-      mr->isVisible = visibility > 0.02f;
-      const float size = (0.58f + slot.randA * 0.55f) *
-                         Smooth(0.0f, 0.30f, visibility);
-      tr->scale = {size, size, size};
-      mr->color = {1.0f, 1.0f, 1.0f, 1.0f};
-      mr->customFlags = {2.0f, 0.0f, 0.0f, 0.0f};
-      mr->articleOverlayUv = {0.0f, 1.0f, seed * 0.173f, 0.0f};
-      continue;
-    }
     if (!mr->isVisible) {
       continue;
     }
@@ -3316,12 +3341,8 @@ void TitleCinematicDirector::UpdateKnowledgeNetwork(core::GameContext &ctx,
   }
   auto *networkMr = ctx.world.Get<components::MeshRenderer>(m_knowledgeNetwork.entity);
   if (!networkMr) return;
-  const float assemblyFade = Smooth(11.40f, 11.95f, t) *
-                             (1.0f - Smooth(13.65f, 14.35f, t));
-  const float travelFade = Smooth(6.05f, 6.55f, t) *
-                           (1.0f - Smooth(9.40f, 10.05f, t));
-  const bool traveling = t < 10.25f;
-  const float fade = traveling ? travelFade : assemblyFade;
+  const float fade = Smooth(11.40f, 11.95f, t) *
+                     (1.0f - Smooth(13.65f, 14.35f, t));
   networkMr->isVisible = fade > 0.001f;
   const auto *camTr = ctx.world.Get<components::Transform>(m_refs.cameraEntity);
   const XMFLOAT4 camRot = camTr ? camTr->rotation : XMFLOAT4{0, 0, 0, 1};
@@ -3334,19 +3355,12 @@ void TitleCinematicDirector::UpdateKnowledgeNetwork(core::GameContext &ctx,
   for (size_t i = 0; i < points.size(); ++i) {
     XMVECTOR p = XMVector3Normalize(XMLoadFloat3(&kNetworkPoints[i]));
     p = XMVector3TransformNormal(XMVectorScale(p, radius), rotation);
-    if (traveling) {
-      const auto *article = ctx.world.Get<components::Transform>(
-          m_extraArticles[(i * 15) % m_extraArticles.size()]);
-      points[i] = article ? article->position : camPos;
-    } else {
-      XMStoreFloat3(&points[i], XMVectorAdd(p, XMVectorSet(0.0f, 2.70f, 0.0f, 0.0f)));
-    }
+    XMStoreFloat3(&points[i], XMVectorAdd(p, XMVectorSet(0.0f, 2.70f, 0.0f, 0.0f)));
     auto *mr = ctx.world.Get<components::MeshRenderer>(m_knowledgeNodes[i]);
     auto *tr = ctx.world.Get<components::Transform>(m_knowledgeNodes[i]);
     if (!mr || !tr) continue;
-    const float appear = traveling ? travelFade :
-        Smooth(11.45f + 0.035f * static_cast<float>(i),
-               11.80f + 0.035f * static_cast<float>(i), t);
+    const float appear = Smooth(11.45f + 0.035f * static_cast<float>(i),
+                                11.80f + 0.035f * static_cast<float>(i), t);
     mr->isVisible = fade * appear > 0.01f;
     mr->color = {0.75f, 1.15f, 1.55f, fade * appear * 0.90f};
     tr->position = points[i];
@@ -3358,7 +3372,7 @@ void TitleCinematicDirector::UpdateKnowledgeNetwork(core::GameContext &ctx,
   const XMVECTOR camera = XMLoadFloat3(&camPos);
   for (size_t i = 0; i < 30; ++i) {
     const float delay = 11.55f + 0.025f * static_cast<float>(i);
-    const float grow = traveling ? travelFade : Smooth(delay, delay + 0.40f, t);
+    const float grow = Smooth(delay, delay + 0.40f, t);
     const XMVECTOR a = XMLoadFloat3(&points[kNetworkEdges[i][0]]);
     const XMVECTOR b = XMVectorLerp(a, XMLoadFloat3(&points[kNetworkEdges[i][1]]), grow);
     XMVECTOR side = XMVector3Cross(XMVectorSubtract(b, a), XMVectorSubtract(camera, a));
@@ -3374,8 +3388,7 @@ void TitleCinematicDirector::UpdateKnowledgeNetwork(core::GameContext &ctx,
       auto &vertex = m_knowledgeNetwork.vertices[i * 4 + j];
       XMStoreFloat3(&vertex.position, positions[j]);
       vertex.color = {0.48f + 0.62f * gather, 0.95f + 0.20f * gather,
-                      1.45f - 0.35f * gather,
-                      fade * grow * (traveling ? 0.17f : 0.62f)};
+                      1.45f - 0.35f * gather, fade * grow * 0.62f};
     }
   }
   if (auto *mesh = ctx.resource.GetMesh(m_knowledgeNetwork.mesh)) {
@@ -4883,6 +4896,11 @@ void TitleCinematicDirector::SkipToEnd(core::GameContext &ctx) {
   }
   if (auto *cam = ctx.world.Get<components::Camera>(m_refs.cameraEntity)) {
     cam->fov = XMConvertToRadians(45.0f);
+  for (const auto article : m_articleBurst) {
+    if (auto *mr = ctx.world.Get<components::MeshRenderer>(article)) {
+      mr->isVisible = false;
+    }
+  }
   }
   if (auto *globe = ctx.world.Get<components::Transform>(m_refs.globeEntity)) {
     globe->scale = {3.42f, 3.42f, 3.42f};
@@ -5308,6 +5326,7 @@ void TitleCinematicDirector::Shutdown(core::GameContext &ctx) {
   m_animImages.clear();
   m_animButtons.clear();
   m_finished = false;
+  m_articleBurst.fill(0);
   m_clubTrailSamples.clear();
 }
 

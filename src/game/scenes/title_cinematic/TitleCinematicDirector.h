@@ -283,6 +283,7 @@ private:
 
   std::array<PageActor, 3> m_pages;
   std::array<ecs::Entity, 192> m_extraArticles{};
+  std::array<ecs::Entity, 48> m_articleBurst{};
   std::array<ExtraArticleSlot, 192> m_extraSlots{};
   RibbonStrip m_ballRibbon;
   RibbonStrip m_approachLightTrail;
