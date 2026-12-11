@@ -325,6 +325,7 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
 
   refs.cameraEntity = m_cameraEntity;
   refs.skyboxEntity = m_skyboxEntity;
+  refs.terrainEntity = m_floorEntity;
   refs.globeEntity = m_globeEntity;
   refs.teeLoEntity = m_teeLoEntity;
   refs.shadowFocusEntity = m_shadowFocusEntity;

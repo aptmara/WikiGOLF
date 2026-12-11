@@ -36,6 +36,7 @@ struct UiRevealItem {
 struct TitleCinematicRefs {
   ecs::Entity cameraEntity = 0;
   ecs::Entity skyboxEntity = 0;
+  ecs::Entity terrainEntity = 0;
   ecs::Entity globeEntity = 0;
   ecs::Entity teeLoEntity = 0;
   ecs::Entity shadowFocusEntity = 0;

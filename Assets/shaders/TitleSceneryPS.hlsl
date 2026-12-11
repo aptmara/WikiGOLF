@@ -110,6 +110,11 @@ SceneOutput main(PS_INPUT input, bool isFront : SV_IsFrontFace) {
         float backSSS = pow(saturate(dot(V, -L)), 2.8f) * (0.28f + 0.16f * leafMask) *
                         hemi * cloudShadow;
         lit += albedo * float3(0.58f, 0.72f, 0.20f) * backSSS * (1.9f + 1.1f * leafMask);
+        float wetness = saturate((1.0f - input.color.a) * 5.0f);
+        float3 wetHalf = normalize(L + V);
+        float wetGlint = pow(saturate(dot(N, wetHalf)), 85.0f) * wetness * leafMask * shadow;
+        lit = lerp(lit, lit * 0.84f, wetness * leafMask);
+        lit += float3(0.82f, 0.92f, 1.0f) * wetGlint * 0.35f;
     }
     if (isPetal) {
         float petalSSS = pow(saturate(dot(V, -L)), 2.2f) * 0.34f * cloudShadow;

@@ -148,7 +148,9 @@ SceneOutput main(PS_INPUT input) {
                             (1.0f - smoothstep(0.18f, 0.42f, bunkerW));
     grassAlbedo *= bunkerRimShadow;
 
+    float wetness = saturate(MaterialFlags.w);
     float3 albedo = grassAlbedo * grassW + bunkerAlbedo * bunkerW + waterAlbedo * waterW;
+    albedo *= lerp(1.0f, 0.78f, wetness * (grassW + bunkerW));
 
     float3 N = normalize(input.Normal);
     float3 L = normalize(-LightDir.xyz);
@@ -173,6 +175,9 @@ SceneOutput main(PS_INPUT input) {
     float sandSparkle = pow(saturate(sandGrain), 18.0f) *
                         pow(saturate(dot(N, V)), 4.0f) * 0.22f * bunkerW * shadow * cloudShadow;
     float rim = pow(1.0f - saturate(dot(N, V)), 3.2f) * saturate(N.y) * shadow * cloudShadow;
+    float wetSpecular = pow(saturate(dot(N, H)), 72.0f) * wetness *
+                        (grassW * 0.14f + bunkerW * 0.22f) * shadow * cloudShadow;
+    lit += float3(0.82f, 0.90f, 1.0f) * wetSpecular;
     lit += float3(1.08f, 0.98f, 0.78f) * (fairwaySheen + sandSparkle);
     lit += float3(0.42f, 0.48f, 0.18f) * rim * (1.0f - bunkerW) * 0.20f;
 

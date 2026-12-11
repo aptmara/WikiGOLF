@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../../ecs/Entity.h"
+#include "TitleCinematicTerrain.h"
 #include <DirectXMath.h>
 #include <array>
 #include <utility>
@@ -14,13 +15,17 @@ namespace game::scenes::title_cinematic {
 class TitleCinematicBiomes {
 public:
   void Initialize(core::GameContext &ctx, ecs::EntityOwner &owner,
-                  ecs::Entity skybox, const std::vector<ecs::Entity> &foliage);
+                  ecs::Entity skybox, const std::vector<ecs::Entity> &foliage,
+                  const TitleTerrainLayout &layout, ecs::Entity terrain);
   void Update(core::GameContext &ctx, float t, const DirectX::XMFLOAT3 &camera,
               const DirectX::XMFLOAT4 &rotation);
   void Reset(core::GameContext &ctx);
 
 private:
   std::array<ecs::Entity, 160> m_particles{};
+  std::array<ecs::Entity, 100> m_rainImpacts{};
+  TitleTerrainLayout m_layout;
+  ecs::Entity m_terrain = 0;
   std::vector<std::pair<ecs::Entity, DirectX::XMFLOAT4>> m_foliage;
   ecs::Entity m_skybox = 0;
   float m_skyBrightness = 1.0f;

@@ -290,7 +290,8 @@ void TitleCinematicDirector::Initialize(core::GameContext &ctx,
   CreateArticlePages(ctx);
   CreateRibbonsAndPond(ctx);
   CreateShardsAndParticles(ctx);
-  m_biomes.Initialize(ctx, m_owner, m_refs.skyboxEntity, m_sceneryFoliageEntities);
+  m_biomes.Initialize(ctx, m_owner, m_refs.skyboxEntity, m_sceneryFoliageEntities,
+                      m_refs.terrainLayout, m_refs.terrainEntity);
   CreateBirds(ctx);
   CreateLilyPads(ctx);
   CreateAzaleaPetals(ctx);
