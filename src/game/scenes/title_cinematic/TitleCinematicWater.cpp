@@ -2,6 +2,7 @@
  * @file TitleCinematicWater.cpp
  * @brief 池の水面、睡蓮と水切りの波紋。
  */
+#include "TitleCourseModels.h"
 #include "TitleCinematicDirector.h"
 #include "TitleCinematicCommon.h"
 #include "../../components/MeshRenderer.h"
@@ -141,155 +142,17 @@ float EvalPondSurfaceOffset(float wx, float wz, float clock, float skip1Age,
   return h;
 }
 
-resources::MeshHandle GetOrCreateLilyPadMesh(core::GameContext &ctx,
-                                             bool withFlower) {
-  const char *name = "TitlePondLilyPad";
-  if (withFlower) {
-    name = "TitlePondLilyPadFlower";
-  }
-
-  if (const auto cached = ctx.resource.FindMesh(name); cached.IsValid()) {
-    return cached;
-  }
-
-  std::vector<graphics::Vertex> verts;
-  std::vector<uint32_t> indices;
-  const auto pushVert = [&](const XMFLOAT3 &pos, const XMFLOAT3 &nrm,
-                            const XMFLOAT3 &col) {
-    graphics::Vertex v{};
-    v.position = pos;
-    v.normal = nrm;
-    v.texCoord = {0.5f, 0.5f};
-    v.color = {col.x, col.y, col.z, 1.0f};
-    v.tangent = {1.0f, 0.0f, 0.0f};
-    v.bitangent = {0.0f, 0.0f, 1.0f};
-    verts.push_back(v);
-    return static_cast<uint32_t>(verts.size() - 1);
-  };
-
-  constexpr int kSlices = 36;
-  constexpr float kNotchHalf = kPi / 24.0f;
-  const float angSpan = 2.0f * kPi - 2.0f * kNotchHalf;
-  const XMFLOAT3 colCenter{0.10f, 0.25f, 0.10f};
-  const XMFLOAT3 colMid{0.17f, 0.34f, 0.14f};
-  const XMFLOAT3 colRim{0.20f, 0.38f, 0.15f};
-
-  const uint32_t centerIdx =
-      pushVert({0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, colCenter);
-  const uint32_t midStart = static_cast<uint32_t>(verts.size());
-  for (int s = 0; s <= kSlices; ++s) {
-    const float a = kNotchHalf + (static_cast<float>(s) / kSlices) * angSpan;
-    pushVert({std::cos(a) * 0.22f, 0.005f, std::sin(a) * 0.22f},
-             {0.0f, 1.0f, 0.0f}, colMid);
-  }
-  const uint32_t rimStart = static_cast<uint32_t>(verts.size());
-  for (int s = 0; s <= kSlices; ++s) {
-    const float a = kNotchHalf + (static_cast<float>(s) / kSlices) * angSpan;
-    pushVert({std::cos(a) * 0.34f, 0.024f, std::sin(a) * 0.34f},
-             {-std::cos(a) * 0.12f, 0.99f, -std::sin(a) * 0.12f}, colRim);
-  }
-
-  for (int s = 0; s < kSlices; ++s) {
-    const uint32_t m0 = midStart + static_cast<uint32_t>(s);
-    const uint32_t m1 = m0 + 1u;
-    const uint32_t r0 = rimStart + static_cast<uint32_t>(s);
-    const uint32_t r1 = r0 + 1u;
-    indices.insert(indices.end(), {centerIdx, m1, m0, m0, m1, r1, m0, r1, r0});
-  }
-
-  if (withFlower) {
-    const auto addPetalRing = [&](int count, float phaseOff, float tilt,
-                                  float len, float halfW, float baseY,
-                                  const XMFLOAT3 &cBase, const XMFLOAT3 &cTip) {
-      const float cosT = std::cos(tilt);
-      const float sinT = std::sin(tilt);
-      for (int p = 0; p < count; ++p) {
-        const float yaw =
-            (static_cast<float>(p) / static_cast<float>(count)) * 2.0f * kPi +
-            phaseOff;
-        const float cy = std::cos(yaw);
-        const float sy = std::sin(yaw);
-        const auto toWorld = [&](float lx, float ly, float lz) -> XMFLOAT3 {
-          return {lx * cy + lz * sy, baseY + ly, -lx * sy + lz * cy};
-        };
-        const XMFLOAT3 nrm{sy * 0.25f, 0.96f, cy * 0.25f};
-        const uint32_t base = pushVert(toWorld(0.0f, 0.0f, 0.022f), nrm, cBase);
-        const uint32_t l1 = pushVert(toWorld(-halfW * 0.72f, sinT * len * 0.32f,
-                                             0.022f + cosT * len * 0.32f),
-                                     nrm, cBase);
-        const uint32_t r1 = pushVert(toWorld(halfW * 0.72f, sinT * len * 0.32f,
-                                             0.022f + cosT * len * 0.32f),
-                                     nrm, cBase);
-        const uint32_t l2 = pushVert(toWorld(-halfW * 0.82f, sinT * len * 0.72f,
-                                             0.022f + cosT * len * 0.72f),
-                                     nrm, cTip);
-        const uint32_t r2 = pushVert(toWorld(halfW * 0.82f, sinT * len * 0.72f,
-                                             0.022f + cosT * len * 0.72f),
-                                     nrm, cTip);
-        const uint32_t tip =
-            pushVert(toWorld(0.0f, sinT * len, 0.022f + cosT * len), nrm, cTip);
-        indices.insert(indices.end(),
-                       {base, r1, l1, l1, r1, r2, l1, r2, l2, l2, r2, tip});
-      }
-    };
-    addPetalRing(8, 0.0f, 0.42f, 0.135f, 0.036f, 0.022f, {0.72f, 0.72f, 0.66f},
-                 {0.88f, 0.86f, 0.79f});
-    addPetalRing(6, 0.38f, 0.82f, 0.095f, 0.028f, 0.030f, {0.70f, 0.68f, 0.61f},
-                 {0.90f, 0.86f, 0.76f});
-
-    constexpr int kStamenSlices = 8;
-    const XMFLOAT3 cGold{0.96f, 0.82f, 0.24f};
-    const uint32_t sCenter =
-        pushVert({0.0f, 0.068f, 0.0f}, {0.0f, 1.0f, 0.0f}, cGold);
-    const uint32_t sRimStart = static_cast<uint32_t>(verts.size());
-    for (int s = 0; s <= kStamenSlices; ++s) {
-      const float a =
-          (static_cast<float>(s) / static_cast<float>(kStamenSlices)) * 2.0f *
-          kPi;
-      pushVert({std::cos(a) * 0.036f, 0.038f, std::sin(a) * 0.036f},
-               {std::cos(a) * 0.35f, 0.93f, std::sin(a) * 0.35f}, cGold);
-    }
-    for (int s = 0; s < kStamenSlices; ++s) {
-      indices.insert(indices.end(),
-                     {sCenter, sRimStart + static_cast<uint32_t>(s) + 1u,
-                      sRimStart + static_cast<uint32_t>(s)});
-    }
-  }
-
-  return ctx.resource.CreateDynamicMesh(name, verts, indices);
-}
-
 } // namespace
 
 void TitleCinematicDirector::CreateLilyPads(core::GameContext &ctx) {
   auto sceneryShader = ctx.resource.LoadShader(
       "TitleScenery", L"Assets/shaders/TitleSceneryVS.hlsl",
       L"Assets/shaders/TitleSceneryPS.hlsl");
-  const auto leafMesh = GetOrCreateLilyPadMesh(ctx, false);
-  const auto flowerMesh = GetOrCreateLilyPadMesh(ctx, true);
-
-  struct PadSpec {
-    float x;
-    float z;
-    float yaw;
-    float scale;
-    bool hasFlower;
-  };
-  constexpr std::array<PadSpec, 10> kPadSpecs = {{
-      {-1.3f, -24.5f, 0.4f, 1.05f, true},
-      {-2.3f, -25.6f, 2.1f, 0.94f, false},
-      {-0.9f, -26.3f, 3.7f, 0.88f, false},
-      {-3.1f, -26.9f, 5.1f, 1.10f, true},
-      {-2.0f, -27.8f, 1.3f, 0.96f, false},
-      {4.3f, -27.5f, 2.8f, 1.08f, true},
-      {5.1f, -26.0f, 4.4f, 0.96f, false},
-      {4.5f, -24.4f, 0.9f, 0.92f, false},
-      {6.1f, -26.8f, 5.7f, 1.02f, false},
-      {5.6f, -24.8f, 3.3f, 0.88f, false},
-  }};
+  const auto leafMesh = ctx.resource.LoadMesh(models::kLilyPad);
+  const auto flowerMesh = ctx.resource.LoadMesh(models::kFloweringLilyPad);
 
   for (size_t i = 0; i < m_lilyPads.size(); ++i) {
-    const auto &spec = kPadSpecs[i];
+    const auto &spec = course::kPadSpecs[i];
     if (std::abs(spec.x - m_refs.terrainLayout.pondCenterXZ.x) < 2.2f) {
       m_lilyPads[i].entity = 0;
       continue;

@@ -2,6 +2,7 @@
  * @file TitleMenuTouch.cpp
  * @brief ポインターの光線と木・地面の交点を求め、木の傾きと芝の変形を更新する。
  */
+#include "TitleCourseModels.h"
 #include "TitleMenuTouch.h"
 #include "../../../core/GameContext.h"
 #include "../../../core/Input.h"
@@ -106,9 +107,9 @@ void TitleMenuTouch::Initialize(core::GameContext &ctx, ecs::Entity cameraEntity
   m_camera = cameraEntity;
   m_trees.clear();
   // 渡された一覧には低木や花も混ざるので、木のメッシュのものだけを触れる対象にする
-  const auto pine = ctx.resource.FindMesh("TitleCoursePineTree");
-  const auto cypress = ctx.resource.FindMesh("TitleCourseCypressTree");
-  const auto oak = ctx.resource.FindMesh("TitleCourseOakTree");
+  const auto pine = ctx.resource.FindMesh(models::kPine);
+  const auto cypress = ctx.resource.FindMesh(models::kCypress);
+  const auto oak = ctx.resource.FindMesh(models::kOak);
   for (const ecs::Entity e : trees) {
     const auto *tr = ctx.world.Get<components::Transform>(e);
     const auto *mr = ctx.world.Get<components::MeshRenderer>(e);

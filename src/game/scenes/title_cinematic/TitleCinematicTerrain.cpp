@@ -1,6 +1,6 @@
 /**
  * @file TitleCinematicTerrain.cpp
- * @brief TitleCinematicTerrain の実装
+ * @brief コースの高さと地表の材質を計算し、外周に遠景用の頂点を追加する。
  */
 
 #include "TitleCinematicTerrain.h"
@@ -71,7 +71,7 @@ BuildTitleCinematicTerrain(const TitleTerrainLayout &layout) {
         const float glideMask = 1.0f - SmoothStep(-42.0f, -36.0f, wz);
         const float pathCenterX =
             layout.teePositionXZ.x +
-            2.4f * std::sin((wz + 39.5f) * 0.14f);
+            2.4f * std::sin((wz - layout.teePositionXZ.y) * 0.14f);
         const float lateral = std::abs(wx - pathCenterX);
         const float valleyFloor =
             0.05f + 0.14f * std::sin(wz * 0.18f + wx * 0.08f);
@@ -90,22 +90,10 @@ BuildTitleCinematicTerrain(const TitleTerrainLayout &layout) {
         worldY = Lerp(worldY, 0.38f, teePlateau * (1.0f - sanctuaryWeight));
       }
 
-      struct BunkerSpec {
-        float cx;
-        float cz;
-        float rx;
-        float rz;
-        float depth;
-      };
-      constexpr BunkerSpec bunkers[3] = {
-          {-6.8f, -27.5f, 3.4f, 2.1f, 0.30f},
-          {7.2f, -20.5f, 3.6f, 2.2f, 0.28f},
-          {6.2f, 18.2f, 3.6f, 2.2f, 0.44f},
-      };
       if (sanctuaryWeight < 0.35f) {
-        for (const auto &b : bunkers) {
-          const float bdx = (wx - b.cx) / b.rx;
-          const float bdz = (wz - b.cz) / b.rz;
+        for (const auto &b : course::kBunkers) {
+          const float bdx = (wx - b.x) / b.radiusX;
+          const float bdz = (wz - b.z) / b.radiusZ;
           const float bDist = std::sqrt(bdx * bdx + bdz * bdz);
           if (bDist < 1.35f) {
             const float bowl = 1.0f - SmoothStep(0.35f, 1.05f, bDist);
@@ -152,11 +140,12 @@ BuildTitleCinematicTerrain(const TitleTerrainLayout &layout) {
         material = ToMaterialId(TerrainMaterial::Fairway);
       }
 
-      constexpr float flagCoords[3][2] = {
-          {-5.2f, -48.5f}, {-5.6f, -25.0f}, {8.5f, -15.5f}};
-      for (const auto &fc : flagCoords) {
-        const float fdx = wx - fc[0];
-        const float fdz = wz - fc[1];
+      for (const auto &flag : course::kFlags) {
+        if (!flag.circularGreen) {
+          continue;
+        }
+        const float fdx = wx - flag.position.x;
+        const float fdz = wz - flag.position.y;
         if ((fdx * fdx + fdz * fdz) < (1.85f * 1.85f) &&
             material == ToMaterialId(TerrainMaterial::Rough)) {
           material = ToMaterialId(TerrainMaterial::Green);
@@ -165,8 +154,8 @@ BuildTitleCinematicTerrain(const TitleTerrainLayout &layout) {
 
       if (sanctuaryWeight < 0.35f &&
           material == ToMaterialId(TerrainMaterial::Rough)) {
-        const float gx = (wx + 5.8f) / 4.8f;
-        const float gz = (wz - 21.6f) / 3.3f;
+        const float gx = (wx - course::kMenuGreenCenter.x) / course::kMenuGreenRadii.x;
+        const float gz = (wz - course::kMenuGreenCenter.y) / course::kMenuGreenRadii.y;
         const float gAng = std::atan2(gz, gx);
         const float gMod = 1.0f + 0.14f * std::sin(gAng * 2.0f - 0.6f);
         const float gNorm = std::sqrt(gx * gx + gz * gz) / gMod;
@@ -176,7 +165,7 @@ BuildTitleCinematicTerrain(const TitleTerrainLayout &layout) {
           material = ToMaterialId(TerrainMaterial::Fairway);
         } else if (wz >= 9.0f && wz <= 31.0f) {
           const float bgPathX =
-              Lerp(0.5f, -5.8f, SmoothStep(9.0f, 22.0f, wz)) +
+              Lerp(0.5f, course::kMenuGreenCenter.x, SmoothStep(9.0f, 22.0f, wz)) +
               1.4f * std::sin(wz * 0.18f);
           if (std::abs(wx - bgPathX) < 3.6f) {
             material = ToMaterialId(TerrainMaterial::Fairway);
@@ -184,17 +173,11 @@ BuildTitleCinematicTerrain(const TitleTerrainLayout &layout) {
         }
       }
 
-      // メニュー背景用の丘。右奥を持ち上げて層を作り、左奥は紙の右端付近を締める。
-      // グリーン・バンカー・旗・球の周りには届かない距離に置いている。
-      {
-        const float rdx = wx - 13.0f;
-        const float rdz = wz - 36.0f;
-        const float rDist = std::sqrt(rdx * rdx + rdz * rdz);
-        worldY += 2.2f * (1.0f - SmoothStep(3.0f, 11.5f, rDist));
-        const float ldx = wx + 14.0f;
-        const float ldz = wz - 42.0f;
-        const float lDist = std::sqrt(ldx * ldx + ldz * ldz);
-        worldY += 1.0f * (1.0f - SmoothStep(2.0f, 9.5f, lDist));
+      for (const auto &hill : course::kHills) {
+        const float dx = wx - hill.x;
+        const float dz = wz - hill.z;
+        const float distance = std::sqrt(dx * dx + dz * dz);
+        worldY += hill.height * (1.0f - SmoothStep(hill.innerRadius, hill.outerRadius, distance));
       }
 
       data.heightMap[idx] =
@@ -238,8 +221,7 @@ BuildTitleCinematicTerrain(const TitleTerrainLayout &layout) {
     boundary.push_back(static_cast<uint32_t>(z * resX));
 
   const std::vector<uint32_t> originalBoundary = boundary;
-  constexpr float distances[] = {15.0f, 40.0f, 80.0f, 140.0f, 220.0f};
-  for (const float distance : distances) {
+  for (const float distance : course::kTerrainExtensions) {
     std::vector<uint32_t> outer;
     outer.reserve(boundary.size());
     const float landscape = SmoothStep(0.0f, 140.0f, distance);

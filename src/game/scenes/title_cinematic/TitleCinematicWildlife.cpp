@@ -2,6 +2,7 @@
  * @file TitleCinematicWildlife.cpp
  * @brief 鳥・蝶・花びらと落ち葉の動き。
  */
+#include "TitleCourseModels.h"
 #include "TitleCinematicDirector.h"
 #include "TitleCinematicCommon.h"
 #include "../../components/MeshRenderer.h"
@@ -176,31 +177,7 @@ void TitleCinematicDirector::CreateAzaleaPetals(core::GameContext &ctx) {
   auto sceneryShader = ctx.resource.LoadShader(
       "TitleScenery", L"Assets/shaders/TitleSceneryVS.hlsl",
       L"Assets/shaders/TitleSceneryPS.hlsl");
-  constexpr const char *kPetalMeshName = "TitleAzaleaPetal";
-  m_azaleaPetalMesh = ctx.resource.FindMesh(kPetalMeshName);
-  if (!m_azaleaPetalMesh.IsValid()) {
-    std::vector<graphics::Vertex> verts(4);
-    verts[0].position = {0.0f, -0.0675f, 0.0f};
-    verts[0].color = {0.60f, 0.66f, 0.48f, 1.0f};
-    verts[0].texCoord = {0.5f, 0.0f};
-    verts[1].position = {-0.028f, 0.0f, 0.016f};
-    verts[1].color = {0.74f, 0.78f, 0.60f, 1.0f};
-    verts[1].texCoord = {0.0f, 0.5f};
-    verts[2].position = {0.028f, 0.0f, 0.016f};
-    verts[2].color = {0.74f, 0.78f, 0.60f, 1.0f};
-    verts[2].texCoord = {1.0f, 0.5f};
-    verts[3].position = {0.0f, 0.0675f, 0.0f};
-    verts[3].color = {0.86f, 0.87f, 0.73f, 1.0f};
-    verts[3].texCoord = {0.5f, 1.0f};
-    for (auto &v : verts) {
-      v.normal = {0.0f, 0.0f, -1.0f};
-      v.tangent = {1.0f, 0.0f, 0.0f};
-      v.bitangent = {0.0f, 1.0f, 0.0f};
-    }
-    const std::vector<uint32_t> indices = {0, 1, 2, 1, 3, 2};
-    m_azaleaPetalMesh =
-        ctx.resource.CreateDynamicMesh(kPetalMeshName, verts, indices);
-  }
+  m_azaleaPetalMesh = ctx.resource.LoadMesh(models::kAzaleaPetal);
 
   constexpr XMFLOAT4 kTints[3] = {
       {0.93f, 0.96f, 0.85f, 1.0f},

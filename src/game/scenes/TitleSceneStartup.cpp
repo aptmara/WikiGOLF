@@ -146,18 +146,13 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
 
   if (const auto *grass = ctx.world.GetGlobal<components::GrassFieldSource>();
       grass && grass->data) {
-    const XMFLOAT2 flagPositions[] = {{-5.2f, -48.5f}, {-5.6f, -25.0f}, {8.5f, -15.5f}, {-7.2f, 21.0f}};
-    const XMFLOAT4 flagColors[] = {{0.95f, 0.24f, 0.12f, 1.0f},
-                                   {0.95f, 0.75f, 0.16f, 1.0f},
-                                   {0.18f, 0.56f, 0.96f, 1.0f},
-                                   {0.96f, 0.24f, 0.14f, 1.0f}};
-    for (int i = 0; i < 4; ++i) {
-      const auto p = flagPositions[i];
+    for (const auto &placement : title_cinematic::course::kFlags) {
+      const auto p = placement.position;
       const float y = game::systems::SampleGrassFieldHeight(*grass->data, p.x, p.y);
       game::utils::ProceduralFlagOptions options;
       options.animationWeight = 1.0f;
       const auto flag = game::utils::CreateProceduralFlag(
-          ctx, {p.x, y, p.y}, flagColors[i], options);
+          ctx, {p.x, y, p.y}, placement.color, options);
       for (const auto e : flag.allEntities) m_entityOwner.Track(e);
     }
   }

@@ -423,7 +423,7 @@ private:
   std::array<ecs::Entity, 2> m_cupRings{};
   std::array<SparkBurst, 5> m_bursts;
   std::array<SoaringBird, 5> m_birds;
-  std::array<LilyPad, 10> m_lilyPads;
+  std::array<LilyPad, course::kPadSpecs.size()> m_lilyPads;
   std::array<ecs::Entity, 18> m_azaleaPetals{};
   resources::MeshHandle m_azaleaPetalMesh;
   std::array<MeadowButterfly, 8> m_butterflies;
