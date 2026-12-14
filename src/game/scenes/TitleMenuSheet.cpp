@@ -371,7 +371,7 @@ bool TitleMenuSheet::AdvanceIntro(core::GameContext &ctx, float dt) {
   }
 
   if (!title_cinematic::TitleFrameCapture::Instance().ShouldSuppressUserSkip() &&
-      m_introClock >= 0.0f) {
+      !m_ready && m_introClock >= 0.0f) {
     bool pressed = ctx.input.GetMouseButtonDown(0);
     for (int key = 8; key < 255 && !pressed; ++key) {
       pressed = ctx.input.GetKeyDown(key);

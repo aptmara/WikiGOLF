@@ -46,8 +46,7 @@ public:
             }
             return;
           }
-          if (!btn.visible || btn.opacity < 0.99f ||
-              btn.state == components::ButtonState::Disabled) {
+          if (!btn.visible || btn.state == components::ButtonState::Disabled) {
             if (btn.state != components::ButtonState::Disabled) {
               btn.state = components::ButtonState::Normal;
             }
