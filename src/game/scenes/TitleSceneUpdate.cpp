@@ -240,36 +240,20 @@ void TitleScene::OnUpdate(core::GameContext &ctx) {
 
   if (m_state == TitleState::IntroVideo) {
     if (m_videoPlayer) {
+      LoadNextStartupMesh(ctx);
       m_videoPlayer->Update(ctx.graphics.GetContext(), ctx.dt);
-
-      // 動画再生とロードが完了したか確認
-      bool loadReady = true;
-      if (m_startupLoadTask.valid()) {
-        loadReady = m_startupLoadTask.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
-      }
-      if (m_videoPlayer->IsFinished() && loadReady) {
-        m_introFadeTime = std::min(m_introFadeTime + ctx.dt, 0.35f);
-        if (m_introFadeTime < 0.35f) {
-          return;
-        }
-        m_state = TitleState::MainMenu;
-        StopIntroAudio(ctx);
-        m_videoPlayer->Stop();
-        m_videoPlayer.reset();
-        FinalizeStartupLoad(ctx);
-      }
-    } else {
-      // 動画再生に失敗した場合のフォールバック
-      bool loadReady = true;
-      if (m_startupLoadTask.valid()) {
-        loadReady = m_startupLoadTask.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
-      }
-      if (loadReady) {
-        m_state = TitleState::MainMenu;
-        StopIntroAudio(ctx);
-        FinalizeStartupLoad(ctx);
-      }
+      if (!m_videoPlayer->IsFinished()) return;
     }
+    if (m_startupLoadTask.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+      return;
+    }
+    if (m_videoPlayer) {
+      m_introFadeTime = std::min(m_introFadeTime + ctx.dt, 0.35f);
+      if (m_introFadeTime < 0.35f) return;
+      m_videoPlayer->Stop();
+      m_videoPlayer.reset();
+    }
+    FinalizeStartupLoad(ctx);
     return;
   }
 
@@ -520,7 +504,6 @@ void TitleScene::UpdateMenuTouch(core::GameContext &ctx, bool pointerActive, boo
 
   // 右下のロボット: 紙が操作できるようになったら入ってくる。ロボットの上のクリックは
   // 地球儀・芝・木には回さない（地球儀のつかみ中と紙の上では反応しない）
-  if (!m_menuRobot) m_menuRobot = std::make_shared<title_cinematic::TitleMenuRobot>();
   {
     title_cinematic::TitleMenuRobot::Input robotIn;
     robotIn.menuReady = m_menuSheet && m_menuSheet->IsReady();

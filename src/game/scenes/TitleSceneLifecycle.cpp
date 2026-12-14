@@ -8,6 +8,7 @@
 #include "TitleMenuSheet.h"
 #include "TitleMenuLayout.h"
 #include "title_cinematic/TitleMenuTouch.h"
+#include "title_cinematic/TitleMenuRobot.h"
 #include "TitleSceneSupport.h"
 #include "title_cinematic/TitleCinematicDirector.h"
 #include "../../audio/AudioSystem.h"
@@ -89,6 +90,9 @@ void TitleScene::Render(core::GameContext &ctx) {
 */
 void TitleScene::OnExit(core::GameContext &ctx) {
   LOG_INFO("TitleScene", "OnExit");
+  if (m_startupLoadTask.valid()) {
+    m_startupLoadTask.wait();
+  }
   if (m_state == TitleState::Flyover) ctx.input.SetMouseCursorVisible(true);
   if (ctx.audio) {
     ctx.audio->StopBGM();
@@ -102,6 +106,10 @@ void TitleScene::OnExit(core::GameContext &ctx) {
   if (m_cinematicDirector) {
     m_cinematicDirector->Shutdown(ctx);
     m_cinematicDirector.reset();
+  }
+  if (m_menuRobot) {
+    m_menuRobot->ReleaseMesh(ctx);
+    m_menuRobot.reset();
   }
   if (const auto *floor = ctx.world.Get<components::MeshRenderer>(m_floorEntity)) {
     ctx.resource.ReleaseDynamicMesh(floor->mesh);

@@ -24,6 +24,10 @@ using namespace DirectX;
 
 namespace {
 
+// G01_Robot_Golfer_Phases.glb の各 Hit クリップの打点（60fps のフレーム番号）。
+constexpr float kFullSwingImpactTime = 41.0f / 60.0f;
+constexpr float kPuttImpactTime = 24.5f / 60.0f;
+
 constexpr float kPi = 3.14159265f;
 
 // ロボットの画面での身長（仮想 1280x720 の px。立ち位置 0 での値）
@@ -157,71 +161,38 @@ XMFLOAT3 TitleMenuRobot::StandAt(core::GameContext &ctx, int index, float screen
   return result;
 }
 
-/**
- * @brief 構え（Address の最後）のクラブ先端を球の位置とみなし、Hit クリップの中で
- *        先端が最もそこへ近づく時刻を当たる瞬間とします。
- * @param bySpeed true なら、近づく時刻ではなく先端が最も速い時刻にする
- *        （パットは Hit の最初と最後も構えの位置に戻るので、近さでは決まらない）
- */
-TitleMenuRobot::Impact TitleMenuRobot::EstimateImpact(const char *clipName, bool bySpeed) const {
-  Impact result;
-  const graphics::AnimationClip *address = m_model.FindClip("Address");
-  const graphics::AnimationClip *clip = m_model.FindClip(clipName);
-  if (!address || !clip || clip->duration <= 0.0f) return result;
-  std::vector<graphics::Vertex> tmp = m_model.GetBindPoseVertices();
-  XMFLOAT3 ball{};
-  m_model.ComputePose(address, address->duration, tmp);
-  if (!ComputeClubTip(m_model, tmp, ball)) return result;
-  result.tipLocal = ball;
-
-  constexpr float kSample = 1.0f / 60.0f;
-  const int n = static_cast<int>(clip->duration / kSample);
-  float best = 1.0e9f;
-  float bestSpeed = -1.0f;
-  XMFLOAT3 prev{};
-  for (int i = 0; i <= n; ++i) {
-    const float t = static_cast<float>(i) * kSample;
-    m_model.ComputePose(clip, t, tmp);
-    XMFLOAT3 tip{};
-    if (!ComputeClubTip(m_model, tmp, tip)) return result;
-    const float dx = tip.x - ball.x, dy = tip.y - ball.y, dz = tip.z - ball.z;
-    const float dist = std::sqrt(dx * dx + dy * dy + dz * dz);
-    if (bySpeed) {
-      if (i > 0) {
-        const float vx = (tip.x - prev.x) / kSample, vy = (tip.y - prev.y) / kSample,
-                    vz = (tip.z - prev.z) / kSample;
-        const float speed = std::sqrt(vx * vx + vy * vy + vz * vz);
-        if (speed > bestSpeed) {
-          bestSpeed = speed;
-          best = dist;
-          result.time = t - 0.5f * kSample;
-          result.velLocal = {vx, vy, vz};
-        }
-      }
-    } else if (dist < best) {
-      best = dist;
-      result.time = t;
-      if (i > 0) {
-        result.velLocal = {(tip.x - prev.x) / kSample, (tip.y - prev.y) / kSample,
-                           (tip.z - prev.z) / kSample};
-      }
-    }
-    prev = tip;
+void TitleMenuRobot::LoadModel() {
+  if (!m_model.LoadFromFile("Assets/models/G01_Robot_Golfer_Phases.glb")) {
+    LOG_WARN("TitleMenuRobot", "Robot model failed to load");
+    return;
   }
-  LOG_INFO("TitleMenuRobot", "{}: impact={:.2f}s dist={:.3f} ball=({:.3f},{:.3f},{:.3f}) vel=({:.2f},{:.2f},{:.2f})",
-           clipName, result.time, best, ball.x, ball.y, ball.z, result.velLocal.x, result.velLocal.y,
-           result.velLocal.z);
-  return result;
+  m_failed = false;
+  m_scratch = m_model.GetBindPoseVertices();
+  if (const auto *address = m_model.FindClip("Address")) {
+    m_model.ComputePose(address, address->duration, m_scratch);
+    ComputeClubTip(m_model, m_scratch, m_addressTip);
+  }
+}
+
+const graphics::SkeletalModel *TitleMenuRobot::Model() const {
+  if (m_failed) return nullptr;
+  return &m_model;
+}
+
+void TitleMenuRobot::CreateMesh(core::GameContext &ctx) {
+  if (m_failed) return;
+  m_mesh = ctx.resource.CreateDynamicSkinnedMesh(m_scratch, m_model.GetIndices());
+}
+
+void TitleMenuRobot::ReleaseMesh(core::GameContext &ctx) {
+  ctx.resource.ReleaseDynamicMesh(m_mesh);
+  m_mesh = resources::MeshHandle::Invalid();
 }
 
 bool TitleMenuRobot::Initialize(core::GameContext &ctx, ecs::EntityOwner &owner,
                                 ecs::Entity cameraEntity) {
   m_camera = cameraEntity;
   const ULONGLONG initStart = GetTickCount64();
-  if (!m_model.LoadFromFile("Assets/models/G01_Robot_Golfer_Phases.glb")) {
-    LOG_WARN("TitleMenuRobot", "Robot model failed to load");
-    return false;
-  }
   const auto *camTr = ctx.world.Get<components::Transform>(m_camera);
   if (!camTr) return false;
   m_camPos = camTr->position;
@@ -244,9 +215,6 @@ bool TitleMenuRobot::Initialize(core::GameContext &ctx, ecs::EntityOwner &owner,
   }
   m_ballRadius = m_height * kBallRadiusPerHeight;
 
-  m_impactFull = EstimateImpact("FullSwing_Hit", false);
-  m_impactPutt = EstimateImpact("Putt_Hit", true);
-
   auto shader = ctx.resource.LoadShader("Basic", L"Assets/shaders/BasicVS.hlsl",
                                         L"Assets/shaders/BasicPS.hlsl");
 
@@ -261,8 +229,6 @@ bool TitleMenuRobot::Initialize(core::GameContext &ctx, ecs::EntityOwner &owner,
   mr.boundsScale = 3.0f;
   mr.castShadow = true;
   mr.isVisible = false;
-  m_scratch = m_model.GetBindPoseVertices();
-  m_mesh = ctx.resource.CreateDynamicSkinnedMesh(m_scratch, m_model.GetIndices());
   mr.mesh = m_mesh;
 
   m_ballEntity = owner.Create(ctx.world);
@@ -335,17 +301,13 @@ void TitleMenuRobot::StartStep(core::GameContext &ctx, const Step &step) {
     return;
   }
   SetClip(step.clip, step.loop, step.duration);
-  if (step.ev == Ev::PlaceFull) PlaceBall(ctx, false);
-  if (step.ev == Ev::PlacePutt) PlaceBall(ctx, true);
+  if (step.ev == Ev::PlaceBall) PlaceBall(ctx);
   if (step.ev == Ev::HideBall) m_ballState = BallState::Hidden;
 }
 
 /** @brief 足元に球を置く（当たる瞬間のクラブ先端の真下。向きは打つ体勢の向き） */
-void TitleMenuRobot::PlaceBall(core::GameContext &ctx, bool putt) {
-  auto tip = m_impactFull.tipLocal;
-  if (putt) {
-    tip = m_impactPutt.tipLocal;
-  }
+void TitleMenuRobot::PlaceBall(core::GameContext &ctx) {
+  const auto &tip = m_addressTip;
   const XMMATRIX rot = XMMatrixRotationY(m_yawTarget + kPi);
   const XMVECTOR off = XMVector3TransformNormal(
       XMVectorSet(tip.x * m_scale, 0.0f, tip.z * m_scale, 0.0f), rot);
@@ -485,24 +447,24 @@ void TitleMenuRobot::PlanAct(char act) {
   if (act == 'a') {
     m_queue.push_back(turn);
     Step addr = clip("Address", Rand(1.2f, 1.8f));
-    addr.ev = Ev::PlaceFull;
+    addr.ev = Ev::PlaceBall;
     m_queue.push_back(addr);
     m_queue.push_back(clip("FullSwing_Charge", 1.78f));
     m_queue.push_back(clip("FullSwing_Hold", Rand(0.3f, 0.6f)));
-    Step hit = clip("FullSwing_Hit", m_impactFull.time + 1.7f);
+    Step hit = clip("FullSwing_Hit", kFullSwingImpactTime + 1.7f);
     hit.ev = Ev::ImpactFull;
-    hit.impactAt = m_impactFull.time;
+    hit.impactAt = kFullSwingImpactTime;
     m_queue.push_back(hit);
   } else if (act == 'b') {
     m_queue.push_back(turn);
     Step addr = clip("Address", Rand(1.2f, 1.8f));
-    addr.ev = Ev::PlacePutt;
+    addr.ev = Ev::PlaceBall;
     m_queue.push_back(addr);
     m_queue.push_back(clip("Putt_Charge", 0.85f));
     m_queue.push_back(clip("Putt_Hold", Rand(0.3f, 0.6f)));
-    Step hit = clip("Putt_Hit", m_impactPutt.time + 1.6f);
+    Step hit = clip("Putt_Hit", kPuttImpactTime + 1.6f);
     hit.ev = Ev::ImpactPutt;
-    hit.impactAt = m_impactPutt.time;
+    hit.impactAt = kPuttImpactTime;
     m_queue.push_back(hit);
   } else {
     m_queue.push_back(turn);

@@ -127,12 +127,10 @@ void TitleCinematicDirector::CreateGolfer(core::GameContext &ctx) {
   renderer.boundsScale = 6.0f;
   renderer.isVisible = true;
 
-  m_golferValid =
-      m_golferModel.LoadFromFile("Assets/models/G01_Robot_Golfer_Phases.glb");
-  if (m_golferValid) {
-    m_golferScratch = m_golferModel.GetBindPoseVertices();
+  if (m_refs.golferModel) {
+    m_golferScratch = m_refs.golferModel->GetBindPoseVertices();
     m_golferMesh = ctx.resource.CreateDynamicSkinnedMesh(
-        m_golferScratch, m_golferModel.GetIndices());
+        m_golferScratch, m_refs.golferModel->GetIndices());
     m_dynamicMeshes.push_back(m_golferMesh);
     renderer.mesh = m_golferMesh;
   } else {
@@ -161,7 +159,7 @@ void TitleCinematicDirector::UpdateGolfer(core::GameContext &ctx, float t,
   const float fade = 1.0f - Smooth(6.2f, 8.8f, t);
   renderer->color.w = fade;
 
-  if (!m_golferValid) {
+  if (!m_refs.golferModel) {
     if (clubRenderer) {
       clubRenderer->isVisible = false;
     }
@@ -171,7 +169,7 @@ void TitleCinematicDirector::UpdateGolfer(core::GameContext &ctx, float t,
   const char *clipName = "Address";
   float clipTime = t;
   if (t < 2.20f) {
-    if (!m_golferModel.FindClip(clipName)) {
+    if (!m_refs.golferModel->FindClip(clipName)) {
       clipName = "Idle";
     }
   } else if (t >= 2.20f && t < 3.45f) {
@@ -188,11 +186,11 @@ void TitleCinematicDirector::UpdateGolfer(core::GameContext &ctx, float t,
     clipTime = t - 5.35f;
   }
 
-  const graphics::AnimationClip *clip = m_golferModel.FindClip(clipName);
+  const graphics::AnimationClip *clip = m_refs.golferModel->FindClip(clipName);
   if (clip && clip->duration > 0.0f) {
     clipTime = std::clamp(clipTime, 0.0f, clip->duration);
   }
-  m_golferModel.ComputePose(clip, clipTime, m_golferScratch);
+  m_refs.golferModel->ComputePose(clip, clipTime, m_golferScratch);
   if (auto *mesh = ctx.resource.GetMesh(m_golferMesh)) {
     mesh->UpdateVertices(ctx.graphics.GetContext(), m_golferScratch);
   }
@@ -201,10 +199,10 @@ void TitleCinematicDirector::UpdateGolfer(core::GameContext &ctx, float t,
     if (const auto *golferTransform =
             ctx.world.Get<components::Transform>(m_golferEntity)) {
       XMFLOAT3 localClub{}, localHand{};
-      if (m_golferModel.ComputeBoneVertexCentroid("Club", m_golferScratch,
+      if (m_refs.golferModel->ComputeBoneVertexCentroid("Club", m_golferScratch,
                                                   localClub)) {
         XMFLOAT3 localTip = localClub;
-        if (m_golferModel.ComputeBoneVertexCentroid("Hand_R", m_golferScratch,
+        if (m_refs.golferModel->ComputeBoneVertexCentroid("Hand_R", m_golferScratch,
                                                     localHand)) {
           localTip = {localClub.x + (localClub.x - localHand.x) * 0.88f,
                       localClub.y + (localClub.y - localHand.y) * 0.88f,

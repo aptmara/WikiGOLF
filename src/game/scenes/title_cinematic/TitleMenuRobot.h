@@ -34,6 +34,14 @@ public:
   };
 
   TitleMenuRobot();
+  /** @brief ロボットのモデルを読み込み、構えたクラブの先端座標を求める。 */
+  void LoadModel();
+  /** @brief 導入とメニューで共有するモデル。読み込み失敗時は nullptr。 */
+  const graphics::SkeletalModel *Model() const;
+  /** @brief メニュー用のスキニング頂点バッファを作成する。 */
+  void CreateMesh(core::GameContext &ctx);
+  /** @brief メニュー用のスキニング頂点バッファを解放する。 */
+  void ReleaseMesh(core::GameContext &ctx);
 
   /**
    * @brief 移動、クリップの再生位置、クラブの接触時刻に応じた打球の状態を更新する。
@@ -46,7 +54,7 @@ public:
 
 private:
   enum class Face { Keep, Fixed, ToCamera, ToGlobe };
-  enum class Ev { None, PlaceFull, PlacePutt, ImpactFull, ImpactPutt, HideBall };
+  enum class Ev { None, PlaceBall, ImpactFull, ImpactPutt, HideBall };
   struct Step {
     bool walk = false;
     const char *clip = "Idle";
@@ -59,11 +67,6 @@ private:
     float impactAt = 0.0f;   ///< ImpactFull / ImpactPutt: ステップ内でこの時刻に球を打つ
     DirectX::XMFLOAT3 target = {0.0f, 0.0f, 0.0f}; ///< 歩きの行き先
   };
-  struct Impact {
-    float time = 0.5f;
-    DirectX::XMFLOAT3 velLocal = {1.0f, 0.0f, 0.0f}; ///< そのときのクラブ先端の速度（モデル座標）
-    DirectX::XMFLOAT3 tipLocal = {0.0f, 0.0f, 0.0f}; ///< 当たる瞬間のクラブ先端（モデル座標、スケール 1）
-  };
   enum class BallState { Hidden, Rest, Flying, Rolling, Sinking };
 
   bool Initialize(core::GameContext &ctx, ecs::EntityOwner &owner, ecs::Entity cameraEntity);
@@ -71,7 +74,6 @@ private:
   bool RayGround(core::GameContext &ctx, const DirectX::XMFLOAT3 &origin,
                  const DirectX::XMFLOAT3 &dir, DirectX::XMFLOAT3 &hit) const;
   DirectX::XMFLOAT3 StandAt(core::GameContext &ctx, int index, float screenXOverride = -1.0f) const;
-  Impact EstimateImpact(const char *clipName, bool bySpeed) const;
 
   void PlanNext(core::GameContext &ctx);
   void PlanAct(char act);
@@ -79,21 +81,21 @@ private:
   void SetClip(const char *name, bool loop, float duration);
   void Interrupt(core::GameContext &ctx, const Step &first);
   void UpdateBall(core::GameContext &ctx, float dt);
-  void PlaceBall(core::GameContext &ctx, bool putt);
+  void PlaceBall(core::GameContext &ctx);
   void LaunchBall(bool putt);
   bool PickRobot(const Input &in) const;
   float YawToCamera() const;
 
   bool m_initialized = false;
-  bool m_failed = false;
+  bool m_failed = true;
   bool m_spawned = false;
   ecs::Entity m_entity = ecs::NULL_ENTITY;
   ecs::Entity m_ballEntity = ecs::NULL_ENTITY;
   ecs::Entity m_camera = ecs::NULL_ENTITY;
   graphics::SkeletalModel m_model;
   std::vector<graphics::Vertex> m_scratch;
-  resources::MeshHandle m_mesh;
-  Impact m_impactFull, m_impactPutt;
+  resources::MeshHandle m_mesh = resources::MeshHandle::Invalid();
+  DirectX::XMFLOAT3 m_addressTip{};
 
   DirectX::XMFLOAT3 m_camPos = {0.0f, 4.2f, -12.0f};
   float m_scale = 1.0f;     ///< モデルの倍率

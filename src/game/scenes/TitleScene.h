@@ -11,6 +11,7 @@
 #include "../../ecs/Entity.h"
 #include "../../graphics/TextStyle.h"
 #include "title_cinematic/TitleGlobeSpin.h"
+#include "title_cinematic/TitleCinematicTerrain.h"
 #include <DirectXMath.h>
 #include <array>
 #include <atomic>
@@ -78,8 +79,15 @@ private:
   std::unique_ptr<graphics::VideoPlayer> m_videoPlayer;
   float m_introFadeTime = 0.0f;
   bool m_firstFlyoverFrame = false;
-  std::future<void> m_startupLoadTask;
-  bool m_startupLoadCompleted = false;
+  struct StartupData {
+    title_cinematic::TitleTerrainLayout layout;
+    systems::TerrainData terrain;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> sky;
+    std::shared_ptr<title_cinematic::TitleMenuRobot> robot;
+  };
+  std::future<StartupData> m_startupLoadTask;
+  size_t m_nextStartupMesh = 0;
+  void LoadNextStartupMesh(core::GameContext &ctx);
   float m_postFlyoverTime = 0.0f;
   std::unique_ptr<title_cinematic::TitleCinematicDirector> m_cinematicDirector;
   void UpdateFlyover(core::GameContext &ctx, float dt);
@@ -96,7 +104,7 @@ private:
   std::unique_ptr<TitleMenuSheet> m_menuSheet;
   /** @brief メニュー中にマウスで芝と木に触れる遊び（メニューに入ったときに作る） */
   std::unique_ptr<title_cinematic::TitleMenuTouch> m_menuTouch;
-  /** @brief メニュー中に画面の右下でゴルフをするロボット（作るのはメニューに入ってから。shared_ptr は不完全型のまま破棄できるため） */
+  /** @brief 導入で使うモデルとメニューのロボットを保持する。 */
   std::shared_ptr<title_cinematic::TitleMenuRobot> m_menuRobot;
   /** @brief マウスで回せる地球儀の向き（メニューに入ったときに導入の終わりの向きを引き継ぐ） */
   title_cinematic::TitleGlobeSpin m_globeSpin;

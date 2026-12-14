@@ -47,6 +47,7 @@ struct TitleCinematicRefs {
   ecs::Entity teeLoEntity = 0;
   ecs::Entity shadowFocusEntity = 0;
   TitleTerrainLayout terrainLayout;
+  const graphics::SkeletalModel *golferModel = nullptr; ///< タイトルシーンが所有するモデル。
   ecs::Entity titleOrnamentEntity = 0;
   ecs::Entity titleLogoEntity = 0;
   /** @brief メニュー時のロゴの右端・上端・文字サイズ（0 なら動かさない） */
@@ -373,10 +374,8 @@ private:
   std::array<ecs::Entity, 4> m_teeMarkers{};
 
   ecs::Entity m_golferEntity = 0;
-  graphics::SkeletalModel m_golferModel;
   resources::MeshHandle m_golferMesh;
   std::vector<graphics::Vertex> m_golferScratch;
-  bool m_golferValid = false;
   DirectX::XMFLOAT3 m_golferPos{0.0f, 0.0f, 0.0f};
   float m_golferYaw = 0.0f;
 

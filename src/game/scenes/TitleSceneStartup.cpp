@@ -11,7 +11,7 @@
 #include "title_cinematic/TitleCinematicDirector.h"
 #include "title_cinematic/TitleCinematicTerrain.h"
 #include "title_cinematic/TitleCourseScenery.h"
-#include "title_cinematic/TitleFrameCapture.h"
+#include "title_cinematic/TitleMenuRobot.h"
 #include "../../core/BuildEdition.h"
 #include "../../audio/AudioSystem.h"
 #include "../../core/GameContext.h"
@@ -66,9 +66,13 @@ using namespace DirectX;
  * @brief スタートアップロード完了後の初期化処理を行います。
 */
 void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
+  auto data = m_startupLoadTask.get();
+  m_menuRobot = std::move(data.robot);
+  m_menuRobot->CreateMesh(ctx);
+  const auto &terrainLayout = data.layout;
+  const auto &tdata = data.terrain;
   StopIntroAudio(ctx);
 
-// BGM 再生
   if (ctx.audio) {
     ctx.audio->PlayBGM(ctx, "bgm_title.mp3", 0.5f);
   }
@@ -76,32 +80,22 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
   // スカイボックスの生成
   m_skyboxEntity = CreateEntity(ctx.world);
   auto &skybox = ctx.world.Add<components::Skybox>(m_skyboxEntity);
-  {
-    graphics::SkyboxTextureGenerator gen;
-    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> cubemapSRV;
-    bool ok = gen.LoadSeamlessSkyCubemapFromSideFile(
-        ctx.graphics.GetDevice(),
-        L"Assets/textures/skybox_default_px_1767953230432.png",
-        cubemapSRV);
-    if (ok) {
-      skybox.cubemapSRV  = cubemapSRV;
-      skybox.isVisible   = true;
-      skybox.brightness  = 1.08f;
-      skybox.saturation  = 1.12f;
-      skybox.sunDirection = {0.42f, 0.56f, 0.71f};
-      skybox.customShaderName = "TitleSkybox";
-      skybox.customPixelShaderPath = L"Assets/shaders/TitleSkyboxPS.hlsl";
-    }
+  if (data.sky) {
+    skybox.cubemapSRV = std::move(data.sky);
+    skybox.isVisible = true;
+    skybox.brightness = 1.08f;
+    skybox.saturation = 1.12f;
+    skybox.sunDirection = {0.42f, 0.56f, 0.71f};
+    skybox.customShaderName = "TitleSkybox";
+    skybox.customPixelShaderPath = L"Assets/shaders/TitleSkyboxPS.hlsl";
   }
 
   // 地面の生成
   m_floorEntity = CreateEntity(ctx.world);
   auto &floorTr = ctx.world.Add<components::Transform>(m_floorEntity);
-  title_cinematic::TitleTerrainLayout terrainLayout;
   floorTr.position = {0.0f, terrainLayout.terrainOffsetY, 0.0f};
 
   auto &floorMr  = ctx.world.Add<components::MeshRenderer>(m_floorEntity);
-  auto tdata = title_cinematic::BuildTitleCinematicTerrain(terrainLayout);
   floorMr.mesh = ctx.resource.CreateDynamicMesh("TitleTerrain", tdata.vertices, tdata.indices);
   floorMr.shader = ctx.resource.LoadShader(
       "TitleTerrain", L"Assets/shaders/TerrainVS.hlsl",
@@ -329,6 +323,7 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
   refs.teeLoEntity = m_teeLoEntity;
   refs.shadowFocusEntity = m_shadowFocusEntity;
   refs.terrainLayout = terrainLayout;
+  refs.golferModel = m_menuRobot->Model();
 
   ctx.world.Query<components::UIText>().Each([&](ecs::Entity e, components::UIText &ui) {
     if (OwnsEntity(e) && ui.visible) {
