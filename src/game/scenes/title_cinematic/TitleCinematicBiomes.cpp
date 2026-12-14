@@ -105,10 +105,18 @@ void TitleCinematicBiomes::Update(core::GameContext &ctx, float t,
     auto *tr = ctx.world.Get<components::Transform>(m_particles[i]);
     if (!mr || !tr) continue;
     const bool isRain = i < 100;
-    const size_t local = isRain ? i : i - 100;
+    size_t local = i;
+    float strength = rain;
     const bool isMist = !isRain && mist > 0.01f;
+    if (!isRain) {
+      local -= 100;
+      strength = pollen;
+      if (isMist) {
+        strength = mist;
+      }
+    }
     const bool isLeaf = !isRain && !isMist && local < 48;
-    const float strength = isRain ? rain : (isMist ? mist : pollen);
+
     mr->isVisible = strength > 0.01f;
     if (!mr->isVisible) {
       if (isRain) {
@@ -118,17 +126,34 @@ void TitleCinematicBiomes::Update(core::GameContext &ctx, float t,
       continue;
     }
     const float seed = static_cast<float>(local);
-    const float x = (Fract(seed * 0.618034f + 0.13f) - 0.5f) * (isMist ? 24.0f : 12.0f);
-    const float depth = (isMist ? 6.0f : 2.5f) + 15.0f * Fract(seed * 0.754878f + 0.23f);
-    const float phase = Fract(seed * 0.381966f +
-                              t * (isRain ? 1.8f : (isLeaf ? 0.23f + 0.04f * Fract(seed * 0.27f) : 0.18f)));
-    const float y = isRain ? (0.5f - phase) * 9.0f
-                           : (isLeaf ? 0.5f - phase : phase - 0.5f) *
-                                 (isMist ? 10.0f : 6.0f);
+    float width = 12.0f, nearDepth = 2.5f, rate = 0.18f, height = 6.0f;
+    if (isRain) {
+      rate = 1.8f;
+      height = 9.0f;
+    } else if (isMist) {
+      width = 24.0f;
+      nearDepth = 6.0f;
+      height = 10.0f;
+    } else if (isLeaf) {
+      rate = 0.23f + 0.04f * Fract(seed * 0.27f);
+    }
+    const float x = (Fract(seed * 0.618034f + 0.13f) - 0.5f) * width;
+    const float depth = nearDepth + 15.0f * Fract(seed * 0.754878f + 0.23f);
+    const float phase = Fract(seed * 0.381966f + t * rate);
+    float y = (phase - 0.5f) * height;
+    if (isRain || isLeaf) {
+      y = (0.5f - phase) * height;
+    }
+    float drift;
+    if (isRain) {
+      drift = phase * 0.7f;
+    } else if (isLeaf) {
+      drift = 1.4f * phase + 0.60f * std::sin(t * 2.2f + seed * 1.7f);
+    } else {
+      drift = std::sin(t + seed) * 0.35f;
+    }
     XMVECTOR pos = XMLoadFloat3(&camera);
-    const float drift = isRain ? phase * 0.7f :
-        (isLeaf ? 1.4f * phase + 0.60f * std::sin(t * 2.2f + seed * 1.7f)
-                : std::sin(t + seed) * 0.35f);
+
     pos = XMVectorAdd(pos, XMVectorScale(basis.r[0], x + drift));
     pos = XMVectorAdd(pos, XMVectorScale(basis.r[1], y));
     pos = XMVectorAdd(pos, XMVectorScale(basis.r[2], depth));
@@ -149,16 +174,22 @@ void TitleCinematicBiomes::Update(core::GameContext &ctx, float t,
       tr->position.x = XMVectorGetX(rainXZ);
       tr->position.z = XMVectorGetZ(rainXZ);
       const auto *source = ctx.world.GetGlobal<components::GrassFieldSource>();
-      const float ground = (source && source->data)
-          ? game::systems::SampleGrassFieldHeight(*source->data, tr->position.x, tr->position.z)
-          : m_layout.terrainOffsetY;
+      float ground = m_layout.terrainOffsetY;
+      if (source && source->data) {
+        ground = game::systems::SampleGrassFieldHeight(
+            *source->data, tr->position.x, tr->position.z);
+      }
+
       const float dx = (tr->position.x - m_layout.pondCenterXZ.x) / m_layout.pondRadiusX;
       const float dz = (tr->position.z - m_layout.pondCenterXZ.y) / m_layout.pondRadiusZ;
       const float angle = std::atan2(dz, dx);
       const float shore = 1.0f + 0.11f * std::sin(angle * 3.0f + 0.6f) +
                           0.06f * std::cos(angle * 5.0f - 1.1f);
       const bool hitsWater = dx * dx + dz * dz < shore * shore * 0.94f * 0.94f;
-      const float surface = hitsWater ? m_layout.pondWaterLevelY : ground;
+      float surface = ground;
+      if (hitsWater) {
+        surface = m_layout.pondWaterLevelY;
+      }
       constexpr float kHitPhase = 0.78f;
       const float impactAge = (phase - kHitPhase) / (1.0f - kHitPhase);
       tr->position.y = surface + std::max(0.0f, (kHitPhase - phase) / kHitPhase) * 8.0f;
@@ -174,11 +205,16 @@ void TitleCinematicBiomes::Update(core::GameContext &ctx, float t,
         impactMr->isVisible = impactAge >= 0.0f && strength > 0.01f;
         impactTr->position = {tr->position.x, surface + 0.035f, tr->position.z};
         impactTr->rotation = {0.0f, 0.0f, 0.0f, 1.0f};
-        const float radius = (hitsWater ? 0.10f : 0.05f) +
-                             life * (hitsWater ? 0.42f : 0.14f);
+        float radius = 0.05f + life * 0.14f;
+        float opacity = 0.35f;
+        if (hitsWater) {
+          radius = 0.10f + life * 0.42f;
+          opacity = 0.70f;
+        }
+
         impactTr->scale = {radius, 0.01f, radius};
         impactMr->color = {0.78f, 0.89f, 0.96f,
-                           strength * (1.0f - life) * (hitsWater ? 0.70f : 0.35f)};
+                           strength * (1.0f - life) * opacity};
       }
     } else if (isMist) {
       const float size = 1.8f + 2.0f * Fract(seed * 0.31f);

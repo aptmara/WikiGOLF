@@ -140,7 +140,7 @@ public:
     return result;
   }
 
-  // 時間間隔の違うキーでも両側で同じ速度を共有する。
+  /** @brief 隣接キー間の時間差から接線を求め、位置・速度・加速度を補間する。 */
   SplineSample EvaluateSmooth(float time) const {
     using namespace DirectX;
     if (m_keys.size() < 2) return Evaluate(time);
@@ -150,7 +150,10 @@ public:
     const float dt = std::max(m_keys[seg + 1].time - m_keys[seg].time, 1.0e-4f);
     const float u = std::clamp((clamped - m_keys[seg].time) / dt, 0.0f, 1.0f);
     const auto velocity = [&](size_t i) {
-      const size_t a = i == 0 ? 0 : i - 1;
+      size_t a = 0;
+      if (i > 0) {
+        a = i - 1;
+      }
       const size_t b = std::min(i + 1, m_keys.size() - 1);
       const float span = std::max(m_keys[b].time - m_keys[a].time, 1.0e-4f);
       return XMVectorScale(XMVectorSubtract(XMLoadFloat3(&m_keys[b].position),
@@ -191,9 +194,9 @@ public:
     }
     if (time <= m_keys.front().time) {
       const float dt = std::max(m_keys[1].time - m_keys[0].time, 1.0e-4f);
-      SplineSample sample = EvaluateCatmullRom(
-          ExtrapolatedPrev(0), m_keys[0].position, m_keys[1].position,
-          m_keys.size() > 2 ? m_keys[2].position : ExtrapolatedNext(1), 0.0f);
+      SplineSample sample =
+          EvaluateCatmullRom(ExtrapolatedPrev(0), m_keys[0].position,
+                             m_keys[1].position, NextControlPoint(1), 0.0f);
       sample.position = m_keys.front().position;
       sample.tangent.x /= dt;
       sample.tangent.y /= dt;
@@ -207,9 +210,8 @@ public:
       const size_t last = m_keys.size() - 1;
       const float dt = std::max(m_keys[last].time - m_keys[last - 1].time, 1.0e-4f);
       SplineSample sample = EvaluateCatmullRom(
-          last >= 2 ? m_keys[last - 2].position : ExtrapolatedPrev(last - 1),
-          m_keys[last - 1].position, m_keys[last].position,
-          ExtrapolatedNext(last), 1.0f);
+          PreviousControlPoint(last - 1), m_keys[last - 1].position,
+          m_keys[last].position, ExtrapolatedNext(last), 1.0f);
       sample.position = m_keys.back().position;
       sample.tangent.x /= dt;
       sample.tangent.y /= dt;
@@ -226,11 +228,9 @@ public:
     }
     const float dt = std::max(m_keys[seg + 1].time - m_keys[seg].time, 1.0e-4f);
     const float u = std::clamp((time - m_keys[seg].time) / dt, 0.0f, 1.0f);
-    const DirectX::XMFLOAT3 p0 =
-        seg > 0 ? m_keys[seg - 1].position : ExtrapolatedPrev(0);
-    const DirectX::XMFLOAT3 p3 = (seg + 2 < m_keys.size())
-                                     ? m_keys[seg + 2].position
-                                     : ExtrapolatedNext(seg + 1);
+    const auto p0 = PreviousControlPoint(seg);
+    const auto p3 = NextControlPoint(seg + 1);
+
     SplineSample sample =
         EvaluateCatmullRom(p0, m_keys[seg].position, m_keys[seg + 1].position, p3, u);
     sample.tangent.x /= dt;
@@ -240,6 +240,21 @@ public:
     sample.acceleration.y /= (dt * dt);
     sample.acceleration.z /= (dt * dt);
     return sample;
+  }
+
+  /** @brief 先頭のキーより前では、最初の区間を延長した制御点を返す。 */
+  DirectX::XMFLOAT3 PreviousControlPoint(size_t index) const {
+    if (index == 0) {
+      return ExtrapolatedPrev(index);
+    }
+    return m_keys[index - 1].position;
+  }
+  /** @brief 末尾のキーより後では、最後の区間を延長した制御点を返す。 */
+  DirectX::XMFLOAT3 NextControlPoint(size_t index) const {
+    if (index + 1 == m_keys.size()) {
+      return ExtrapolatedNext(index);
+    }
+    return m_keys[index + 1].position;
   }
 
 private:

@@ -1,6 +1,6 @@
 /**
  * @file TitleArticlePageMesh.cpp
- * @brief TitleArticlePageMesh の実装
+ * @brief 紙面の頂点位置と法線を布の変位、めくり角、球面への補間率から求める。
  */
 
 #include "TitleArticlePageMesh.h"
@@ -118,10 +118,13 @@ void TitleArticlePageMesh::Update(core::GameContext &ctx, float dt, float time,
 
   for (int r = 0; r <= kRows; ++r) {
     const float v = static_cast<float>(r) / static_cast<float>(kRows);
-    const float dropWave =
-        (unfold < 0.999f)
-            ? (1.0f - ease) * std::sin(v * kPi) * 0.34f
-            : 0.0f;
+    float dropWave;
+    if ((unfold < 0.999f)) {
+      dropWave = (1.0f - ease) * std::sin(v * kPi) * 0.34f;
+    } else {
+      dropWave = 0.0f;
+    }
+
     for (int c = 0; c <= kCols; ++c) {
       const float u = static_cast<float>(c) / static_cast<float>(kCols);
       const size_t idx = static_cast<size_t>(r) * stride + c;
@@ -166,7 +169,12 @@ void TitleArticlePageMesh::Update(core::GameContext &ctx, float dt, float time,
         pos.z += dispZ * planeWeight * ease;
 
         if (curlAmount > 0.001f) {
-          const float hinge = m_flipDirection > 0.0f ? (1.0f - u) : u;
+          float hinge;
+          if (m_flipDirection > 0.0f) {
+            hinge = (1.0f - u);
+          } else {
+            hinge = u;
+          }
           const float theta =
               curlAmount * hinge * (0.55f + 0.45f * (1.0f - v));
           pos.x -= m_flipDirection * (1.0f - std::cos(theta)) * hinge * m_width *

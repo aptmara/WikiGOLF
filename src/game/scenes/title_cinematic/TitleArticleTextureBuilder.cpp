@@ -1,6 +1,6 @@
 /**
  * @file TitleArticleTextureBuilder.cpp
- * @brief TitleArticleTextureBuilder の実装
+ * @brief 記事と検索欄のテクスチャを描画し、リンクと入力文字列の位置を記録する。
  */
 
 #include "TitleArticleTextureBuilder.h"
@@ -516,8 +516,12 @@ std::vector<TitleArticleTexture> BuildTitleArticleTextures(core::GameContext &ct
       brush->SetColor(backgrounds[artwork]);
       d2d->FillRectangle(D2D1::RectF(490.0f, 312.0f, 930.0f, 678.0f),
                          brush.Get());
-      brush->SetColor(artwork == 0 ? D2D1::ColorF(0.88f, 0.92f, 1.0f, 0.90f)
-                              : D2D1::ColorF(0.25f, 0.36f, 0.42f, 0.78f));
+      if (artwork == 0) {
+        brush->SetColor(D2D1::ColorF(0.88f, 0.92f, 1.0f, 0.90f));
+      } else {
+        brush->SetColor(D2D1::ColorF(0.25f, 0.36f, 0.42f, 0.78f));
+      }
+
       const auto line = [&](float x1, float y1, float x2, float y2, float width) {
         d2d->DrawLine(D2D1::Point2F(x1, y1), D2D1::Point2F(x2, y2),
                       brush.Get(), width);

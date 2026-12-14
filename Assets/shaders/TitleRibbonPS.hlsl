@@ -33,6 +33,7 @@ SceneOutput main(PS_INPUT input) {
     float halo = pow(saturate(1.0f - across), 2.2f);
     float pulse = 0.80f + 0.25f * sin(input.texCoord.y * 22.0f - LightDir.w * 10.0f);
     float3 rgb = lerp(input.color.rgb, float3(1.45f, 1.48f, 1.55f), core * 0.72f) * pulse;
-    float alpha = saturate((core * 0.90f + halo * 0.50f) * input.color.a);
+    float nearFade = smoothstep(0.45f, 1.90f, length(input.worldPos - CameraPos.xyz));
+    float alpha = saturate((core * 0.90f + halo * 0.50f) * input.color.a) * nearFade;
     return MakeSceneOutput(float4(rgb * alpha, alpha), kCameraOnlyVelocity);
 }

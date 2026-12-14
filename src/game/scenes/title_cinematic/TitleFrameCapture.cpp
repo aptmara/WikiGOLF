@@ -1,6 +1,6 @@
 /**
  * @file TitleFrameCapture.cpp
- * @brief TitleFrameCapture の実装
+ * @brief バックバッファの画像と、再生した音声の時刻・ファイル名・音量を保存する。
  */
 
 #include "TitleFrameCapture.h"
@@ -76,7 +76,12 @@ TitleFrameCapture::TitleFrameCapture() {
   const std::string mode = ReadEnvVar("WIKIGOLF_TITLE_CAPTURE_MODE");
   m_sequenceMode = (mode == "sequence");
   m_autoExit = IsTruthyEnv("WIKIGOLF_TITLE_CAPTURE_AUTOEXIT");
-  m_fps = m_sequenceMode ? 60.0f : 30.0f;
+  const char *modeName = "keyframes";
+  m_fps = 30.0f;
+  if (m_sequenceMode) {
+    modeName = "sequence";
+    m_fps = 60.0f;
+  }
 
   const std::string fpsEnv = ReadEnvVar("WIKIGOLF_TITLE_CAPTURE_FPS");
   if (!fpsEnv.empty()) {
@@ -111,8 +116,7 @@ TitleFrameCapture::TitleFrameCapture() {
   }
   LOG_INFO("TitleCapture",
            "Capture enabled mode={} fps={:.1f} autoExit={} duration={:.2f}s",
-           m_sequenceMode ? "sequence" : "keyframes", m_fps, m_autoExit,
-           m_autoExitDuration);
+           modeName, m_fps, m_autoExit, m_autoExitDuration);
 }
 
 TitleFrameCapture::~TitleFrameCapture() { FlushAudioEvents(); }

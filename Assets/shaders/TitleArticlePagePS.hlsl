@@ -284,18 +284,24 @@ SceneOutput main(PS_INPUT input, bool isFront : SV_IsFrontFace) {
         float3 portalColor = lerp(float3(0.22f, 0.74f, 1.35f),
                                   float3(1.24f, 0.96f, 0.38f),
                                   saturate(ring2 + linkGlow * 0.45f));
-        lit += portalColor * (softAura + ring1 * 0.65f + ring2 * 0.55f + rippleRing) * min(linkGlow, 1.5f);
+        lit += portalColor * (softAura + ring1 * 0.26f + ring2 * 0.22f + rippleRing * 0.48f) * min(linkGlow, 1.5f);
     }
 
     float portalOpen = saturate(MaterialFlags.w - 1.0f);
     if (portalOpen > 0.001f) {
         float2 portalDelta = (uv - ArticleOverlayUv.yz) * float2(1.0f, 1.25f);
         float portalDist = length(portalDelta);
-        float portalRadius = portalOpen * 0.19f;
+        float portalRadius = portalOpen * 0.205f + saturate(MaterialFlags.w - 2.0f) * 0.32f;
         clip(portalDist - portalRadius);
-        float rim = exp(-pow((portalDist - portalRadius) / 0.024f, 2.0f));
-        float aura = exp(-pow((portalDist - portalRadius) / 0.085f, 2.0f));
-        lit += float3(0.35f, 1.02f, 1.45f) * (rim * 0.85f + aura * 0.30f);
+        // 紙の縁に青いインクを残し、細い光だけを開口に沿わせる。
+        float distanceToRim = portalDist - portalRadius;
+        float lineWidth = max(fwidth(portalDist), 0.0035f);
+        float edge = 1.0f - smoothstep(0.0f, lineWidth * 2.0f, distanceToRim);
+        float ink = exp(-distanceToRim * 38.0f) * portalOpen;
+        float angle = atan2(portalDelta.y, portalDelta.x);
+        float glint = pow(saturate(0.5f + 0.5f * cos(2.0f * angle - portalOpen * 4.0f)), 5.0f);
+        lit = lerp(lit, float3(0.055f, 0.22f, 0.58f), ink * 0.94f);
+        lit += float3(0.38f, 0.82f, 1.0f) * edge * (0.72f + glint * 0.46f) * portalOpen;
     }
 
     float emergeGlow = MaterialFlags.w <= 1.0f ? saturate(MaterialFlags.w) : 0.0f;
