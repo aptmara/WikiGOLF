@@ -1,12 +1,7 @@
 #pragma once
 /**
  * @file TitleMenuTouch.h
- * @brief タイトルのメニュー中に、マウスで芝と木に触れる遊び
- * @details
- *  - 芝: マウスが指す地面の周りを押し倒し、動かした跡は数秒で起き上がる
- *        （ボールの踏み跡と同じ GrassTrampleInput と、局所風の ballGust を使う）。
- *  - 木: 根元を支点にばねで傾ける。マウスが通り抜けると押されて揺れ、
- *        左ボタンでつかむと引っぱった向きにしなり、離すと揺れながら戻る。
+ * @brief ポインターの光線と木・地面の交点を求め、木の傾きと芝の変形を更新する。
  */
 
 #include "../../../ecs/Entity.h"
@@ -22,7 +17,7 @@ namespace game::scenes::title_cinematic {
 class TitleMenuTouch {
 public:
   /**
-   * @brief 触れる木を登録します（いまの姿勢を「まっすぐ」として覚える）。
+   * @brief 接触対象の木を登録し、現在の姿勢を復元時の基準として保存する。
    * @param cameraEntity メニューのカメラ
    * @param trees 木のエンティティ（根元が原点のメッシュ）
    */
@@ -30,7 +25,8 @@ public:
                   const std::vector<ecs::Entity> &trees);
 
   /**
-   * @brief 1 フレーム進めます。
+   * @brief 木の傾きと角速度を更新し、地面との交点を芝の変形処理に渡す。
+   * @param dt 前フレームからの経過秒数
    * @param pointerActive マウスで地面や木に触れてよいとき true
    *        （紙やポップアップの上、別の画面を重ねているときは false）
    */
@@ -43,7 +39,7 @@ public:
     m_overrideY = y;
   }
 
-  /** @brief いまのマウス（撮影用に差し替えていればその位置）の下を通る、カメラからの光線 */
+  /** @brief ポインターの画面座標から光線の始点と方向を求める。撮影中は指定座標を優先する。 */
   bool PointerRay(core::GameContext &ctx, DirectX::XMFLOAT3 &origin,
                   DirectX::XMFLOAT3 &dir) const {
     return MouseRay(ctx, origin, dir);
@@ -63,7 +59,7 @@ private:
     float scale = 1.0f;
     DirectX::XMFLOAT2 tilt = {0.0f, 0.0f};     ///< 傾き（xz、ラジアン。上端が向かう方向）
     DirectX::XMFLOAT2 tiltVel = {0.0f, 0.0f};
-    float brushCooldown = 0.0f;                ///< 通り抜けで押した直後は続けて押さない
+    float brushCooldown = 0.0f;                ///< 次の接触を受け付けるまでの秒数
   };
 
   bool MouseRay(core::GameContext &ctx, DirectX::XMFLOAT3 &origin,
@@ -84,19 +80,16 @@ private:
   float m_overrideX = 0.0f, m_overrideY = 0.0f;
   std::vector<Tree> m_trees;
 
-  // つかんでいる木
   int m_grabbed = -1;
   float m_grabHeight = 1.0f;             ///< つかんだ点の根元からの高さ（傾きの換算に使う）
   DirectX::XMFLOAT3 m_grabStart = {0.0f, 0.0f, 0.0f};
   DirectX::XMFLOAT2 m_grabStartTilt = {0.0f, 0.0f};
   DirectX::XMFLOAT2 m_grabPrevTilt = {0.0f, 0.0f};
 
-  // マウスが前のフレームに指していた所
   bool m_hadPointer = false;
   DirectX::XMFLOAT3 m_prevRayOrigin = {0.0f, 0.0f, 0.0f};
   DirectX::XMFLOAT3 m_prevRayDir = {0.0f, 0.0f, 1.0f};
 
-  // 芝
   bool m_hadGround = false;
   DirectX::XMFLOAT3 m_prevGround = {0.0f, 0.0f, 0.0f};
   float m_grassStir = 0.0f;              ///< 局所風の強さ（動かすと上がり、止めると下がる）

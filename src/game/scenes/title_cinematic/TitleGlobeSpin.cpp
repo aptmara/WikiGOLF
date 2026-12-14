@@ -1,6 +1,6 @@
 /**
  * @file TitleGlobeSpin.cpp
- * @brief タイトルのメニュー中に、マウスで地球儀を回す操作
+ * @brief マウスの移動量と慣性角速度から地球儀の回転を更新する。
  */
 #include "TitleGlobeSpin.h"
 #include <algorithm>
@@ -68,12 +68,12 @@ void TitleGlobeSpin::FreeRun(float dt) {
 
 void TitleGlobeSpin::Update(float dt, const Pointer &p, const XMFLOAT3 &center, float radius,
                             XMFLOAT4 &rotation) {
-  // 測定には切り詰める前の dt を使う（引っかかったフレームで角速度が過大にならないように）
+  // 角速度の計算には上限を適用する前の dt を使う。
   const float rawDt = dt;
   const bool measureOk = rawDt > 0.0f && rawDt <= kMaxMeasureDt;
   dt = std::clamp(dt, 0.0f, kMaxMeasureDt);
   if (!m_initialized) {
-    // 導入の終わりの向きをそのまま引き継ぐ（跳ばない）
+    // 初回は導入終了時の姿勢を読み込む。
     m_q = rotation;
     XMStoreFloat4(&m_q, XMQuaternionNormalize(XMLoadFloat4(&m_q)));
     m_initialized = true;
@@ -83,7 +83,6 @@ void TitleGlobeSpin::Update(float dt, const Pointer &p, const XMFLOAT3 &center, 
     return;
   }
 
-  // --- カーソルの下の表面の向き（光線と球。外れた光線は双曲面へつなぐ） ---
   bool onRay = false;
   bool hit = false;
   XMVECTOR n = XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f);
@@ -111,7 +110,6 @@ void TitleGlobeSpin::Update(float dt, const Pointer &p, const XMFLOAT3 &center, 
     }
   }
 
-  // --- つかむ・離す ---
   if (m_grabbed && !(p.buttonHeld && p.grabAllowed && onRay)) {
     // 離した: ならした角速度を慣性として残す
     m_grabbed = false;
@@ -132,7 +130,7 @@ void TitleGlobeSpin::Update(float dt, const Pointer &p, const XMFLOAT3 &center, 
   } else {
     XMFLOAT3 nNow;
     XMStoreFloat3(&nNow, n);
-    // カーソルの動きから測った回転（前のフレームの点が、いまのカーソルの下へ来る回転）
+    // 前回と今回の球面上の方向ベクトルから回転量を求める。
     bool moved = false;
     XMFLOAT3 measured = {0.0f, 0.0f, 0.0f};
     XMVECTOR delta = XMQuaternionIdentity();
@@ -162,8 +160,7 @@ void TitleGlobeSpin::Update(float dt, const Pointer &p, const XMFLOAT3 &center, 
     } else {
       const bool fast = moved && measureOk && Length(measured) > kMoveOmega;
       if (fast) {
-        // はっきり動かしたフレーム: 指の下の点を追い、慣性は測った角速度へ寄せる
-        // （慣性は同じフレームでは積分しない。二重に回らないように）
+        // マウスの回転量を直接適用したフレームでは慣性角速度の積分を省く。
         XMStoreFloat4(&m_q, XMQuaternionNormalize(XMQuaternionMultiply(XMLoadFloat4(&m_q), delta)));
         const XMVECTOR base = RotationFromOmega({0.0f, kBaseSpin, 0.0f}, dt);
         XMStoreFloat4(&m_q, XMQuaternionNormalize(XMQuaternionMultiply(XMLoadFloat4(&m_q), base)));

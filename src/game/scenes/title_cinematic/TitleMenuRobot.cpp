@@ -1,6 +1,6 @@
 /**
  * @file TitleMenuRobot.cpp
- * @brief タイトルのメニュー中、画面の右下でゴルフをするロボット
+ * @brief メニュー内のゴルファーの移動、スイング、打球を更新する。
  */
 #include "TitleMenuRobot.h"
 #include "../../../core/GameContext.h"
@@ -27,7 +27,7 @@ namespace {
 constexpr float kPi = 3.14159265f;
 
 // ロボットの画面での身長（仮想 1280x720 の px。立ち位置 0 での値）
-constexpr float kTargetScreenHeightPx = 115.0f;  // 木との釣り合いで（195 では大きすぎた）
+constexpr float kTargetScreenHeightPx = 115.0f;
 
 // 立ち位置の足元（仮想 1280x720 の画面座標）。バンカー（x 930〜1170, y 570〜640）の外
 constexpr float kStandScreen[3][2] = {{1130.0f, 672.0f}, {975.0f, 692.0f}, {1195.0f, 612.0f}};
@@ -77,8 +77,13 @@ bool ComputeClubTip(const graphics::SkeletalModel &model,
 
 } // namespace
 
-TitleMenuRobot::TitleMenuRobot()
-    : m_rng(ReadDebugMode() != 0 ? 12345u : std::random_device{}()) {} // 撮影用は毎回同じ流れにする
+TitleMenuRobot::TitleMenuRobot() {
+  if (ReadDebugMode() != 0) {
+    m_rng.seed(12345u);
+  } else {
+    m_rng.seed(std::random_device{}());
+  }
+}
 
 float TitleMenuRobot::Rand(float a, float b) {
   return std::uniform_real_distribution<float>(a, b)(m_rng);
@@ -131,7 +136,12 @@ XMFLOAT3 TitleMenuRobot::StandAt(core::GameContext &ctx, int index, float screen
   if (const auto *cam = ctx.world.Get<components::Camera>(m_camera)) fovY = cam->fov;
   const float ty = std::tan(fovY * 0.5f);
   const float tx = ty * (core::kVirtualScreenWidth / core::kVirtualScreenHeight);
-  const float px = screenXOverride >= 0.0f ? screenXOverride : kStandScreen[index][0];
+  float px;
+  if (screenXOverride >= 0.0f) {
+    px = screenXOverride;
+  } else {
+    px = kStandScreen[index][0];
+  }
   const float py = kStandScreen[index][1];
   const float ndcX = px / (core::kVirtualScreenWidth * 0.5f) - 1.0f;
   const float ndcY = 1.0f - py / (core::kVirtualScreenHeight * 0.5f);
@@ -293,14 +303,23 @@ void TitleMenuRobot::SetClip(const char *name, bool loop, float /*duration*/) {
   m_clip = next;
   m_clipTime = 0.0f;
   m_clipLoop = loop;
-  m_fade = m_prevClip ? 0.0f : 1.0f;
+  if (m_prevClip) {
+    m_fade = 0.0f;
+  } else {
+    m_fade = 1.0f;
+  }
 }
 
 void TitleMenuRobot::StartStep(core::GameContext &ctx, const Step &step) {
   m_stepTime = 0.0f;
   m_impactDone = false;
   if (m_debugMode) {
-    LOG_INFO("TitleMenuRobot", "t={:.2f} step {} walk={}", m_clock, step.walk ? "Walk" : step.clip, step.walk);
+    const char *stepName = step.clip;
+    if (step.walk) {
+      stepName = "Walk";
+    }
+    LOG_INFO("TitleMenuRobot", "t={:.2f} step {} walk={}", m_clock, stepName,
+             step.walk);
   }
   switch (step.face) {
   case Face::Fixed: m_yawTarget = step.yaw; break;
@@ -323,10 +342,13 @@ void TitleMenuRobot::StartStep(core::GameContext &ctx, const Step &step) {
 
 /** @brief 足元に球を置く（当たる瞬間のクラブ先端の真下。向きは打つ体勢の向き） */
 void TitleMenuRobot::PlaceBall(core::GameContext &ctx, bool putt) {
-  const Impact &imp = putt ? m_impactPutt : m_impactFull;
+  auto tip = m_impactFull.tipLocal;
+  if (putt) {
+    tip = m_impactPutt.tipLocal;
+  }
   const XMMATRIX rot = XMMatrixRotationY(m_yawTarget + kPi);
   const XMVECTOR off = XMVector3TransformNormal(
-      XMVectorSet(imp.tipLocal.x * m_scale, 0.0f, imp.tipLocal.z * m_scale, 0.0f), rot);
+      XMVectorSet(tip.x * m_scale, 0.0f, tip.z * m_scale, 0.0f), rot);
   m_ballPos = {m_pos.x + XMVectorGetX(off), 0.0f, m_pos.z + XMVectorGetZ(off)};
   m_ballPos.y = GroundY(ctx, m_ballPos.x, m_ballPos.z) + m_ballRadius;
   m_ballVel = {0.0f, 0.0f, 0.0f};
@@ -334,7 +356,7 @@ void TitleMenuRobot::PlaceBall(core::GameContext &ctx, bool putt) {
   m_ballTime = 0.0f;
 }
 
-/** @brief 当たった: フルスイングは奥の空へ放物線、パットは地面を転がす */
+/** @brief スイングの種類に応じて打球の初速度と飛行・転がりの状態を設定する。 */
 void TitleMenuRobot::LaunchBall(bool putt) {
   if (m_ballState != BallState::Rest) return;
   const float sx = std::sin(m_shotDir), sz = std::cos(m_shotDir);
@@ -403,7 +425,7 @@ void TitleMenuRobot::UpdateBall(core::GameContext &ctx, float dt) {
   }
 }
 
-/** @brief 向いている方向の体から、マウスの光線までの近さで当たりを取る（体を囲む縦のカプセル） */
+/** @brief ポインターの光線とゴルファーを囲むカプセルの交差を判定する。 */
 bool TitleMenuRobot::PickRobot(const Input &in) const {
   if (!in.hasRay) return false;
   const XMVECTOR o = XMLoadFloat3(&in.rayOrigin);
@@ -418,7 +440,12 @@ bool TitleMenuRobot::PickRobot(const Input &in) const {
   const float D = XMVectorGetX(XMVector3Dot(d, w0));
   const float E = XMVectorGetX(XMVector3Dot(e, w0));
   const float denom = A * C - B * B;
-  float sSeg = denom > 1.0e-6f ? (A * E - B * D) / denom : 0.0f;
+  float sSeg;
+  if (denom > 1.0e-6f) {
+    sSeg = (A * E - B * D) / denom;
+  } else {
+    sSeg = 0.0f;
+  }
   sSeg = std::clamp(sSeg, 0.0f, 1.0f);
   float tRay = (B * sSeg - D) / A;
   if (tRay < 0.0f) tRay = 0.0f;
@@ -428,7 +455,7 @@ bool TitleMenuRobot::PickRobot(const Input &in) const {
   return dist < m_height * 0.30f;
 }
 
-/** @brief いまの動きを止めて first を先頭に入れる（歩いている途中なら、喜んだあとに歩きを続ける） */
+/** @brief 実行中の動作を first で置き換え、歩行中なら移動先を次の動作に保存する。 */
 void TitleMenuRobot::Interrupt(core::GameContext &ctx, const Step &first) {
   if (m_ballState == BallState::Rest) m_ballState = BallState::Hidden;
   if (!m_queue.empty() && m_queue.front().walk) {
@@ -487,7 +514,11 @@ void TitleMenuRobot::PlanAct(char act) {
     cheer.yawOffset = Rand(-0.35f, 0.35f);
     m_queue.push_back(cheer);
   }
-  Step rest = clip("Idle", m_debugMode ? 0.4f : Rand(1.0f, 2.2f), true);
+  float restDuration = 0.4f;
+  if (!m_debugMode) {
+    restDuration = Rand(1.0f, 2.2f);
+  }
+  Step rest = clip("Idle", restDuration, true);
   rest.ev = Ev::HideBall;
   if (act == 'c') {
     rest.face = Face::ToCamera;
@@ -579,7 +610,11 @@ bool TitleMenuRobot::Update(core::GameContext &ctx, ecs::EntityOwner &owner,
       Step idle;
       idle.clip = "Idle";
       idle.loop = true;
-      idle.duration = m_debugMode ? 0.0f : Rand(1.2f, 1.8f);
+      if (m_debugMode) {
+        idle.duration = 0.0f;
+      } else {
+        idle.duration = Rand(1.2f, 1.8f);
+      }
       idle.face = Face::ToCamera;
       idle.yawOffset = 0.35f;
       if (!m_debugMode) m_queue.push_back(idle);
@@ -613,7 +648,6 @@ bool TitleMenuRobot::Update(core::GameContext &ctx, ecs::EntityOwner &owner,
     Interrupt(ctx, cheer);
   }
 
-  // ステップを進める
   if (!m_queue.empty()) {
     Step &s = m_queue.front();
     m_stepTime += dt;
@@ -647,7 +681,6 @@ bool TitleMenuRobot::Update(core::GameContext &ctx, ecs::EntityOwner &owner,
     }
   }
 
-  // 向きをなめらかに回す
   {
     const float diff = WrapPi(m_yawTarget - m_yaw);
     float turn = diff * (1.0f - std::exp(-kYawFollow * dt));

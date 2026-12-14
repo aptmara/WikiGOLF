@@ -1,14 +1,7 @@
 #pragma once
 /**
  * @file TitleMenuRobot.h
- * @brief タイトルのメニュー中、画面の右下でゴルフをするロボット
- * @details
- *  - 紙が操作できるようになったら右の画面外から歩いて入り、立ち位置で
- *    素振り・フルスイング・パットをして、喜ぶことを繰り返す。何回かに 1 回、別の立ち位置へ歩いて移る。
- *  - フルスイングとパットでは、足元のゴルフ球が当たる瞬間に飛ぶ（転がる）。
- *  - ロボットの上をクリックすると、いまの動きを中断して喜ぶ。
- *  - 決定の打ち出し中は、打ち出される地球儀の方を向いて喜ぶ。
- *  - 導入用のゴルファーとは別のエンティティ・別の SkeletalModel（毎フレームの CPU スキニングは 1 体だけ）。
+ * @brief メニュー内のゴルファーの移動、スイング、打球を更新する。
  */
 
 #include "../../../ecs/Entity.h"
@@ -31,7 +24,7 @@ class TitleMenuRobot {
 public:
   /** @brief 1 フレーム分の入力と場面の状態 */
   struct Input {
-    bool menuReady = false;       ///< 紙が操作できる（ロボットが入ってくる合図）
+    bool menuReady = false;       ///< メニューの操作受付開始後は true
     bool hasRay = false;          ///< マウスの光線が有効
     DirectX::XMFLOAT3 rayOrigin = {0.0f, 0.0f, 0.0f};
     DirectX::XMFLOAT3 rayDir = {0.0f, 0.0f, 1.0f};
@@ -43,9 +36,10 @@ public:
   TitleMenuRobot();
 
   /**
-   * @brief 1 フレーム進めます。
-   * @param owner エンティティの持ち主（シーンの所有者。シーンを抜けるときに一緒に片付く）
-   * @return このフレームのクリックをロボットが使ったとき true（芝や木には回さない）
+   * @brief 移動、クリップの再生位置、クラブの接触時刻に応じた打球の状態を更新する。
+   * @param dt 前フレームからの経過秒数
+   * @param owner ゴルファーとボールのエンティティを所有するシーン
+   * @return ゴルファーがクリックを受け取ったフレームでは true
    */
   bool Update(core::GameContext &ctx, ecs::EntityOwner &owner,
               ecs::Entity cameraEntity, float dt, const Input &in);
@@ -90,7 +84,6 @@ private:
   bool PickRobot(const Input &in) const;
   float YawToCamera() const;
 
-  // --- 状態 ---
   bool m_initialized = false;
   bool m_failed = false;
   bool m_spawned = false;
@@ -116,7 +109,6 @@ private:
   float m_yawTarget = 0.0f;
   float m_shotDir = 0.0f;   ///< 打つ方向の角度
 
-  // クリップ
   const graphics::AnimationClip *m_clip = nullptr;
   const graphics::AnimationClip *m_prevClip = nullptr;
   float m_clipTime = 0.0f;
@@ -126,7 +118,6 @@ private:
   float m_fade = 1.0f;      ///< 0 → 1 でクロスフェード
   float m_fadeLen = 0.25f;
 
-  // 台本
   std::vector<Step> m_queue; ///< 先頭が現在のステップ
   float m_stepTime = 0.0f;
   bool m_impactDone = false;
@@ -136,7 +127,6 @@ private:
   bool m_launchHandled = false;
   DirectX::XMFLOAT3 m_globePos = {0.0f, 2.7f, 0.0f};
 
-  // 球
   BallState m_ballState = BallState::Hidden;
   DirectX::XMFLOAT3 m_ballPos = {0.0f, 0.0f, 0.0f};
   DirectX::XMFLOAT3 m_ballVel = {0.0f, 0.0f, 0.0f};

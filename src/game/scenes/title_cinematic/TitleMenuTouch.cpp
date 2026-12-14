@@ -1,6 +1,6 @@
 /**
  * @file TitleMenuTouch.cpp
- * @brief タイトルのメニュー中に、マウスで芝と木に触れる遊び
+ * @brief ポインターの光線と木・地面の交点を求め、木の傾きと芝の変形を更新する。
  */
 #include "TitleMenuTouch.h"
 #include "../../../core/GameContext.h"
@@ -26,7 +26,7 @@ constexpr float kTreeHitBottom = 1.2f;
 constexpr float kTreeHitTop = 6.0f;
 constexpr float kTreeHitRadius = 1.6f;
 
-// 木のばね（揺れが 3〜4 回見えてから止まるくらい）
+// 木の傾きに適用するばね係数と減衰係数
 constexpr float kTreeStiffness = 26.0f;
 constexpr float kTreeDamping = 2.4f;
 constexpr float kTreeMaxTilt = 0.50f;      // つかんで傾けられる上限[rad]
@@ -34,7 +34,6 @@ constexpr float kTreeMaxTiltVel = 3.0f;
 constexpr float kBrushGain = 0.10f;        // 通り抜けたときの押し（面上の速さ[m/s]→角速度）
 constexpr float kBrushCooldown = 0.30f;
 
-// 芝
 constexpr float kGrassTrampleRadius = 1.6f;   // 押し倒す半径[m]
 constexpr float kGrassTrampleStrength = 2.4f; // 倒す強さ（遠くから見るので、ボールより強く）
 constexpr float kGrassTouchSpeed = 0.35f;     // これより速く動かしたときだけ跡を付ける[m/s]
@@ -65,7 +64,12 @@ float RaySegmentDistance(const XMVECTOR o, const XMVECTOR d, float tMax, const X
   const float cc = XMVectorGetX(XMVector3Dot(d1, r));
   const float bb = XMVectorGetX(XMVector3Dot(d1, d2));
   const float denom = aa * ee - bb * bb;
-  float s = denom > 1.0e-8f ? std::clamp((bb * ff - cc * ee) / denom, 0.0f, 1.0f) : 0.0f;
+  float s;
+  if (denom > 1.0e-8f) {
+    s = std::clamp((bb * ff - cc * ee) / denom, 0.0f, 1.0f);
+  } else {
+    s = 0.0f;
+  }
   float t = (bb * s + ff) / ee;
   if (t < 0.0f) {
     t = 0.0f;
@@ -132,8 +136,12 @@ bool TitleMenuTouch::MouseRay(core::GameContext &ctx, XMFLOAT3 &origin,
   const float ty = std::tan(fovY * 0.5f);
   const float tx = ty * (core::kVirtualScreenWidth / core::kVirtualScreenHeight);
   const auto mouse = ctx.input.GetMousePosition();
-  const float px = m_overridePointer ? m_overrideX : static_cast<float>(mouse.x);
-  const float py = m_overridePointer ? m_overrideY : static_cast<float>(mouse.y);
+  float px = static_cast<float>(mouse.x), py = static_cast<float>(mouse.y);
+  if (m_overridePointer) {
+    px = m_overrideX;
+    py = m_overrideY;
+  }
+
   const float ndcX = px / (core::kVirtualScreenWidth * 0.5f) - 1.0f;
   const float ndcY = 1.0f - py / (core::kVirtualScreenHeight * 0.5f);
   // 行ベクトルの約束では回転行列の r[0]/r[1]/r[2] が右・上・前
@@ -171,8 +179,10 @@ bool TitleMenuTouch::RayGround(core::GameContext &ctx, const XMFLOAT3 &origin,
                                const XMFLOAT3 &dir, XMFLOAT3 &hit) const {
   const auto *source = ctx.world.GetGlobal<components::GrassFieldSource>();
   auto heightAt = [&](float x, float z) {
-    return (source && source->data) ? systems::SampleGrassFieldHeight(*source->data, x, z)
-                                    : 0.0f;
+    if (!source || !source->data) {
+      return 0.0f;
+    }
+    return systems::SampleGrassFieldHeight(*source->data, x, z);
   };
   // 下を向いていない光線は地面に届かない
   if (dir.y > -0.005f) return false;
@@ -237,10 +247,9 @@ void TitleMenuTouch::Update(core::GameContext &ctx, float dt, bool pointerActive
   XMFLOAT3 rayO{}, rayD{};
   const bool hasRay = pointerActive && MouseRay(ctx, rayO, rayD);
 
-  // --- 木をつかむ・離す ---
   const bool mouseHeld = ctx.input.GetMouseButton(0);
   if (m_grabbed >= 0 && (!mouseHeld || !hasRay)) {
-    // 離した: つかんでいた間の動きの勢いを残して、ばねに任せる
+    // ドラッグ終了時の角速度をばねの初速として使う。
     m_grabbed = -1;
   }
   if (m_grabbed < 0 && hasRay && ctx.input.GetMouseButtonDown(0)) {
@@ -257,7 +266,6 @@ void TitleMenuTouch::Update(core::GameContext &ctx, float dt, bool pointerActive
     }
   }
 
-  // --- 通り抜けで押す ---
   if (hasRay && m_hadPointer && m_grabbed < 0 && !mouseHeld) {
     float dist = 0.0f;
     const int picked = PickTree(rayO, rayD, dist);
@@ -278,7 +286,6 @@ void TitleMenuTouch::Update(core::GameContext &ctx, float dt, bool pointerActive
     }
   }
 
-  // --- 木のばね ---
   for (size_t i = 0; i < m_trees.size(); ++i) {
     Tree &tree = m_trees[i];
     tree.brushCooldown = std::max(0.0f, tree.brushCooldown - dt);
@@ -288,12 +295,12 @@ void TitleMenuTouch::Update(core::GameContext &ctx, float dt, bool pointerActive
         XMFLOAT2 target = {m_grabStartTilt.x + (planeHit.x - m_grabStart.x) / m_grabHeight,
                            m_grabStartTilt.y + (planeHit.z - m_grabStart.z) / m_grabHeight};
         target = ClampLength(target, kTreeMaxTilt);
-        // 手に付いてくるが、少しだけ遅れてしなる
+        // ドラッグ量から求めた傾きに補間する
         const float follow = std::min(1.0f, dt * 18.0f);
         tree.tilt.x += (target.x - tree.tilt.x) * follow;
         tree.tilt.y += (target.y - tree.tilt.y) * follow;
       }
-      // 離したときに勢いが残るよう、動きから角速度を作る
+      // 前フレームとの傾きの差から角速度を求める
       tree.tiltVel = ClampLength({(tree.tilt.x - m_grabPrevTilt.x) / dt,
                                   (tree.tilt.y - m_grabPrevTilt.y) / dt},
                                  kTreeMaxTiltVel);
@@ -319,7 +326,6 @@ void TitleMenuTouch::Update(core::GameContext &ctx, float dt, bool pointerActive
     ApplyTreePose(ctx, tree);
   }
 
-  // --- 芝 ---
   XMFLOAT3 ground{};
   const bool hasGround = hasRay && m_grabbed < 0 && RayGround(ctx, rayO, rayD, ground);
   UpdateGrass(ctx, dt, hasGround, ground);
@@ -359,8 +365,18 @@ void TitleMenuTouch::UpdateGrass(core::GameContext &ctx, float dt, bool hasGroun
   }
 
   // 局所風: マウスの下の芝を外へなびかせる（速く動かすほど強く、止めると収まる）
-  const float target = hasGround ? std::clamp(speed / 8.0f, 0.0f, 1.0f) : 0.0f;
-  const float rate = target > m_grassStir ? 10.0f : 1.8f;
+  float target;
+  if (hasGround) {
+    target = std::clamp(speed / 8.0f, 0.0f, 1.0f);
+  } else {
+    target = 0.0f;
+  }
+  float rate;
+  if (target > m_grassStir) {
+    rate = 10.0f;
+  } else {
+    rate = 1.8f;
+  }
   m_grassStir += (target - m_grassStir) * std::min(1.0f, dt * rate);
   if (hasGround) m_stirPoint = ground;
   if (auto *gust = ctx.world.GetGlobal<components::TitleGrassGust>()) {
