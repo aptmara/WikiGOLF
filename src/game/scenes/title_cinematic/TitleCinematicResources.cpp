@@ -36,6 +36,7 @@ void TitleCinematicDirector::CreateRibbonsAndPond(core::GameContext &ctx) {
   }
   m_globeEdges.mesh = ctx.resource.CreateDynamicSkinnedMesh(
       m_globeEdges.vertices, networkIndices);
+  m_dynamicMeshes.push_back(m_globeEdges.mesh);
   m_globeEdges.entity = m_owner.Create(ctx.world);
   ctx.world.Add<components::Transform>(m_globeEdges.entity);
   auto &globeEdgesRenderer =

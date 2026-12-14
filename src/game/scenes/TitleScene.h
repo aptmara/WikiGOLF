@@ -56,7 +56,7 @@ private:
 
   ecs::Entity m_cameraEntity  = 0; /**< カメラ*/
   ecs::Entity m_skyboxEntity  = 0; /**< スカイボックス*/
-  ecs::Entity m_floorEntity   = 0; /**< ゴルフコース地面*/
+  ecs::Entity m_floorEntity = ecs::NULL_ENTITY; /**< ゴルフコース地面*/
   ecs::Entity m_globeEntity   = 0; /**< パズル地球儀*/
   ecs::Entity m_teeLoEntity   = 0; /**< ティー台・支柱（下）*/
   ecs::Entity m_teeHiEntity   = 0; /**< ティー台・カップ（上）*/

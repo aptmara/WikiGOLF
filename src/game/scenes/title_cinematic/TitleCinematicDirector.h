@@ -355,6 +355,7 @@ private:
   ecs::EntityOwner m_owner;
   TitleCinematicBiomes m_biomes;
   TitleCinematicRefs m_refs;
+  std::vector<resources::MeshHandle> m_dynamicMeshes; ///< 演出終了後にシーンと一緒に解放するメッシュ。
   ecs::Entity m_introCover = 0;
   float m_time = 0.0f; /**< 導入の経過秒。演出時刻はここから kLeadIn を引く。 */
   float m_sceneClock = 0.0f; /**< メニューに移っても進む環境演出の時刻。 */

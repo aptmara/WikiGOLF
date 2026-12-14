@@ -48,6 +48,9 @@ public:
   CreateDynamicSkinnedMesh(const std::vector<graphics::Vertex> &initialVertices,
                           const std::vector<uint32_t> &indices);
 
+  /** @brief シーン専用の動的メッシュを名前検索とリソースプールから取り除く。 */
+  void ReleaseDynamicMesh(MeshHandle handle);
+
   /** @brief キャッシュ済みメッシュを取得（存在しない場合は無効ハンドル） */
   MeshHandle FindMesh(const std::string &name) const;
 

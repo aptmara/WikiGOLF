@@ -49,6 +49,7 @@ TitleCinematicDirector::CreateRibbonStrip(core::GameContext &ctx,
     indices.push_back(d);
   }
   ribbon.mesh = ctx.resource.CreateDynamicSkinnedMesh(ribbon.vertices, indices);
+  m_dynamicMeshes.push_back(ribbon.mesh);
   ribbon.entity = m_owner.Create(ctx.world);
   ctx.world.Add<components::Transform>(ribbon.entity);
   auto &renderer = ctx.world.Add<components::MeshRenderer>(ribbon.entity);

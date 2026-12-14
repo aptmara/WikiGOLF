@@ -66,6 +66,7 @@ void TitleCinematicDirector::CreateSunburst(
   }
   m_birthSunburstMesh = ctx.resource.CreateDynamicMesh("TitleBirthSunburst",
                                                        rayVerts, rayIndices);
+  m_dynamicMeshes.push_back(m_birthSunburstMesh);
   m_birthSunburstEntity = m_owner.Create(ctx.world);
   ctx.world.Add<components::Transform>(m_birthSunburstEntity);
   auto &rayRenderer =
@@ -117,6 +118,7 @@ void TitleCinematicDirector::CreateSunShafts(
   }
   m_sunShaftMesh = ctx.resource.CreateDynamicMesh("TitleMorningSunShaft",
                                                   shaftVerts, shaftIndices);
+  m_dynamicMeshes.push_back(m_sunShaftMesh);
   for (size_t s = 0; s < m_sunShafts.size(); ++s) {
     const auto e = m_owner.Create(ctx.world);
     ctx.world.Add<components::Transform>(e);

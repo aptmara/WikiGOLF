@@ -159,6 +159,7 @@ void TitleCinematicDirector::CreateArticlePages(core::GameContext &ctx) {
 
     page.mesh.Initialize(ctx, page.width, page.height, 1.755f,
                          page.flipDirection);
+    m_dynamicMeshes.push_back(page.mesh.GetMeshHandle());
     page.mesh.ResetCloth();
     page.impactTriggered = false;
     page.entity = m_owner.Create(ctx.world);

@@ -133,6 +133,7 @@ void TitleCinematicDirector::CreateGolfer(core::GameContext &ctx) {
     m_golferScratch = m_golferModel.GetBindPoseVertices();
     m_golferMesh = ctx.resource.CreateDynamicSkinnedMesh(
         m_golferScratch, m_golferModel.GetIndices());
+    m_dynamicMeshes.push_back(m_golferMesh);
     renderer.mesh = m_golferMesh;
   } else {
     renderer.mesh = ctx.resource.LoadMesh("Assets/models/golf_club.glb");

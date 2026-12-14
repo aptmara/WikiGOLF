@@ -175,6 +175,16 @@ MeshHandle ResourceManager::CreateDynamicSkinnedMesh(
   return m_meshPool.Add(std::move(mesh));
 }
 
+void ResourceManager::ReleaseDynamicMesh(MeshHandle handle) {
+  if (!handle.IsValid() || handle.generation == 0) {
+    return;
+  }
+  std::erase_if(m_meshCache, [handle](const auto &entry) {
+    return entry.second == handle;
+  });
+  m_meshPool.Remove(handle);
+}
+
 MeshHandle ResourceManager::FindMesh(const std::string &name) const {
   if (auto it = m_meshCache.find(name); it != m_meshCache.end()) {
     return it->second;

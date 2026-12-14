@@ -392,6 +392,10 @@ void TitleCinematicDirector::Shutdown(core::GameContext &ctx) {
     ctx.postProcess->ResetToDefaults();
   }
   m_owner.DestroyAll(ctx.world);
+  for (auto mesh : m_dynamicMeshes) {
+    ctx.resource.ReleaseDynamicMesh(mesh);
+  }
+  m_dynamicMeshes.clear();
   m_introCover = 0;
   m_globeEdges.entity = 0;
   m_globeNodes.fill(0);

@@ -59,6 +59,7 @@ void TitleCinematicDirector::CreatePond(core::GameContext &ctx) {
   auto &pondRenderer = ctx.world.Add<components::MeshRenderer>(m_pondEntity);
   pondRenderer.mesh =
       ctx.resource.CreateDynamicMesh("TitlePondWater", pondVerts, pondIndices);
+  m_dynamicMeshes.push_back(pondRenderer.mesh);
   pondRenderer.shader =
       ctx.resource.LoadShader("TitleWater", L"Assets/shaders/TitleWaterVS.hlsl",
                               L"Assets/shaders/TitleWaterPS.hlsl");
@@ -270,6 +271,7 @@ TitleCinematicDirector::CreateWaterCrown(core::GameContext &ctx,
     }
   }
   crown.mesh = ctx.resource.CreateDynamicSkinnedMesh(crown.vertices, indices);
+  m_dynamicMeshes.push_back(crown.mesh);
   crown.entity = m_owner.Create(ctx.world);
   ctx.world.Add<components::Transform>(crown.entity);
   auto &renderer = ctx.world.Add<components::MeshRenderer>(crown.entity);

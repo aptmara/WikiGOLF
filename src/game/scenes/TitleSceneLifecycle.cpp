@@ -6,6 +6,7 @@
 #include "ResultScene.h"
 #include "TitleScene.h"
 #include "TitleMenuSheet.h"
+#include "TitleMenuLayout.h"
 #include "title_cinematic/TitleMenuTouch.h"
 #include "TitleSceneSupport.h"
 #include "title_cinematic/TitleCinematicDirector.h"
@@ -102,12 +103,18 @@ void TitleScene::OnExit(core::GameContext &ctx) {
     m_cinematicDirector->Shutdown(ctx);
     m_cinematicDirector.reset();
   }
+  if (const auto *floor = ctx.world.Get<components::MeshRenderer>(m_floorEntity)) {
+    ctx.resource.ReleaseDynamicMesh(floor->mesh);
+  }
   DestroyAllEntities(ctx);
   game::systems::ClearGrassField(ctx);
   m_pendingLaunch = PendingLaunch::None;
   m_launchElapsed = 0.0f;
   m_menuTouch.reset();
   m_menuSheet.reset();
+  if (ctx.textRenderer) {
+    ctx.textRenderer->ClearPerspectiveGroup(title_menu::kSheetPerspectiveGroup);
+  }
 }
 
 void TitleScene::StopIntroAudio(core::GameContext &ctx) {

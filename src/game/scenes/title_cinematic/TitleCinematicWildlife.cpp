@@ -49,6 +49,7 @@ void TitleCinematicDirector::CreateBirds(core::GameContext &ctx) {
       }
     }
     bird.mesh = ctx.resource.CreateDynamicSkinnedMesh(bird.vertices, indices);
+    m_dynamicMeshes.push_back(bird.mesh);
     bird.entity = m_owner.Create(ctx.world);
     auto &transform = ctx.world.Add<components::Transform>(bird.entity);
     transform.scale = {1.25f, 1.25f, 1.25f};
@@ -329,6 +330,7 @@ void TitleCinematicDirector::CreateButterfliesAndLeaves(
       }
     }
     bf.mesh = ctx.resource.CreateDynamicSkinnedMesh(bf.vertices, butterflyIdx);
+    m_dynamicMeshes.push_back(bf.mesh);
     bf.entity = m_owner.Create(ctx.world);
     auto &transform = ctx.world.Add<components::Transform>(bf.entity);
     transform.scale = {1.45f, 1.45f, 1.45f};
