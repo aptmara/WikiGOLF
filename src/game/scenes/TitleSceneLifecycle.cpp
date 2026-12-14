@@ -9,6 +9,9 @@
 #include "TitleMenuLayout.h"
 #include "title_cinematic/TitleMenuTouch.h"
 #include "title_cinematic/TitleMenuRobot.h"
+#ifdef WIKIGOLF_DEBUG_TOOLS
+#include "title_cinematic/TitleFrameCapture.h"
+#endif
 #include "TitleSceneSupport.h"
 #include "title_cinematic/TitleCinematicDirector.h"
 #include "../../audio/AudioSystem.h"
@@ -94,6 +97,9 @@ void TitleScene::OnExit(core::GameContext &ctx) {
   if (m_startupLoadTask.valid()) {
     m_startupLoadTask.wait();
   }
+#ifdef WIKIGOLF_DEBUG_TOOLS
+  title_cinematic::TitleFrameCapture::Instance().EndTimeline(ctx);
+#endif
   if (m_state == TitleState::Flyover) ctx.input.SetMouseCursorVisible(true);
   if (ctx.audio) {
     ctx.audio->StopBGM();

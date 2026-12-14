@@ -507,7 +507,9 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
       auto currentTime = std::chrono::high_resolution_clock::now();
       float dt = std::chrono::duration<float>(currentTime - lastTime).count();
       lastTime = currentTime;
+#ifdef WIKIGOLF_DEBUG_TOOLS
       dt = game::scenes::title_cinematic::TitleFrameCapture::Instance().OverrideDeltaTime(dt);
+#endif
       ctx.dt = dt;
       ctx.time += dt;
 
@@ -738,7 +740,9 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
 
           {
               PROFILE_SCOPE("EndFrame");
+#ifdef WIKIGOLF_DEBUG_TOOLS
               game::scenes::title_cinematic::TitleFrameCapture::Instance().OnBeforePresent(ctx);
+#endif
               graphics.EndFrame();
           }
       }
@@ -762,8 +766,16 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
       // 上限を守れるようここで明示的に待機する。
       {
           PROFILE_SCOPE("Frame.FpsLimitSleep");
-          if (!game::scenes::title_cinematic::TitleFrameCapture::Instance().IsActive()) {
-            framePacer.Wait(ctx.displaySettings ? ctx.displaySettings->GetData().fpsLimit : 0);
+          bool paceFrame = true;
+#ifdef WIKIGOLF_DEBUG_TOOLS
+          paceFrame = !game::scenes::title_cinematic::TitleFrameCapture::Instance().IsActive();
+#endif
+          if (paceFrame) {
+            int fpsLimit = 0;
+            if (ctx.displaySettings) {
+              fpsLimit = ctx.displaySettings->GetData().fpsLimit;
+            }
+            framePacer.Wait(fpsLimit);
           }
       }
     }

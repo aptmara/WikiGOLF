@@ -56,14 +56,21 @@ float Smooth01(float t) {
 
 /** @brief 撮影用の指定（a / b / c / walk）。なければ 0 */
 char ReadDebugMode() {
-  static const char mode = [] () -> char {
-  char value[16] = {};
-  if (GetEnvironmentVariableA("WIKIGOLF_TITLE_DEBUG_ROBOT", value, sizeof(value)) == 0) return 0;
-  if (value[0] == 'a' || value[0] == 'b' || value[0] == 'c') return value[0];
-  if (value[0] == 'w') return 'w';
-  return 0;
+#ifdef WIKIGOLF_DEBUG_TOOLS
+  static const char mode = []() -> char {
+    char value[16] = {};
+    if (GetEnvironmentVariableA("WIKIGOLF_TITLE_DEBUG_ROBOT", value, sizeof(value)) == 0) {
+      return 0;
+    }
+    if (value[0] == 'a' || value[0] == 'b' || value[0] == 'c' || value[0] == 'w') {
+      return value[0];
+    }
+    return 0;
   }();
   return mode;
+#else
+  return 0;
+#endif
 }
 
 /** @brief 当たる瞬間のクラブ先端（導入のゴルファーと同じ求め方） */

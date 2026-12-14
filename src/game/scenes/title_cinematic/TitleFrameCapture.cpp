@@ -3,6 +3,7 @@
  * @brief バックバッファの画像と、再生した音声の時刻・ファイル名・音量を保存する。
  */
 
+#ifdef WIKIGOLF_DEBUG_TOOLS
 #include "TitleFrameCapture.h"
 #include "../../../core/GameContext.h"
 #include "../../../core/Logger.h"
@@ -134,6 +135,17 @@ void TitleFrameCapture::BeginFlyoverTimeline() {
   m_vsyncAdjusted = false;
 }
 
+void TitleFrameCapture::EndTimeline(core::GameContext &ctx) {
+  if (!m_timelineActive) return;
+  m_timelineActive = false;
+  if (m_vsyncAdjusted) {
+    ctx.graphics.SetVSync(m_previousVsync);
+    m_vsyncAdjusted = false;
+  }
+  FlushAudioEvents();
+  m_stagingTexture.Reset();
+}
+
 void TitleFrameCapture::SetTimelineTime(float timeSeconds) {
   if (!m_enabled) {
     return;
@@ -161,6 +173,7 @@ void TitleFrameCapture::OnBeforePresent(core::GameContext &ctx) {
     return;
   }
   if (!m_vsyncAdjusted) {
+    m_previousVsync = ctx.graphics.GetVSync();
     ctx.graphics.SetVSync(false);
     m_vsyncAdjusted = true;
   }
@@ -202,8 +215,7 @@ void TitleFrameCapture::OnBeforePresent(core::GameContext &ctx) {
   const bool keysFinished =
       m_sequenceMode || m_nextKeyframeIndex >= m_keyframeTimes.size();
   if (m_autoExit && keysFinished && m_timelineTime >= m_autoExitDuration) {
-    FlushAudioEvents();
-    m_timelineActive = false;
+    EndTimeline(ctx);
     ctx.shouldClose = true;
   }
 }
@@ -386,3 +398,4 @@ void TitleFrameCapture::FlushAudioEvents() {
 }
 
 } // namespace game::scenes::title_cinematic
+#endif

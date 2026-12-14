@@ -117,9 +117,11 @@ private:
    * @param grabAllowed 地球儀をつかんでいる間は紙の上へ出ても回し続けてよいとき true
    */
   void UpdateMenuTouch(core::GameContext &ctx, bool pointerActive, bool grabAllowed = false);
+#ifdef WIKIGOLF_DEBUG_TOOLS
   /** @brief 撮影用（WIKIGOLF_TITLE_DEBUG_GLOBE）に、地球儀をなでるマウス位置を返します。 */
   bool DebugGlobePointer(core::GameContext &ctx, float &outX, float &outY) const;
 
+#endif
   enum class PendingLaunch { None, NewGame, Daily, Tutorial };
   PendingLaunch m_pendingLaunch = PendingLaunch::None;
   float m_launchElapsed = 0.0f;

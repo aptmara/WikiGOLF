@@ -370,8 +370,11 @@ bool TitleMenuSheet::AdvanceIntro(core::GameContext &ctx, float dt) {
     return false;
   }
 
-  if (!title_cinematic::TitleFrameCapture::Instance().ShouldSuppressUserSkip() &&
-      !m_ready && m_introClock >= 0.0f) {
+  bool canSkip = !m_ready && m_introClock >= 0.0f;
+#ifdef WIKIGOLF_DEBUG_TOOLS
+  canSkip = canSkip && !title_cinematic::TitleFrameCapture::Instance().IsActive();
+#endif
+  if (canSkip) {
     bool pressed = ctx.input.GetMouseButtonDown(0);
     for (int key = 8; key < 255 && !pressed; ++key) {
       pressed = ctx.input.GetKeyDown(key);

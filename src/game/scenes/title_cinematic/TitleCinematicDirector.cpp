@@ -86,11 +86,12 @@ void TitleCinematicDirector::Initialize(core::GameContext &ctx,
     return;
   }
   ctx.input.SetMouseCursorVisible(false);
+#ifdef WIKIGOLF_DEBUG_TOOLS
   auto &capture = TitleFrameCapture::Instance();
   capture.BeginFlyoverTimeline();
   capture.RecordAudioEvent(0.0f, "bgm_title.mp3", 0.5f);
   capture.RecordAudioEvent(0.0f, "Assets/sounds/title_flyover_wind.mp3", 0.65f);
-
+#endif
   Update(ctx, 0.0f);
   if (ctx.audio) {
     ctx.audio->PlayOneShotFile(ctx, "title_flyover_wind",
@@ -103,11 +104,15 @@ bool TitleCinematicDirector::Update(core::GameContext &ctx, float dt) {
     return true;
   }
 
-  if (!TitleFrameCapture::Instance().ShouldSuppressUserSkip()) {
+  bool canSkip = m_time > 0.25f;
+#ifdef WIKIGOLF_DEBUG_TOOLS
+  canSkip = canSkip && !TitleFrameCapture::Instance().IsActive();
+#endif
+  if (canSkip) {
     const bool skipPressed =
         ctx.input.GetKeyDown(VK_SPACE) || ctx.input.GetKeyDown(VK_RETURN) ||
         ctx.input.GetKeyDown(VK_ESCAPE) || ctx.input.GetMouseButtonDown(0);
-    if (skipPressed && m_time > 0.25f) {
+    if (skipPressed) {
       SkipToEnd(ctx);
       return true;
     }
@@ -116,7 +121,9 @@ bool TitleCinematicDirector::Update(core::GameContext &ctx, float dt) {
   const float previousTime = m_time - kLeadIn;
   m_time = std::min(m_time + dt, kDuration);
   m_sceneClock += dt;
+#ifdef WIKIGOLF_DEBUG_TOOLS
   TitleFrameCapture::Instance().SetTimelineTime(m_time);
+#endif
   ApplyFrame(ctx, previousTime, dt);
 
   if (m_time >= kDuration) {
@@ -245,7 +252,9 @@ void TitleCinematicDirector::UpdateAudioCues(core::GameContext &ctx,
       if (ctx.audio) {
         ctx.audio->PlaySE(ctx, file, volume);
       }
+#ifdef WIKIGOLF_DEBUG_TOOLS
       TitleFrameCapture::Instance().RecordAudioEvent(t + kLeadIn, file, volume);
+#endif
     }
   };
   fire(3.55f, "se_shot_charge.mp3", game::sound_volume::kShotChargeStart);
@@ -280,7 +289,9 @@ void TitleCinematicDirector::SkipToEnd(core::GameContext &ctx) {
     cover->visible = false;
   }
   HideIntroEffects(ctx);
+#ifdef WIKIGOLF_DEBUG_TOOLS
   TitleFrameCapture::Instance().SetTimelineTime(m_time);
+#endif
 
   UpdateCamera(ctx, kTimelineEnd);
   if (auto *globe = ctx.world.Get<components::Transform>(m_refs.globeEntity)) {

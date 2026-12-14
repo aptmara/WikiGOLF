@@ -59,6 +59,7 @@
 
 namespace game::scenes {
 
+#ifdef WIKIGOLF_DEBUG_TOOLS
 namespace {
 /** @brief 撮影用に、マウスの代わりに芝と木の上をなぞる動きを入れるか */
 bool IsDebugTouchEnabled() {
@@ -79,6 +80,7 @@ bool IsDebugGlobeEnabled() {
 }
 } // namespace
 
+#endif
 using namespace DirectX;
 
 void TitleScene::UpdateFlyover(core::GameContext &ctx, float dt) {
@@ -263,9 +265,11 @@ void TitleScene::OnUpdate(core::GameContext &ctx) {
   }
 
   m_postFlyoverTime += ctx.dt;
+#ifdef WIKIGOLF_DEBUG_TOOLS
   title_cinematic::TitleFrameCapture::Instance().SetTimelineTime(
       title_cinematic::TitleCinematicDirector::kDuration + m_postFlyoverTime);
 
+#endif
   m_time += ctx.dt;
 
   auto *skybox = ctx.world.Get<components::Skybox>(m_skyboxEntity);
@@ -410,7 +414,10 @@ void TitleScene::OnUpdate(core::GameContext &ctx) {
     // 紙の外では、マウスで芝を押し倒したり木を揺らしたりできる
     const bool onTop = !ctx.sceneManager || ctx.sceneManager->Current() == this;
     // 地球儀をつかんでいる間は、紙の上へ出ても回し続ける
-    const bool debugPointer = IsDebugTouchEnabled() || IsDebugGlobeEnabled();
+    bool debugPointer = false;
+#ifdef WIKIGOLF_DEBUG_TOOLS
+    debugPointer = IsDebugTouchEnabled() || IsDebugGlobeEnabled();
+#endif
     UpdateMenuTouch(ctx,
                     interactive && onTop && action.empty() &&
                         (debugPointer || !(m_menuSheet && m_menuSheet->ContainsPointer(ctx))),
@@ -490,6 +497,7 @@ void TitleScene::UpdateMenuTouch(core::GameContext &ctx, bool pointerActive, boo
                             m_cinematicDirector->GetSceneryFoliageEntities());
     m_globeSpin.Reset();
   }
+#ifdef WIKIGOLF_DEBUG_TOOLS
   // 撮影用: WIKIGOLF_TITLE_DEBUG_TOUCH=1 で、芝と右手の木の上をなぞる動きを入れる
   if (IsDebugTouchEnabled() && pointerActive) {
     const float t = m_time;
@@ -502,6 +510,7 @@ void TitleScene::UpdateMenuTouch(core::GameContext &ctx, bool pointerActive, boo
     if (DebugGlobePointer(ctx, px, py)) m_menuTouch->OverridePointer(px, py);
   }
 
+#endif
   // 右下のロボット: 紙が操作できるようになったら入ってくる。ロボットの上のクリックは
   // 地球儀・芝・木には回さない（地球儀のつかみ中と紙の上では反応しない）
   {
@@ -533,9 +542,11 @@ void TitleScene::UpdateMenuTouch(core::GameContext &ctx, bool pointerActive, boo
     in.grabAllowed = grabAllowed;
     in.buttonDown = ctx.input.GetMouseButtonDown(0);
     // ウィンドウの外で離したときも解けるよう、OS のボタンの状態も見る（撮影用の差し替え中は除く）
-    in.buttonHeld = ctx.input.GetMouseButton(0) &&
-                    (IsDebugGlobeEnabled() || IsDebugTouchEnabled() ||
-                     (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0);
+    bool held = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+#ifdef WIKIGOLF_DEBUG_TOOLS
+    held = held || IsDebugGlobeEnabled() || IsDebugTouchEnabled();
+#endif
+    in.buttonHeld = ctx.input.GetMouseButton(0) && held;
     m_globeSpin.Update(ctx.dt, in, globeTr->position,
                        game::systems::kSkyGlobeModelRadius * globeTr->scale.x,
                        globeTr->rotation);
@@ -545,6 +556,7 @@ void TitleScene::UpdateMenuTouch(core::GameContext &ctx, bool pointerActive, boo
   m_menuTouch->Update(ctx, ctx.dt, pointerActive && !globeTouching);
 }
 
+#ifdef WIKIGOLF_DEBUG_TOOLS
 /** @brief 撮影用の、地球儀をなでるマウス位置（仮想解像度の画面座標）。 */
 bool TitleScene::DebugGlobePointer(core::GameContext &ctx, float &outX, float &outY) const {
   const auto *camTr = ctx.world.Get<components::Transform>(m_cameraEntity);
@@ -577,4 +589,5 @@ bool TitleScene::DebugGlobePointer(core::GameContext &ctx, float &outX, float &o
   return true;
 }
 
+#endif
 } // namespace game::scenes

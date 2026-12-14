@@ -4,6 +4,7 @@
  * @brief タイトル演出の検証用バックバッファ自動キャプチャ制御
  */
 
+#ifdef WIKIGOLF_DEBUG_TOOLS
 #include <d3d11.h>
 #include <filesystem>
 #include <string>
@@ -26,10 +27,10 @@ public:
   static TitleFrameCapture &Instance();
 
   /** @brief キャプチャ機能が有効かを返します。 */
-  bool IsActive() const { return m_enabled; }
+  bool IsActive() const { return m_timelineActive; }
 
-  /** @brief ユーザー操作による演出スキップを抑止すべきかを返します。 */
-  bool ShouldSuppressUserSkip() const { return m_enabled; }
+  /** @brief 固定時間刻みを終了し、録画開始前の垂直同期に戻す。 */
+  void EndTimeline(core::GameContext &ctx);
 
   /** @brief タイトル演出タイムラインの開始を通知します。 */
   void BeginFlyoverTimeline();
@@ -72,6 +73,7 @@ private:
   bool m_autoExit = false;
   bool m_timelineActive = false;
   bool m_vsyncAdjusted = false;
+  bool m_previousVsync = false;
   bool m_audioFlushed = false;
   float m_fps = 30.0f;
   float m_timelineTime = 0.0f;
@@ -89,3 +91,4 @@ private:
 };
 
 } // namespace game::scenes::title_cinematic
+#endif
