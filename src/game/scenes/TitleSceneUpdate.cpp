@@ -215,6 +215,11 @@ void TitleScene::HandleMenuAction(core::GameContext &ctx, const std::string &act
  * @brief シーンの毎フレーム更新処理を行います。
 */
 void TitleScene::OnUpdate(core::GameContext &ctx) {
+#ifdef WIKIGOLF_DEBUG_TOOLS
+  if (m_titleInspector.UpdatePreview(ctx, *this)) {
+    return;
+  }
+#endif
   // Cheat code to force transition to ResultScene (体験版では無効)
   if (!core::kTrialBuild &&
       ctx.input.GetKey(VK_CONTROL) &&

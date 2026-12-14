@@ -139,8 +139,8 @@ void TitleCinematicMotion::Build(core::GameContext &ctx,
   m_camPosSpline.AddKey(17.40f, {0.0f, 4.20f, -12.0f});
   m_camLookSpline.AddKey(17.40f, {0.0f, 2.50f, 0.0f});
 
-  m_camPosSpline.AddKey(19.00f, {0.0f, 4.20f, -12.0f});
-  m_camLookSpline.AddKey(19.00f, {0.0f, 2.50f, 0.0f});
+  m_camPosSpline.AddKey(kTimelineEnd, kMenuCamPos);
+  m_camLookSpline.AddKey(kTimelineEnd, {0.0f, kMenuCamLook.y, kMenuCamLook.z});
 }
 
 TitleCinematicMotion::CameraPose
@@ -153,7 +153,17 @@ TitleCinematicMotion::SampleCamera(core::GameContext &ctx, float time,
     const float descent = u * u * u * (u * (u * 6.0f - 15.0f) + 10.0f);
     const float clearance = 0.19f + 20.31f * (1.0f - descent);
     const float groundY = SampleGroundY(ctx, eye.x, eye.z) + clearance;
-    eye.y = groundY + (eye.y - groundY) * Smooth(1.15f, 2.65f, time);
+    const float pathWeight = Smooth(1.15f, 2.65f, time);
+#ifdef WIKIGOLF_DEBUG_TOOLS
+    float groundClearanceOffset = 0.0f;
+    if (m_originalEyePath.Size() > 0) {
+      groundClearanceOffset = eye.y - m_originalEyePath.EvaluateCamera(time).position.y;
+    }
+#endif
+    eye.y = groundY + (eye.y - groundY) * pathWeight;
+#ifdef WIKIGOLF_DEBUG_TOOLS
+    eye.y += groundClearanceOffset * (1.0f - pathWeight);
+#endif
   }
 
   auto look = m_camLookSpline.EvaluateCamera(time).position;
@@ -197,12 +207,11 @@ TitleCinematicMotion::EvaluateCamera(core::GameContext &ctx, float t) const {
     light = XMVectorAdd(light, XMVectorScale(XMLoadFloat3(&guide), weight));
   }
   const float settle = Smooth(17.4f, kTimelineEnd, t);
-  eye = XMVectorLerp(eye, XMLoadFloat3(&kMenuCamPos), settle);
-  forward = XMVectorLerp(
-      forward,
-      XMVector3Normalize(XMVectorSubtract(XMLoadFloat3(&kMenuCamLook),
-                                          XMLoadFloat3(&kMenuCamPos))),
-      settle);
+  if (settle > 0.0f) {
+    const auto end = SampleCamera(ctx, kTimelineEnd, teeBall);
+    eye = XMVectorLerp(eye, XMLoadFloat3(&end.eye), settle);
+    forward = XMVectorLerp(forward, XMLoadFloat3(&end.forward), settle);
+  }
   CameraPose result;
   XMStoreFloat3(&result.eye, eye);
   XMStoreFloat3(&result.forward, forward);

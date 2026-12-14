@@ -104,13 +104,39 @@ bool TitleCinematicDirector::Update(core::GameContext &ctx, float dt) {
 
   const float previousTime = m_time - kLeadIn;
   m_time = std::min(m_time + dt, kDuration);
+  m_sceneClock += dt;
+  TitleFrameCapture::Instance().SetTimelineTime(m_time);
+  ApplyFrame(ctx, previousTime, dt);
+
+  if (m_time >= kDuration) {
+    m_biomes.Reset(ctx);
+    if (auto *globeRenderer =
+            ctx.world.Get<components::MeshRenderer>(m_refs.globeEntity)) {
+      globeRenderer->articleOverlayUv = {0.0f, 0.0f, 0.0f, 0.0f};
+    }
+    ResetTitlePostProcess(ctx);
+    UpdateMenuLayoutAndOpacity(ctx, kTimelineEnd, true);
+    if (auto *gust = ctx.world.GetGlobal<components::TitleGrassGust>()) {
+      gust->active = true;
+      gust->current = {0.0f, 0.0f, 0.0f, 1.0f};
+      gust->ballGust = {0.0f, 0.0f, 0.0f, 1.0f};
+      gust->previous = gust->current;
+      gust->previousBallGust = gust->ballGust;
+    }
+    ctx.input.SetMouseCursorVisible(true);
+    m_finished = true;
+    return true;
+  }
+  return false;
+}
+
+void TitleCinematicDirector::ApplyFrame(core::GameContext &ctx,
+                                        float previousTime, float dt) {
   if (auto *cover = ctx.world.Get<components::UIText>(m_introCover)) {
     cover->opacity = 1.0f - Smooth(0.0f, 0.54f, m_time);
     cover->visible = cover->opacity > 0.0f;
   }
   const float t = m_time - kLeadIn;
-  m_sceneClock += dt;
-  TitleFrameCapture::Instance().SetTimelineTime(m_time);
 
   if (auto *skybox = ctx.world.Get<components::Skybox>(m_refs.skyboxEntity)) {
     skybox->time = m_sceneClock;
@@ -177,27 +203,6 @@ bool TitleCinematicDirector::Update(core::GameContext &ctx, float dt) {
   }
 
   UpdateMenuLayoutAndOpacity(ctx, t - kUiDelay, false);
-
-  if (m_time >= kDuration) {
-    m_biomes.Reset(ctx);
-    if (auto *globeRenderer =
-            ctx.world.Get<components::MeshRenderer>(m_refs.globeEntity)) {
-      globeRenderer->articleOverlayUv = {0.0f, 0.0f, 0.0f, 0.0f};
-    }
-    ResetTitlePostProcess(ctx);
-    UpdateMenuLayoutAndOpacity(ctx, kTimelineEnd, true);
-    if (auto *gust = ctx.world.GetGlobal<components::TitleGrassGust>()) {
-      gust->active = true;
-      gust->current = {0.0f, 0.0f, 0.0f, 1.0f};
-      gust->ballGust = {0.0f, 0.0f, 0.0f, 1.0f};
-      gust->previous = gust->current;
-      gust->previousBallGust = gust->ballGust;
-    }
-    ctx.input.SetMouseCursorVisible(true);
-    m_finished = true;
-    return true;
-  }
-  return false;
 }
 
 void TitleCinematicDirector::UpdateCamera(core::GameContext &ctx, float t) {
@@ -266,18 +271,7 @@ void TitleCinematicDirector::SkipToEnd(core::GameContext &ctx) {
   HideIntroEffects(ctx);
   TitleFrameCapture::Instance().SetTimelineTime(m_time);
 
-  if (auto *cameraTransform =
-          ctx.world.Get<components::Transform>(m_refs.cameraEntity)) {
-    cameraTransform->position = kMenuCamPos;
-    const XMMATRIX view = XMMatrixLookAtLH(
-        XMLoadFloat3(&cameraTransform->position), XMLoadFloat3(&kMenuCamLook),
-        XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f));
-    XMStoreFloat4(&cameraTransform->rotation,
-                  XMQuaternionRotationMatrix(XMMatrixInverse(nullptr, view)));
-  }
-  if (auto *cam = ctx.world.Get<components::Camera>(m_refs.cameraEntity)) {
-    cam->fov = XMConvertToRadians(45.0f);
-  }
+  UpdateCamera(ctx, kTimelineEnd);
   if (auto *globe = ctx.world.Get<components::Transform>(m_refs.globeEntity)) {
     globe->scale = {3.42f, 3.42f, 3.42f};
   }
@@ -308,9 +302,9 @@ void TitleCinematicDirector::SkipToEnd(core::GameContext &ctx) {
   UpdateBirds(ctx, m_sceneClock, kTimelineEnd);
   UpdateLilyPads(ctx, m_sceneClock, kTimelineEnd);
   UpdateAzaleaPetals(ctx, m_sceneClock, kTimelineEnd);
-  const XMFLOAT3 endCamPos = kMenuCamPos;
   const auto *endCameraTransform =
       ctx.world.Get<components::Transform>(m_refs.cameraEntity);
+  const XMFLOAT3 endCamPos = CameraPosition(endCameraTransform);
   const XMFLOAT4 endCamRot = CameraRotation(endCameraTransform);
   UpdateButterfliesAndLeaves(ctx, m_sceneClock, kTimelineEnd, endCamPos, true);
   UpdateSceneryShockwave(ctx, kTimelineEnd, true);

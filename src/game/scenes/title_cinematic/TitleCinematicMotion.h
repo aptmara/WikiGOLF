@@ -8,6 +8,12 @@ namespace core {
 struct GameContext;
 }
 
+#ifdef WIKIGOLF_DEBUG_TOOLS
+namespace game::debug {
+class DebugTitleInspector;
+}
+#endif
+
 namespace game::scenes::title_cinematic {
 /** @brief カメラと先導光を同じ時刻で評価する。時刻は低空飛行の基準を0秒とする。 */
 class TitleCinematicMotion {
@@ -41,6 +47,9 @@ public:
   }
 
 private:
+#ifdef WIKIGOLF_DEBUG_TOOLS
+  friend class game::debug::DebugTitleInspector;
+#endif
   /** @brief 地面からの高さと先導光への追従率を反映した、平滑化前のカメラ姿勢を返す。 */
   CameraPose SampleCamera(core::GameContext &ctx, float time,
                           const DirectX::XMFLOAT3 &teeBall) const;
@@ -49,6 +58,9 @@ private:
   /** @brief 進入速度を半径方向と周方向に分解し、3周分の位置と接線速度を計算する。 */
   void ApplyOrbit(float time, SplineSample &result) const;
   float m_waterLevel = 0.0f;
+#ifdef WIKIGOLF_DEBUG_TOOLS
+  TimedSpline3D m_originalEyePath;
+#endif
   TimedSpline3D m_camPosSpline;
   TimedSpline3D m_camLookSpline;
   TimedSpline3D m_ballSpline;

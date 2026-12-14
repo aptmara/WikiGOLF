@@ -9,6 +9,12 @@
 #include <cmath>
 #include <vector>
 
+#ifdef WIKIGOLF_DEBUG_TOOLS
+namespace game::debug {
+class DebugTitleInspector;
+}
+#endif
+
 namespace game::scenes::title_cinematic {
 
 /** @brief 3Dパラメトリック曲線のサンプル結果 */
@@ -258,6 +264,9 @@ public:
   }
 
 private:
+#ifdef WIKIGOLF_DEBUG_TOOLS
+  friend class game::debug::DebugTitleInspector;
+#endif
   DirectX::XMFLOAT3 ExtrapolatedPrev(size_t index) const {
     const auto &a = m_keys[index].position;
     const auto &b = m_keys[index + 1].position;

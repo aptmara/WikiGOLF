@@ -78,23 +78,7 @@ void TitleCinematicDirector::CreateTitleLetterReveal(core::GameContext &ctx) {
   m_logoBaseFont = logo.style.fontSize;
   m_logoBaseShadow = logo.style.shadowOffsetX;
   m_logoBaseOutline = logo.style.outlineWidth;
-  m_logoMenuTextW = 0.0f;
-  if (m_refs.logoMenuFontSize > 0.0f) {
-    auto menuStyle = logo.style;
-    menuStyle.fontSize = m_refs.logoMenuFontSize;
-    menuStyle.align = graphics::TextAlign::Left;
-    if (ctx.textRenderer && ctx.textRenderer->IsValid()) {
-      const auto menuSlots = ctx.textRenderer->MeasureCharacterSlots(
-          logo.text, menuStyle, 4000.0f);
-      for (const auto &slot : menuSlots) {
-        m_logoMenuTextW = std::max(m_logoMenuTextW, slot.left + slot.width);
-      }
-    }
-    if (m_logoMenuTextW <= 0.0f) {
-      m_logoMenuTextW = m_refs.logoMenuFontSize * 0.62f *
-                        static_cast<float>(logo.text.size());
-    }
-  }
+  MeasureMenuLogo(ctx);
 
   const float logoWidth = m_logoBaseW;
 
@@ -148,6 +132,30 @@ void TitleCinematicDirector::CreateTitleLetterReveal(core::GameContext &ctx) {
     m_titleLetters.push_back({letterEntity, lt.x, lt.y, slotCenterX, startTime,
                               0.88f, logo.style.color});
     ++nonSpaceIdx;
+  }
+}
+
+void TitleCinematicDirector::MeasureMenuLogo(core::GameContext &ctx) {
+  const auto *logo = ctx.world.Get<components::UIText>(m_refs.titleLogoEntity);
+  if (!logo) {
+    return;
+  }
+  m_logoMenuTextW = 0.0f;
+  if (m_refs.logoMenuFontSize > 0.0f) {
+    auto menuStyle = logo->style;
+    menuStyle.fontSize = m_refs.logoMenuFontSize;
+    menuStyle.align = graphics::TextAlign::Left;
+    if (ctx.textRenderer && ctx.textRenderer->IsValid()) {
+      const auto menuSlots = ctx.textRenderer->MeasureCharacterSlots(
+          logo->text, menuStyle, 4000.0f);
+      for (const auto &slot : menuSlots) {
+        m_logoMenuTextW = std::max(m_logoMenuTextW, slot.left + slot.width);
+      }
+    }
+    if (m_logoMenuTextW <= 0.0f) {
+      m_logoMenuTextW = m_refs.logoMenuFontSize * 0.62f *
+                        static_cast<float>(logo->text.size());
+    }
   }
 }
 

@@ -21,6 +21,12 @@ namespace core {
 struct GameContext;
 }
 
+#ifdef WIKIGOLF_DEBUG_TOOLS
+namespace game::debug {
+class DebugTitleInspector;
+}
+#endif
+
 namespace game::scenes::title_cinematic {
 
 /** @brief 個別UI要素の出現アニメーション設定 */
@@ -100,6 +106,9 @@ public:
   bool WasSkipped() const { return m_skipped; }
 
 private:
+#ifdef WIKIGOLF_DEBUG_TOOLS
+  friend class game::debug::DebugTitleInspector;
+#endif
   struct PageActor {
     ecs::Entity entity = 0;
     ecs::Entity searchBarEntity = 0;
@@ -193,7 +202,11 @@ private:
   };
   /** @brief スキップ時に導入専用の描画と軌跡の履歴を消す。 */
   void HideIntroEffects(core::GameContext &ctx);
-  /** @brief 平滑化した視点と視線をカメラに設定し、画角をラジアンで更新する。 */
+  /** @brief 現在の演出時刻から各エンティティの状態を計算する。 */
+  void ApplyFrame(core::GameContext &ctx, float previousTime, float dt);
+  /** @brief メニュー用フォントサイズでロゴの描画幅を測る。 */
+  void MeasureMenuLogo(core::GameContext &ctx);
+  /** @brief 視点と視線を設定し、画角をラジアンで更新する。 */
   void UpdateCamera(core::GameContext &ctx, float t);
   /** @brief 経過時間に応じて画面全体の色補正と光の強度を設定する。 */
   void UpdatePostProcess(core::GameContext &ctx, float t);

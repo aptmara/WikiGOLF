@@ -4,6 +4,9 @@
  * @brief タイトル画面シーン（WIKI GOLF 3Dスタイル）
 */
 
+#ifdef WIKIGOLF_DEBUG_TOOLS
+#include "../devtools/DebugTitleInspector.h"
+#endif
 #include "../../core/Scene.h"
 #include "../../ecs/Entity.h"
 #include "../../graphics/TextStyle.h"
@@ -27,19 +30,7 @@ class TitleMenuRobot;
 }
 class TitleMenuSheet;
 
-/**
- * @brief ゲームのタイトル画面シーンクラス
- *
- * 添付画像（WIKI GOLF）のビジュアルを 3D エンジン上で再現する。
- * 構成要素:
- *   - GolfCourseClear スカイボックス（晴天・白雲・青空）
- *   - ゴルフコース地面（緑フェアウェイ）
- *   - パズル地球儀（ティー台に設置、緩やかに回転）
- *   - 旗エンティティ（右手側）
- *   - タイトルロゴ UI（画面上部中央）
- *   - 右パネルメニュー UI（6 項目）
- *   - 下部ステータスバー UI
-*/
+/** @brief ロゴ、コース上の導入、メニュー、コース選択の状態を管理する。 */
 class TitleScene : public core::Scene {
 public:
   TitleScene();
@@ -56,10 +47,13 @@ public:
   void OnExit(core::GameContext &ctx) override;
 
 private:
+#ifdef WIKIGOLF_DEBUG_TOOLS
+  friend class game::debug::DebugTitleInspector;
+  game::debug::DebugTitleInspector m_titleInspector;
+#endif
   static constexpr const char *kIntroAudioLabel = "title_intro_video_audio";
   static constexpr const char *kFlyoverAudioLabel = "title_flyover_wind";
 
-  // --- 3D エンティティ ---
   ecs::Entity m_cameraEntity  = 0; /**< カメラ*/
   ecs::Entity m_skyboxEntity  = 0; /**< スカイボックス*/
   ecs::Entity m_floorEntity   = 0; /**< ゴルフコース地面*/
@@ -69,19 +63,15 @@ private:
   ecs::Entity m_flagEntity    = 0; /**< 旗*/
   ecs::Entity m_shadowFocusEntity = 0; /**< シャドウマップ注視点*/
 
-  // --- メニュー UI ---
 
-  // --- 演出制御 ---
   float m_time = 0.0f;
 
-  // --- ポップアップ演出 ---
   ecs::Entity m_popupBgEntity = 0;
   ecs::Entity m_popupTextEntity = 0;
   float m_popupTimer = 0.0f;
   float m_popupDuration = 2.0f;
   std::wstring m_startupNotice;
 
-  // --- 状態とコース選択UI ---
   enum class TitleState { IntroVideo, Flyover, MainMenu, CourseSelect };
   TitleState m_state = TitleState::IntroVideo;
 
@@ -119,7 +109,6 @@ private:
   /** @brief 撮影用（WIKIGOLF_TITLE_DEBUG_GLOBE）に、地球儀をなでるマウス位置を返します。 */
   bool DebugGlobePointer(core::GameContext &ctx, float &outX, float &outY) const;
 
-  // --- 決定時の打ち出し演出 ---
   enum class PendingLaunch { None, NewGame, Daily, Tutorial };
   PendingLaunch m_pendingLaunch = PendingLaunch::None;
   float m_launchElapsed = 0.0f;

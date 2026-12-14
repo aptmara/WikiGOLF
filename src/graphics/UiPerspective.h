@@ -23,12 +23,25 @@ struct UiPerspective {
   float rotateYDeg = 0.0f;  ///< 縦軸まわりの回転（正で右端が奥へ下がる）
   float perspective = 1000.0f; ///< 視点までの距離（CSS の perspective）
 
+#ifdef WIKIGOLF_DEBUG_TOOLS
+  float debugOffsetX = 0.0f;
+  float debugOffsetY = 0.0f;
+  float debugScale = 1.0f;
+#endif
+
   /** @brief 平面上の点を画面へ写す行列（行ベクトル、仮想座標） */
   D2D1_MATRIX_4X4_F Matrix() const {
     using M = D2D1::Matrix4x4F;
+#ifdef WIKIGOLF_DEBUG_TOOLS
+    return M::Translation(-originX, -originY, 0.0f) *
+           M::Scale(debugScale, debugScale, 1.0f) * M::RotationY(rotateYDeg) *
+           M::PerspectiveProjection(perspective) *
+           M::Translation(originX + debugOffsetX, originY + debugOffsetY, 0.0f);
+#else
     return M::Translation(-originX, -originY, 0.0f) * M::RotationY(rotateYDeg) *
            M::PerspectiveProjection(perspective) *
            M::Translation(originX, originY, 0.0f);
+#endif
   }
 
   /** @brief 平面上の点 (x, y) が画面のどこに写るかを求めます。 */

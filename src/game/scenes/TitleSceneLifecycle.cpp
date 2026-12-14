@@ -59,8 +59,9 @@ TitleScene::~TitleScene() = default;
  * @brief シーンの描画処理を行います。
 */
 void TitleScene::RenderOffscreen(core::GameContext &ctx) {
-  if (m_state == TitleState::Flyover && m_cinematicDirector)
+  if (m_cinematicDirector && !m_cinematicDirector->IsFinished()) {
     m_cinematicDirector->RenderPortal(ctx);
+  }
 }
 
 void TitleScene::Render(core::GameContext &ctx) {

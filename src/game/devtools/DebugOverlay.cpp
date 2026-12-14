@@ -1,4 +1,5 @@
 #include "DebugOverlay.h"
+#include "DebugTitleInspector.h"
 
 #include "DebugTimeController.h"
 #include "DebugSceneNavigator.h"
@@ -49,10 +50,15 @@ ImVec4 LogColor(core::LogLevel level) {
 } // namespace
 
 void DebugOverlay::Draw(core::GameContext &ctx, DebugTimeController &time) {
+  ImGui::GetIO().MouseDrawCursor = false;
   if (!m_visible) {
     return;
   }
 
+  CURSORINFO cursor{sizeof(CURSORINFO)};
+  if (GetCursorInfo(&cursor) && !(cursor.flags & CURSOR_SHOWING)) {
+    ImGui::GetIO().MouseDrawCursor = true;
+  }
   ImGui::SetNextWindowSize({620.0f, 520.0f}, ImGuiCond_FirstUseEver);
   if (!ImGui::Begin("WikiGOLF デバッグ [F1]", &m_visible)) {
     ImGui::End();
@@ -89,6 +95,7 @@ void DebugOverlay::Draw(core::GameContext &ctx, DebugTimeController &time) {
       DrawSimulation(time);
       ImGui::EndTabItem();
     }
+    DebugTitleInspector::DrawTab(ctx);
     if (ImGui::BeginTabItem("ゲーム状態")) {
       DrawGameplayInspector(ctx);
       ImGui::EndTabItem();
