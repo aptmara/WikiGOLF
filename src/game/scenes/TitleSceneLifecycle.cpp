@@ -53,8 +53,9 @@ namespace game::scenes {
 using namespace DirectX;
 
 TitleScene::TitleScene() = default;
+TitleScene::TitleScene(Entry entry) : m_entry(entry) {}
 TitleScene::TitleScene(std::wstring startupNotice)
-    : m_startupNotice(std::move(startupNotice)) {}
+    : m_startupNotice(std::move(startupNotice)), m_entry(Entry::ReturnToMenu) {}
 TitleScene::~TitleScene() = default;
 
 /**

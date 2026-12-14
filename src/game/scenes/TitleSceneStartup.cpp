@@ -324,6 +324,7 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
   refs.shadowFocusEntity = m_shadowFocusEntity;
   refs.terrainLayout = terrainLayout;
   refs.golferModel = m_menuRobot->Model();
+  refs.startAtMenu = m_entry == Entry::ReturnToMenu;
 
   ctx.world.Query<components::UIText>().Each([&](ecs::Entity e, components::UIText &ui) {
     if (OwnsEntity(e) && ui.visible) {
@@ -348,6 +349,11 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
   m_postFlyoverTime = 0.0f;
   m_cinematicDirector = std::make_unique<title_cinematic::TitleCinematicDirector>();
   m_cinematicDirector->Initialize(ctx, refs);
+  if (refs.startAtMenu) {
+    m_menuSheet->SkipIntro(ctx);
+    m_state = TitleState::MainMenu;
+    return;
+  }
   m_firstFlyoverFrame = true;
 }
 

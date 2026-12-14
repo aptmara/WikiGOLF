@@ -59,10 +59,17 @@ void TitleCinematicDirector::Initialize(core::GameContext &ctx,
   ecs::Entity distantForest = 0;
   PopulateTitleCourseScenery(ctx, m_owner, m_refs.terrainLayout,
                              &m_sceneryFoliageEntities, &distantForest);
-  CreateGolfer(ctx);
-  CreateArticlePages(ctx);
+  bool prepareFlyover = !refs.startAtMenu;
+#ifdef WIKIGOLF_DEBUG_TOOLS
+  // 帰還後もデバッグ画面から導入のキーフレームを再生できる。
+  prepareFlyover = true;
+#endif
+  if (prepareFlyover) {
+    CreateGolfer(ctx);
+    CreateArticlePages(ctx);
+  }
   CreateRibbonsAndPond(ctx);
-  CreateShardsAndParticles(ctx);
+  CreateShardsAndParticles(ctx, prepareFlyover);
   auto biomeFoliage = m_sceneryFoliageEntities;
   if (distantForest) {
     biomeFoliage.push_back(distantForest);
@@ -74,6 +81,10 @@ void TitleCinematicDirector::Initialize(core::GameContext &ctx,
   CreateAzaleaPetals(ctx);
   CreateButterfliesAndLeaves(ctx);
 
+  if (refs.startAtMenu) {
+    SkipToEnd(ctx);
+    return;
+  }
   ctx.input.SetMouseCursorVisible(false);
   auto &capture = TitleFrameCapture::Instance();
   capture.BeginFlyoverTimeline();

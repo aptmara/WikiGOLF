@@ -152,7 +152,7 @@ void PauseScene::OnUpdate(core::GameContext& ctx) {
           if (ctx.audio) {
             ctx.audio->PlaySE(ctx, "se_cancel.mp3", game::sound_volume::kCancelToTitle);
           }
-          ctx.sceneManager->ResetToScene(std::make_unique<TitleScene>());
+          ctx.sceneManager->ResetToScene(std::make_unique<TitleScene>(TitleScene::Entry::ReturnToMenu));
         }
       });
 }

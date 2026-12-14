@@ -48,6 +48,7 @@ struct TitleCinematicRefs {
   ecs::Entity shadowFocusEntity = 0;
   TitleTerrainLayout terrainLayout;
   const graphics::SkeletalModel *golferModel = nullptr; ///< タイトルシーンが所有するモデル。
+  bool startAtMenu = false;
   ecs::Entity titleOrnamentEntity = 0;
   ecs::Entity titleLogoEntity = 0;
   /** @brief メニュー時のロゴの右端・上端・文字サイズ（0 なら動かさない） */
@@ -272,7 +273,7 @@ private:
   void UpdateGlobeShock(core::GameContext &ctx, float t,
                         const DirectX::XMFLOAT3 &cameraEye);
 
-  void CreateShardsAndParticles(core::GameContext &ctx);
+  void CreateShardsAndParticles(core::GameContext &ctx, bool prepareFlyover);
   void CreatePaperShards(core::GameContext &ctx,
                          resources::ShaderHandle pageShader,
                          resources::MeshHandle quadMesh);

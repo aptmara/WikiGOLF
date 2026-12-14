@@ -83,16 +83,19 @@ void TitleCinematicDirector::CreateRibbonsAndPond(core::GameContext &ctx) {
   CreateSunShafts(ctx, ribbonShader);
 }
 
-void TitleCinematicDirector::CreateShardsAndParticles(core::GameContext &ctx) {
-  auto pageShader = ctx.resource.LoadShader(
-      "TitleArticlePage", L"Assets/shaders/TitleArticlePageVS.hlsl",
-      L"Assets/shaders/TitleArticlePagePS.hlsl");
+void TitleCinematicDirector::CreateShardsAndParticles(core::GameContext &ctx,
+                                                       bool prepareFlyover) {
   auto particleShader =
       ctx.resource.LoadShader("Particle", L"Assets/shaders/ParticleVS.hlsl",
                               L"Assets/shaders/ParticlePS.hlsl");
   auto quadMesh = ctx.resource.LoadMesh("builtin/quad");
 
-  CreatePaperShards(ctx, pageShader, quadMesh);
+  if (prepareFlyover) {
+    auto pageShader = ctx.resource.LoadShader(
+        "TitleArticlePage", L"Assets/shaders/TitleArticlePageVS.hlsl",
+        L"Assets/shaders/TitleArticlePagePS.hlsl");
+    CreatePaperShards(ctx, pageShader, quadMesh);
+  }
   const auto makeParticle = [&](float shape, float variant, XMFLOAT4 color) {
     const auto e = m_owner.Create(ctx.world);
     ctx.world.Add<components::Transform>(e);

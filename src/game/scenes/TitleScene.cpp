@@ -38,7 +38,7 @@ void TitleScene::OnEnter(core::GameContext &ctx) {
   ctx.input.SetMouseCursorVisible(true);
   ctx.input.SetMouseCursorLocked(false);
 
-  bool playLogo = true;
+  bool playLogo = m_entry == Entry::Opening;
 #ifdef WIKIGOLF_DEBUG_TOOLS
   playLogo = playLogo && !title_cinematic::ShouldSkipTitleIntro();
 #endif

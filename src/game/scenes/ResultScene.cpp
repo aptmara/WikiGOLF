@@ -257,7 +257,7 @@ void ResultScene::OnUpdate(core::GameContext &ctx) {
       }
       // タイトルへ戻るボタンの処理を行います。
       if (elem.text == L"Title Screen") {
-        ctx.sceneManager->ChangeScene(std::make_unique<TitleScene>());
+        ctx.sceneManager->ChangeScene(std::make_unique<TitleScene>(TitleScene::Entry::ReturnToMenu));
         return;
       }
     }

@@ -34,7 +34,9 @@ class TitleMenuSheet;
 /** @brief ロゴ、コース上の導入、メニュー、コース選択の状態を管理する。 */
 class TitleScene : public core::Scene {
 public:
+  enum class Entry { Opening, ReturnToMenu };
   TitleScene();
+  explicit TitleScene(Entry entry);
   ~TitleScene() override;
   /** @param startupNotice メニュー表示時にポップアップで知らせる文章 */
   explicit TitleScene(std::wstring startupNotice);
@@ -74,6 +76,7 @@ private:
   std::wstring m_startupNotice;
 
   enum class TitleState { IntroVideo, Flyover, MainMenu, CourseSelect };
+  Entry m_entry = Entry::Opening;
   TitleState m_state = TitleState::IntroVideo;
 
   std::unique_ptr<graphics::VideoPlayer> m_videoPlayer;
