@@ -91,10 +91,15 @@ public:
     };
 
     for (const auto &item : items) {
-      switchGroup(item.text    ? (item.text->fullScreenCover ? 0 : item.text->perspectiveGroup)
-                  : item.image ? item.image->perspectiveGroup
-                  : item.custom ? item.custom->perspectiveGroup
-                                : 0);
+      int group = 0;
+      if (item.text && !item.text->fullScreenCover) {
+        group = item.text->perspectiveGroup;
+      } else if (item.image) {
+        group = item.image->perspectiveGroup;
+      } else if (item.custom) {
+        group = item.custom->perspectiveGroup;
+      }
+      switchGroup(group);
       if (item.custom) {
         item.custom->draw(m_renderer);
         continue;

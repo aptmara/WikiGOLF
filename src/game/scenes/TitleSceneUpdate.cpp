@@ -5,6 +5,7 @@
 
 #include "ResultScene.h"
 #include "TitleScene.h"
+#include <utility>
 #include "TitleMenuSheet.h"
 #include "title_cinematic/TitleMenuTouch.h"
 #include "title_cinematic/TitleMenuRobot.h"
@@ -392,13 +393,13 @@ void TitleScene::OnUpdate(core::GameContext &ctx) {
     UpdateMenuTouch(ctx, false);
   } else if (!newGame) {
     // メインメニュー: 紙のリンク・タグ・ノーヒントは透明な UIButton で当たりを取る
-    std::string clickedAction;
+    std::string action;
     ctx.world.Query<components::UIButton>().Each(
         [&](ecs::Entity, components::UIButton &btn) {
-          if (introSkipped || !btn.visible || !clickedAction.empty()) return;
+          if (introSkipped || !btn.visible || !action.empty()) return;
           if (btn.state == components::ButtonState::Pressed &&
               ctx.input.GetMouseButtonDown(0)) {
-            clickedAction = btn.action;
+            action = btn.action;
           }
         });
     // 選択（ホバー・上下キー）と白い輪。Enter / Space で選んだリンクを決定する
@@ -411,7 +412,9 @@ void TitleScene::OnUpdate(core::GameContext &ctx) {
       // 地球儀をつかんでいる間は、紙の上を通ってもリンクを選ばない
       keyAction = m_menuSheet->Update(ctx, ctx.dt, interactive && !m_globeSpin.IsGrabbed());
     }
-    const std::string &action = !clickedAction.empty() ? clickedAction : keyAction;
+    if (action.empty()) {
+      action = std::move(keyAction);
+    }
     if (!action.empty()) {
       HandleMenuAction(ctx, action, startDailyChallenge, startTutorial, exitGame);
     }
@@ -427,11 +430,14 @@ void TitleScene::OnUpdate(core::GameContext &ctx) {
 
   // 決定: 打ち出し演出を挟んでから切り替える (演出がなければすぐ切り替える)
   {
-    const PendingLaunch requested =
-        newGame ? PendingLaunch::NewGame
-        : startDailyChallenge ? PendingLaunch::Daily
-        : startTutorial ? PendingLaunch::Tutorial
-                        : PendingLaunch::None;
+    PendingLaunch requested = PendingLaunch::None;
+    if (newGame) {
+      requested = PendingLaunch::NewGame;
+    } else if (startDailyChallenge) {
+      requested = PendingLaunch::Daily;
+    } else if (startTutorial) {
+      requested = PendingLaunch::Tutorial;
+    }
     if (requested != PendingLaunch::None) {
       if (m_cinematicDirector && m_menuSheet &&
           !m_cinematicDirector->IsMenuLaunchActive()) {

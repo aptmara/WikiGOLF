@@ -1,6 +1,6 @@
 /**
  * @file TitleMenuArt.cpp
- * @brief タイトルメニューの挿絵の実装（見本 HTML の SVG を Direct2D で写したもの）
+ * @brief 320×192の座標で定義した挿絵と検索アイコンをDirect2Dで描画する。
  */
 
 #include "TitleMenuArt.h"
@@ -44,7 +44,6 @@ bool HasSystemFontFamily(const wchar_t *family) {
   return exists;
 }
 
-// 見本の P（色）
 constexpr unsigned kSky = 0xbfe1f6;
 constexpr unsigned kHill = 0x7fb85a;
 constexpr unsigned kHill2 = 0x5f9a44;
@@ -175,17 +174,21 @@ inline void Cubic(Sink *s, float x1, float y1, float x2, float y2, float x, floa
   s->AddBezier(D2D1::BezierSegment(Pt(x1, y1), Pt(x2, y2), Pt(x, y)));
 }
 inline void Arc(Sink *s, float x, float y, float r, bool clockwise, bool large = false) {
-  s->AddArc(D2D1::ArcSegment(Pt(x, y), D2D1::SizeF(r, r), 0.0f,
-                             clockwise ? D2D1_SWEEP_DIRECTION_CLOCKWISE
-                                       : D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE,
-                             large ? D2D1_ARC_SIZE_LARGE : D2D1_ARC_SIZE_SMALL));
+  D2D1_SWEEP_DIRECTION direction = D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE;
+  if (clockwise) {
+    direction = D2D1_SWEEP_DIRECTION_CLOCKWISE;
+  }
+  D2D1_ARC_SIZE size = D2D1_ARC_SIZE_SMALL;
+  if (large) {
+    size = D2D1_ARC_SIZE_LARGE;
+  }
+  s->AddArc(D2D1::ArcSegment(Pt(x, y), D2D1::SizeF(r, r), 0.0f, direction, size));
 }
 
-// ---- 各絵（見本の art の SVG を、同じ座標のまま写す）----
 
 void DrawFlag(Painter &p) {
   p.Rect(0, 0, 320, 192, kSky);
-  p.FillPath(kHill, [](Sink *s) {  // M0 120 Q90 80 180 112 T320 100 V192H0z
+  p.FillPath(kHill, [](Sink *s) {
     s->BeginFigure(Pt(0, 120), D2D1_FIGURE_BEGIN_FILLED);
     Quad(s, 90, 80, 180, 112);
     Quad(s, 270, 144, 320, 100);
@@ -193,7 +196,7 @@ void DrawFlag(Painter &p) {
     s->AddLine(Pt(0, 192));
     s->EndFigure(D2D1_FIGURE_END_CLOSED);
   });
-  p.FillPath(kHill2, [](Sink *s) {  // M0 150 Q120 120 320 150 V192H0z
+  p.FillPath(kHill2, [](Sink *s) {
     s->BeginFigure(Pt(0, 150), D2D1_FIGURE_BEGIN_FILLED);
     Quad(s, 120, 120, 320, 150);
     s->AddLine(Pt(320, 192));
@@ -202,7 +205,7 @@ void DrawFlag(Painter &p) {
   });
   p.Ellipse(170, 150, 46, 10, 0x9bd07a);
   p.Line(172, 150, 172, 78, 0xffffff, 3);
-  p.FillPath(kRed, [](Sink *s) {  // M174 78 L210 88 L174 98z
+  p.FillPath(kRed, [](Sink *s) {
     s->BeginFigure(Pt(174, 78), D2D1_FIGURE_BEGIN_FILLED);
     s->AddLine(Pt(210, 88));
     s->AddLine(Pt(174, 98));
@@ -213,7 +216,7 @@ void DrawFlag(Painter &p) {
 
 void DrawBall(Painter &p) {
   p.Rect(0, 0, 320, 192, kSky);
-  p.FillPath(kHill, [](Sink *s) {  // M0 140 Q160 118 320 140 V192H0z
+  p.FillPath(kHill, [](Sink *s) {
     s->BeginFigure(Pt(0, 140), D2D1_FIGURE_BEGIN_FILLED);
     Quad(s, 160, 118, 320, 140);
     s->AddLine(Pt(320, 192));
@@ -221,7 +224,7 @@ void DrawBall(Painter &p) {
     s->EndFigure(D2D1_FIGURE_END_CLOSED);
   });
   p.Rect(157, 118, 6, 36, 0xf2efe4);
-  p.FillPath(0xf2efe4, [](Sink *s) {  // M146 118h28l-6 6h-16z
+  p.FillPath(0xf2efe4, [](Sink *s) {
     s->BeginFigure(Pt(146, 118), D2D1_FIGURE_BEGIN_FILLED);
     s->AddLine(Pt(174, 118));
     s->AddLine(Pt(168, 124));
@@ -231,12 +234,12 @@ void DrawBall(Painter &p) {
   p.CircleStroke(160, 92, 28, 0xffffff, 0xd8dde3, 2);
   const float dimples[5][2] = {{150, 84}, {162, 80}, {172, 90}, {156, 98}, {168, 104}};
   for (const auto &d : dimples) p.Circle(d[0], d[1], 2.5f, 0xc9d2dc);
-  p.StrokePath(kBlue, 3, [](Sink *s) {  // M200 70 q30 -20 70 -6
+  p.StrokePath(kBlue, 3, [](Sink *s) {
     s->BeginFigure(Pt(200, 70), D2D1_FIGURE_BEGIN_HOLLOW);
     Quad(s, 230, 50, 270, 64);
     s->EndFigure(D2D1_FIGURE_END_OPEN);
   }, 6, 6);
-  p.FillPath(kBlue, [](Sink *s) {  // M268 58 l8 8 -11 3z
+  p.FillPath(kBlue, [](Sink *s) {
     s->BeginFigure(Pt(268, 58), D2D1_FIGURE_BEGIN_FILLED);
     s->AddLine(Pt(276, 66));
     s->AddLine(Pt(265, 69));
@@ -248,7 +251,7 @@ void DrawCal(Painter &p) {
   const Today today = GetToday();
   p.Rect(0, 0, 320, 192, 0xeef3e6);
   p.RectStroke(96, 26, 128, 140, 8, 0xffffff, 0xc8ccd1, 2);
-  p.FillPath(kRed, [](Sink *s) {  // M96 34a8 8 0 0 1 8-8h112a8 8 0 0 1 8 8v26H96z
+  p.FillPath(kRed, [](Sink *s) {
     s->BeginFigure(Pt(96, 34), D2D1_FIGURE_BEGIN_FILLED);
     Arc(s, 104, 26, 8, true);
     s->AddLine(Pt(216, 26));
@@ -276,7 +279,12 @@ void DrawCal(Painter &p) {
   tr.DrawTextBlock(std::to_wstring(today.day), D2D1::RectF(96, 118, 224, 190), style, anchor);
 
   const wchar_t *kWeek = L"日月火水木金土";
-  const unsigned weekColor = today.weekday == 0 ? kRed : today.weekday == 6 ? kBlue : 0x54595d;
+  unsigned weekColor = 0x54595d;
+  if (today.weekday == 0) {
+    weekColor = kRed;
+  } else if (today.weekday == 6) {
+    weekColor = kBlue;
+  }
   const D2D1_COLOR_F wc = Rgb(weekColor);
   style.fontFamily = "Yu Gothic UI Bold";
   style.fontSize = 15.0f;
@@ -292,7 +300,7 @@ void DrawMap(Painter &p) {
   p.Rect(38, 50, 40, 5, 0xa2a9b1);
   p.Rect(138, 110, 40, 5, 0xa2a9b1);
   p.Rect(234, 50, 40, 5, 0xa2a9b1);
-  p.StrokePath(kBlue, 3, [](Sink *s) {  // M100 62 C130 62 120 122 130 122 M200 122 C230 122 210 62 226 62
+  p.StrokePath(kBlue, 3, [](Sink *s) {
     s->BeginFigure(Pt(100, 62), D2D1_FIGURE_BEGIN_HOLLOW);
     Cubic(s, 130, 62, 120, 122, 130, 122);
     s->EndFigure(D2D1_FIGURE_END_OPEN);
@@ -302,7 +310,7 @@ void DrawMap(Painter &p) {
   }, 5, 6);
   p.CircleStroke(65, 72, 6, 0xffffff, 0x1d2b12, 2);
   p.Line(262, 78, 262, 52, 0x555555, 2);
-  p.FillPath(kRed, [](Sink *s) {  // M263 52 l16 5 -16 5z
+  p.FillPath(kRed, [](Sink *s) {
     s->BeginFigure(Pt(263, 52), D2D1_FIGURE_BEGIN_FILLED);
     s->AddLine(Pt(279, 57));
     s->AddLine(Pt(263, 62));
@@ -325,7 +333,7 @@ void DrawOpt(Painter &p) {
 void DrawClub(Painter &p) {
   p.Rect(0, 0, 320, 192, kSky);
   p.Line(120, 30, 186, 150, 0x555555, 5);
-  p.FillPath(0x7a8794, [](Sink *s) {  // M180 146 l30 4 -2 12 -34 -4z
+  p.FillPath(0x7a8794, [](Sink *s) {
     s->BeginFigure(Pt(180, 146), D2D1_FIGURE_BEGIN_FILLED);
     s->AddLine(Pt(210, 150));
     s->AddLine(Pt(208, 162));
@@ -336,7 +344,7 @@ void DrawClub(Painter &p) {
 
 void DrawCourse(Painter &p) {
   p.Rect(0, 0, 320, 192, kHill);
-  p.StrokePath(0x9bd07a, 40, [](Sink *s) {  // M40 160 C100 40 220 160 280 40
+  p.StrokePath(0x9bd07a, 40, [](Sink *s) {
     s->BeginFigure(Pt(40, 160), D2D1_FIGURE_BEGIN_HOLLOW);
     Cubic(s, 100, 40, 220, 160, 280, 40);
     s->EndFigure(D2D1_FIGURE_END_OPEN);
@@ -348,7 +356,7 @@ void DrawCourse(Painter &p) {
 
 void DrawGolfer(Painter &p) {
   p.Rect(0, 0, 320, 192, kSky);
-  p.FillPath(kHill, [](Sink *s) {  // M0 150 Q160 130 320 150 V192H0z
+  p.FillPath(kHill, [](Sink *s) {
     s->BeginFigure(Pt(0, 150), D2D1_FIGURE_BEGIN_FILLED);
     Quad(s, 160, 130, 320, 150);
     s->AddLine(Pt(320, 192));
@@ -421,7 +429,10 @@ Today GetToday() {
 
 const char *SerifHeadingFont(bool black) {
   if (HasSystemFontFamily(L"Noto Serif JP")) {
-    return black ? "Noto Serif JP Black" : "Noto Serif JP Bold";
+    if (black) {
+      return "Noto Serif JP Black";
+    }
+    return "Noto Serif JP Bold";
   }
   return "Yu Mincho Bold";
 }
@@ -439,8 +450,12 @@ void DrawArt(graphics::TextRenderer &tr, Art art, const D2D1_RECT_F &dest, bool 
 
   D2D1_MATRIX_3X2_F prev;
   d2d->GetTransform(&prev);
-  const float srcX = cropCenter ? 64.0f : 0.0f;
-  const float srcW = cropCenter ? 192.0f : 320.0f;
+  float srcX = 0.0f;
+  float srcW = 320.0f;
+  if (cropCenter) {
+    srcX = 64.0f;
+    srcW = 192.0f;
+  }
   const float sx = (dest.right - dest.left) / srcW;
   const float sy = (dest.bottom - dest.top) / 192.0f;
   d2d->SetTransform(D2D1::Matrix3x2F::Translation(-srcX, 0.0f) * D2D1::Matrix3x2F::Scale(sx, sy) *
@@ -470,7 +485,7 @@ void DrawImageIcon(graphics::TextRenderer &tr, const D2D1_RECT_F &dest, const D2
   IconScope scope(tr, dest);
   auto *b = tr.GetSolidBrush(color);
   if (!b) return;
-  // M2 2h16v16H2z M4 4v8l3-3 3 3 2-2 4 4V4z と、右上の小さな丸（枠の中を抜いた絵）
+
   ComPtr<ID2D1PathGeometry> geo;
   if (FAILED(tr.GetD2DFactory()->CreatePathGeometry(&geo))) return;
   ComPtr<ID2D1GeometrySink> s;

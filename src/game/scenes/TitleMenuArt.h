@@ -1,10 +1,7 @@
 #pragma once
 /**
  * @file TitleMenuArt.h
- * @brief タイトルメニューの挿絵（検索の候補・プレビュー札）を Direct2D で描く
- *
- * 絵は見本 HTML の SVG（320x192 の座標）をそのまま写した自作の挿絵。画像ファイルは使わず、
- * 描くたびに図形から描く。UICustomDraw の描画関数の中から呼ぶ。
+ * @brief 320×192の座標で定義した挿絵と検索アイコンをDirect2Dで描画する。
  */
 
 #include <d2d1_1.h>
@@ -15,7 +12,7 @@ class TextRenderer;
 
 namespace game::scenes::menu_art {
 
-/** @brief 挿絵の種類（見本の art のキー） */
+/** @brief 挿絵の種類。 */
 enum class Art { Flag, Ball, Cal, Map, Opt, Club, Course, Golfer, Hist, NoHint };
 
 /** @brief 今日の日付（カレンダーの絵で使う。ローカル時刻） */

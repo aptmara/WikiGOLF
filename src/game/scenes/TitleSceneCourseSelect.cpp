@@ -330,9 +330,11 @@ void TitleScene::RequestCourseCheck(core::GameContext& ctx) {
     } else if (game::systems::ContentFilter::Instance().IsTitleBlocked(startUtf8) ||
                game::systems::ContentFilter::Instance().IsTitleBlocked(goalUtf8)) {
       if (auto* p = ctx.world.Get<components::UIText>(m_previewText)) {
-        p->text = game::systems::ContentFilter::Instance().IsSafeMode()
-                      ? L"指定した記事は、セーフモードまたは内容の制限により使用できません。"
-                      : L"指定した記事は、内容の制限により使用できません。";
+        if (game::systems::ContentFilter::Instance().IsSafeMode()) {
+          p->text = L"指定した記事は、セーフモードまたは内容の制限により使用できません。";
+        } else {
+          p->text = L"指定した記事は、内容の制限により使用できません。";
+        }
       }
       m_readyToStart = false;
     } else {

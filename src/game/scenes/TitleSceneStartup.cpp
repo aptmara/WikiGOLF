@@ -5,6 +5,7 @@
 
 #include "ResultScene.h"
 #include "TitleScene.h"
+#include "TitleMenuLayout.h"
 #include "TitleMenuSheet.h"
 #include "TitleSceneSupport.h"
 #include "title_cinematic/TitleCinematicDirector.h"
@@ -243,10 +244,9 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
     t.width = core::kVirtualScreenWidth;
     t.layer = 50;
     refs.titleLogoEntity = e;
-    // メニューに入ったら、ロゴは右上へ小さく退く（改善案 1。right:3% top:3% 5.4cqw）
-    refs.logoMenuRight = core::kVirtualScreenWidth * 0.97f;
-    refs.logoMenuTop = 720.0f * 0.03f;
-    refs.logoMenuFontSize = 5.4f * 12.8f;
+    refs.logoMenuRight = title_menu::kLogoRight;
+    refs.logoMenuTop = title_menu::kLogoTop;
+    refs.logoMenuFontSize = title_menu::kLogoFontSize;
 
     auto eS = CreateEntity(ctx.world);
     auto &tS = ctx.world.Add<components::UIText>(eS);
