@@ -442,10 +442,11 @@ static void RenderScene(core::GameContext &ctx, bool offscreen) {
       ctx.resource.GetShader(terrainHandle) &&
       ctx.resource.GetShader(terrainDepthHandle) &&
       ctx.resource.GetShader(terrainDepthFastHandle) && state->depthEqualState;
-  // GolfBall は BasicVS.hlsl をそのまま使うピクセルシェーダーのみの派生なので、
+  // GolfBall と Unlit は BasicVS.hlsl をそのまま使うピクセルシェーダーのみの派生なので、
   // Basic と同じくインスタンス化対応として扱う必要がある（含めないと
   // g_instances がバインドされない非インスタンス経路に落ち、実質描画されない）。
   auto golfBallHandle = ctx.resource.FindShader("GolfBall");
+  const auto unlitHandle = ctx.resource.FindShader("Unlit"); // リザルトの花火
   const auto wallHandle = ctx.resource.FindShader("Wall");     // GPU 計測の分類用
   const auto paperHandle = ctx.resource.FindShader("ArticlePaper");
   auto *shadowState = world.GetGlobal<ShadowRenderState>();
@@ -827,7 +828,8 @@ static void RenderScene(core::GameContext &ctx, bool offscreen) {
          key.shader == trailHandle ||
          key.shader == shotGuideHandle ||
          key.shader == flagClothHandle ||
-         key.shader == golfBallHandle);
+         key.shader == golfBallHandle ||
+         key.shader == unlitHandle);
 
     if (supportsInstancing) {
       checkInstancedBuffer(instances.size());

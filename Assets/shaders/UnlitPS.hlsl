@@ -7,7 +7,7 @@ cbuffer ConstantBuffer : register(b0) {
     matrix World;          /**< ワールド行列 */
     matrix View;           /**< ビュー行列 */
     matrix Projection;     /**< 射影行列 */
-    float4 MaterialColor;  /**< マテリアルベースカラー */
+    float4 MaterialColor;  /**< インスタンス描画では常に白。色は input.color を使う */
     float4 MaterialFlags;  /**< マテリアルフラグ */
 };
 
@@ -46,6 +46,8 @@ SceneOutput main(PS_INPUT input) {
     float centerGlow = saturate(abs(viewNormal.z));
     float glow = pow(centerGlow, 3.0f);
 
-    return MakeSceneOutput(float4(MaterialColor.rgb, MaterialColor.a * glow),
+    // 色はインスタンスごとに BasicVS が input.color へ入れる。定数バッファの
+    // MaterialColor はインスタンス描画では常に白なので使わない。
+    return MakeSceneOutput(float4(input.color.rgb, input.color.a * glow),
                            EncodeVelocity(input.position, input.prevClip));
 }
