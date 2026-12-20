@@ -58,8 +58,7 @@ void GameJuiceSystem::CreateImpactParticleEntities(core::GameContext &ctx) {
   }
 }
 
-void GameJuiceSystem::TriggerImpactEffect(core::GameContext &ctx,
-                                          const DirectX::XMFLOAT3 &position,
+void GameJuiceSystem::TriggerImpactEffect(const DirectX::XMFLOAT3 &position,
                                           float power, JudgeType judge) {
   LOG_DEBUG("GameJuice",
             "Impact effect triggered at ({:.2f}, {:.2f}, {:.2f}) power={:.2f} "
@@ -72,6 +71,18 @@ void GameJuiceSystem::TriggerImpactEffect(core::GameContext &ctx,
   m_fovPunchDuration = 0.18f;
   m_fovPunchTimer = m_fovPunchDuration;
 
+  // 粒子の配置は world に触れるので、次の Update の頭で出す
+  PendingEffect pending;
+  pending.kind = PendingEffect::Kind::Impact;
+  pending.position = position;
+  pending.power = power;
+  pending.judge = judge;
+  m_pendingEffects.push_back(pending);
+}
+
+void GameJuiceSystem::SpawnImpactEffect(core::GameContext &ctx,
+                                        const DirectX::XMFLOAT3 &position,
+                                        float power, JudgeType judge) {
   // 判定によって派手さを調整
   float speedMultiplier = 1.0f;
   float sizeMultiplier = 1.0f;
@@ -223,10 +234,35 @@ void GameJuiceSystem::TriggerImpactEffect(core::GameContext &ctx,
   }
 }
 
-void GameJuiceSystem::TriggerShotEffect(core::GameContext &ctx,
-                                        const DirectX::XMFLOAT3 &position,
+void GameJuiceSystem::TriggerShotEffect(const DirectX::XMFLOAT3 &position,
                                         const DirectX::XMFLOAT3 &direction,
                                         float power, JudgeType judge) {
+  // ヒットストップとシェイクはその場で効かせる（粒子の配置だけ次の Update の頭）
+  if (judge == JudgeType::Special) {
+    TriggerHitStop(0.07f, 0.0f);
+    TriggerCameraShake(0.32f, 0.22f);
+  } else if (judge == JudgeType::Great) {
+    TriggerHitStop(0.045f, 0.0f);
+    TriggerCameraShake(0.22f, 0.18f);
+  } else if (judge == JudgeType::Nice) {
+    TriggerCameraShake(0.14f, 0.14f);
+  } else if (judge == JudgeType::Miss) {
+    TriggerCameraShake(0.18f, 0.16f);
+  }
+
+  PendingEffect pending;
+  pending.kind = PendingEffect::Kind::Shot;
+  pending.position = position;
+  pending.direction = direction;
+  pending.power = power;
+  pending.judge = judge;
+  m_pendingEffects.push_back(pending);
+}
+
+void GameJuiceSystem::SpawnShotEffect(core::GameContext &ctx,
+                                      const DirectX::XMFLOAT3 &position,
+                                      const DirectX::XMFLOAT3 &direction,
+                                      float power, JudgeType judge) {
   XMVECTOR dirVec = XMLoadFloat3(&direction);
   if (XMVectorGetX(XMVector3LengthSq(dirVec)) < 0.0001f) {
     dirVec = XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f);
@@ -243,18 +279,12 @@ void GameJuiceSystem::TriggerShotEffect(core::GameContext &ctx,
   float quality = 0.85f;
   if (judge == JudgeType::Special) {
     quality = 1.55f;
-    TriggerHitStop(0.07f, 0.0f);
-    TriggerCameraShake(0.32f, 0.22f);
   } else if (judge == JudgeType::Great) {
     quality = 1.25f;
-    TriggerHitStop(0.045f, 0.0f);
-    TriggerCameraShake(0.22f, 0.18f);
   } else if (judge == JudgeType::Nice) {
     quality = 0.95f;
-    TriggerCameraShake(0.14f, 0.14f);
   } else if (judge == JudgeType::Miss) {
     quality = 0.62f;
-    TriggerCameraShake(0.18f, 0.16f);
   }
 
   const int count = std::min(kImpactBurstCount, 34);

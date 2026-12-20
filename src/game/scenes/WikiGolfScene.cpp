@@ -189,18 +189,18 @@ bool WikiGolfScene::CheckCupIn(core::GameContext &ctx) {
         m_gameJuice->TriggerSlowMotion(0.8f, 0.25f);
 
         // 1回目：中央大爆発
-        m_gameJuice->TriggerImpactEffect(ctx, effectPos, 1.0f);
+        m_gameJuice->TriggerImpactEffect(effectPos, 1.0f);
 
         // 2回目以降は高さを変えて（連続爆発風）
         effectPos.y += 1.0f;
-        m_gameJuice->TriggerImpactEffect(ctx, effectPos, 0.8f);
+        m_gameJuice->TriggerImpactEffect(effectPos, 0.8f);
 
         effectPos.y += 1.0f;
-        m_gameJuice->TriggerImpactEffect(ctx, effectPos, 0.6f);
+        m_gameJuice->TriggerImpactEffect(effectPos, 0.6f);
 
         // FOV変化（ズームイン→アウト）
         m_gameJuice->SetTargetFov(40.0f); // 一瞬ズームイン
-        m_gameJuice->TriggerConfetti(ctx, effectPos, 1.0f);
+        m_gameJuice->TriggerConfetti(effectPos, 1.0f);
       }
 
       // 音楽と効果音
@@ -235,9 +235,9 @@ bool WikiGolfScene::CheckCupIn(core::GameContext &ctx) {
                              std::sin((float)i * XM_PIDIV2) * 2.0f};
           XMFLOAT3 effectPosExtra = {pos.x + offset.x, pos.y + 1.5f,
                                      pos.z + offset.z};
-          m_gameJuice->TriggerImpactEffect(ctx, effectPosExtra, 1.0f);
+          m_gameJuice->TriggerImpactEffect(effectPosExtra, 1.0f);
         }
-        m_gameJuice->TriggerConfetti(ctx, pos, 1.2f);
+        m_gameJuice->TriggerConfetti(pos, 1.2f);
       }
 
       // ターゲットホールに入った場合はリザルト画面へ遷移

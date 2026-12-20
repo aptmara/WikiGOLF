@@ -29,9 +29,18 @@ using namespace DirectX;
 using namespace game::components;
 using namespace juice_detail;
 
-void GameJuiceSystem::TriggerConfetti(core::GameContext &ctx,
-                                      const DirectX::XMFLOAT3 &position,
+void GameJuiceSystem::TriggerConfetti(const DirectX::XMFLOAT3 &position,
                                       float burstPower) {
+  PendingEffect pending;
+  pending.kind = PendingEffect::Kind::Confetti;
+  pending.position = position;
+  pending.power = burstPower;
+  m_pendingEffects.push_back(pending);
+}
+
+void GameJuiceSystem::SpawnConfetti(core::GameContext &ctx,
+                                    const DirectX::XMFLOAT3 &position,
+                                    float burstPower) {
   const int startIndex = kImpactBurstCount;
   const int count = kImpactParticleCount - startIndex;
 
@@ -116,10 +125,22 @@ void GameJuiceSystem::TriggerConfetti(core::GameContext &ctx,
   }
 }
 
-void GameJuiceSystem::TriggerRippleEffect(core::GameContext &ctx,
-                                          const DirectX::XMFLOAT3 &position,
+void GameJuiceSystem::TriggerRippleEffect(const DirectX::XMFLOAT3 &position,
                                           float baseRadius, float strength,
                                           TerrainMaterial material) {
+  PendingEffect pending;
+  pending.kind = PendingEffect::Kind::Ripple;
+  pending.position = position;
+  pending.power = strength;
+  pending.radius = baseRadius;
+  pending.material = material;
+  m_pendingEffects.push_back(pending);
+}
+
+void GameJuiceSystem::SpawnRippleEffect(core::GameContext &ctx,
+                                        const DirectX::XMFLOAT3 &position,
+                                        float baseRadius, float strength,
+                                        TerrainMaterial material) {
   if (m_ripples.empty())
     return;
 

@@ -47,6 +47,8 @@ void GameJuiceSystem::Initialize(core::GameContext &ctx) {
   // リップルエフェクト
   CreateRippleEntities(ctx);
 
+  m_pendingEffects.clear();
+
   // FOV初期化
   m_baseFov = 60.0f;
   m_currentFov = m_baseFov;
@@ -65,12 +67,16 @@ void GameJuiceSystem::Shutdown(core::GameContext &ctx) {
   m_envParticles.clear();
   m_surfaceMarks.clear();
   m_ripples.clear();
+  m_pendingEffects.clear();
   m_surfaceCollarEntity = UINT32_MAX;
   m_hasLastTrailTargetPosition = false;
 }
 
 void GameJuiceSystem::Update(core::GameContext &ctx, ecs::Entity cameraEntity,
                              ecs::Entity targetEntity) {
+  // 前フレーム以降に予約された演出の粒子を出す
+  SpawnPendingEffects(ctx);
+
   // カメラシェイク更新
   UpdateCameraShake(ctx, cameraEntity);
 
@@ -90,6 +96,31 @@ void GameJuiceSystem::Update(core::GameContext &ctx, ecs::Entity cameraEntity,
 
   // リップル更新
   UpdateRipples(ctx);
+}
+
+void GameJuiceSystem::SpawnPendingEffects(core::GameContext &ctx) {
+  // 出している最中に Trigger* が呼ばれても壊れないよう、取り出してから回す
+  std::vector<PendingEffect> pending;
+  pending.swap(m_pendingEffects);
+  for (const auto &e : pending) {
+    switch (e.kind) {
+    case PendingEffect::Kind::Impact:
+      SpawnImpactEffect(ctx, e.position, e.power, e.judge);
+      break;
+    case PendingEffect::Kind::Shot:
+      SpawnShotEffect(ctx, e.position, e.direction, e.power, e.judge);
+      break;
+    case PendingEffect::Kind::Material:
+      SpawnMaterialEffect(ctx, e.position, e.material, e.power);
+      break;
+    case PendingEffect::Kind::Ripple:
+      SpawnRippleEffect(ctx, e.position, e.radius, e.power, e.material);
+      break;
+    case PendingEffect::Kind::Confetti:
+      SpawnConfetti(ctx, e.position, e.power);
+      break;
+    }
+  }
 }
 
 // =============================================================================

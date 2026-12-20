@@ -40,10 +40,10 @@ void ShowBallEffects(core::GameContext &ctx, GameJuiceSystem &juice,
                      const ecs::Events<BallLanded> &landings,
                      const ecs::Events<BallNearedCup> &cupApproaches) {
   for (const BallLanded &landed : landings) {
-    juice.TriggerMaterialEffect(ctx, landed.position, landed.material,
+    juice.TriggerMaterialEffect(landed.position, landed.material,
                                 landed.strength);
     if (ShouldShowRipple(landed)) {
-      juice.TriggerRippleEffect(ctx, landed.position, RippleRadius(landed),
+      juice.TriggerRippleEffect(landed.position, RippleRadius(landed),
                                 landed.strength, landed.material);
     }
   }

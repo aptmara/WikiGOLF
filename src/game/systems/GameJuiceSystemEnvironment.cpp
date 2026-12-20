@@ -642,6 +642,23 @@ void BoostEmitParticle(EnvParticleTarget &target) {
 } // namespace
 
 void GameJuiceSystem::TriggerMaterialEffect(
+    const DirectX::XMFLOAT3 &position,
+    game::components::TerrainMaterial material, float strength) {
+  // シェイクはその場で効かせる（接地跡と粒子の配置は次の Update の頭）
+  const MaterialShake shake = ComputeMaterialShake(material, strength);
+  if (shake.intensity > 0.0f) {
+    TriggerCameraShake(shake.intensity, shake.duration);
+  }
+
+  PendingEffect pending;
+  pending.kind = PendingEffect::Kind::Material;
+  pending.position = position;
+  pending.power = strength;
+  pending.material = material;
+  m_pendingEffects.push_back(pending);
+}
+
+void GameJuiceSystem::SpawnMaterialEffect(
     core::GameContext &ctx, const DirectX::XMFLOAT3 &position,
     game::components::TerrainMaterial material, float strength) {
   const auto surface = SampleEffectSurface(FindEffectTerrain(ctx), position);
@@ -654,11 +671,6 @@ void GameJuiceSystem::TriggerMaterialEffect(
     const SurfaceMarkStyle mark = ComputeSurfaceMarkStyle(material, strength);
     SpawnSurfaceMark(ctx, position, material, mark.scale, mark.lifetime,
                      mark.color);
-  }
-
-  const MaterialShake shake = ComputeMaterialShake(material, strength);
-  if (shake.intensity > 0.0f) {
-    TriggerCameraShake(shake.intensity, shake.duration);
   }
 
   for (int k = 0; k < count; ++k) {

@@ -136,25 +136,23 @@ public:
 
   /**
    * @brief インパクトエフェクト発火
-   * @param ctx ゲームコンテキスト
+   * @details ヒットストップと FOV パンチは即座に効く。粒子が出るのは次の Update の頭。
    * @param position エフェクト発生位置
    * @param power エフェクトの強さ（パーティクル速度に影響）
    * @param judge 判定タイプ（デフォルト: None）
 */
-  void TriggerImpactEffect(core::GameContext &ctx,
-                           const DirectX::XMFLOAT3 &position, float power,
+  void TriggerImpactEffect(const DirectX::XMFLOAT3 &position, float power,
                            JudgeType judge = JudgeType::None);
 
   /**
    * @brief ショット時の精度別パーティクルを発火
-   * @param ctx ゲームコンテキスト
+   * @details ヒットストップとシェイクは即座に効く。粒子が出るのは次の Update の頭。
    * @param position 発生位置
    * @param direction ショット方向
    * @param power ショットの強さ
    * @param judge 判定タイプ
 */
-  void TriggerShotEffect(core::GameContext &ctx,
-                         const DirectX::XMFLOAT3 &position,
+  void TriggerShotEffect(const DirectX::XMFLOAT3 &position,
                          const DirectX::XMFLOAT3 &direction, float power,
                          JudgeType judge);
 
@@ -162,25 +160,22 @@ public:
 
   /**
    * @brief マテリアルに応じたエフェクト発火
-   * @param ctx ゲームコンテキスト
+   * @details シェイクは即座に効く。接地跡と粒子が出るのは次の Update の頭。
    * @param position 発生位置
    * @param material マテリアル種別
    * @param strength 強さ（0.0-1.0）
 */
-  void TriggerMaterialEffect(core::GameContext &ctx,
-                             const DirectX::XMFLOAT3 &position,
+  void TriggerMaterialEffect(const DirectX::XMFLOAT3 &position,
                              game::components::TerrainMaterial material,
                              float strength);
 
-  /** @brief リップルエフェクトを発火（強いバウンド時）*/
-  void TriggerRippleEffect(core::GameContext &ctx,
-                           const DirectX::XMFLOAT3 &position,
+  /** @brief リップルエフェクトを発火（強いバウンド時）。出るのは次の Update の頭。*/
+  void TriggerRippleEffect(const DirectX::XMFLOAT3 &position,
                            float baseRadius, float strength,
                            game::components::TerrainMaterial material);
 
-  /** @brief カップインなど祝祭時の星・紙吹雪・きらめきを発火*/
-  void TriggerConfetti(core::GameContext &ctx,
-                       const DirectX::XMFLOAT3 &position, float burstPower);
+  /** @brief カップインなど祝祭時の星・紙吹雪・きらめきを発火。出るのは次の Update の頭。*/
+  void TriggerConfetti(const DirectX::XMFLOAT3 &position, float burstPower);
 
   // === トレイル ===
 
@@ -287,6 +282,40 @@ private:
   std::vector<Ripple> m_ripples;
   int m_rippleWriteIndex = 0;
   static constexpr int kRippleCount = 24; /**< リップル同時数です。*/
+
+  // --- 出現の予約（Trigger* で積み、Update の頭で world に出す） ---
+  struct PendingEffect {
+    enum class Kind { Impact, Shot, Material, Ripple, Confetti };
+    Kind kind = Kind::Impact;
+    DirectX::XMFLOAT3 position = {0.0f, 0.0f, 0.0f};
+    DirectX::XMFLOAT3 direction = {0.0f, 0.0f, 1.0f}; /**< Shot のみ */
+    float power = 0.0f;  /**< power / strength / burstPower */
+    float radius = 0.0f; /**< Ripple の baseRadius */
+    JudgeType judge = JudgeType::None;
+    game::components::TerrainMaterial material =
+        game::components::TerrainMaterial::None;
+  };
+  std::vector<PendingEffect> m_pendingEffects;
+
+  /** @brief 積まれた予約を呼ばれた順に全部出します。 */
+  void SpawnPendingEffects(core::GameContext &ctx);
+  void SpawnImpactEffect(core::GameContext &ctx,
+                         const DirectX::XMFLOAT3 &position, float power,
+                         JudgeType judge);
+  void SpawnShotEffect(core::GameContext &ctx,
+                       const DirectX::XMFLOAT3 &position,
+                       const DirectX::XMFLOAT3 &direction, float power,
+                       JudgeType judge);
+  void SpawnMaterialEffect(core::GameContext &ctx,
+                           const DirectX::XMFLOAT3 &position,
+                           game::components::TerrainMaterial material,
+                           float strength);
+  void SpawnRippleEffect(core::GameContext &ctx,
+                         const DirectX::XMFLOAT3 &position, float baseRadius,
+                         float strength,
+                         game::components::TerrainMaterial material);
+  void SpawnConfetti(core::GameContext &ctx,
+                     const DirectX::XMFLOAT3 &position, float burstPower);
 
   /** @brief カメラシェイクを更新します。 */
   void UpdateCameraShake(core::GameContext &ctx, ecs::Entity cameraEntity);
