@@ -22,12 +22,3 @@
 | litehtml / gumbo | BSD 3-Clause / Apache 2.0（ビルド時に `licenses/` へ同梱） |
 | stb_image_write | パブリックドメイン / MIT |
 | Dear ImGui（デバッグビルドのみ） | MIT |
-
-## 生成AIの使用
-| 対象 | ツール | 内容 |
-|---|---|---|
-| 地形テクスチャ `terrain_materials/*`、草テクスチャ `GRASS_BASE.png` | ChatGPT（OpenAI 画像生成） | 画像生成 |
-| 地形UIアイコン `all_terrain_ui_assets/*` | ChatGPT（OpenAI 画像生成） | 画像生成 |
-| タイトル画面のスカイボックス `skybox_default_px_*.png` | Gemini（Google 画像生成） | 画像生成 |
-| 判定文字・HUD画像 `ui_judge_*`、`ui_terrain_*`、`ui_wind_arrow`、`golf_ball_icon_transparent` | ChatGPT（OpenAI 画像生成）※要確認 | 画像生成後に背景透過などの加工 |
-| ソースコード | Claude（Anthropic）など | 実装・修正の補助。設計と最終判断は開発者本人 |
