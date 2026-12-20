@@ -569,7 +569,7 @@ void WikiGolfScene::OnEnter(core::GameContext &ctx) {
   m_aimPinController = std::make_unique<game::controllers::AimPinController>();
 
   m_transitionController = std::make_unique<game::controllers::ArticleTransitionController>();
-  m_transitionController->Initialize(ctx);
+  m_transitionController->Initialize();
 
   if (m_transitionController) {
       m_phase = ScenePhase::Transitioning;
@@ -586,7 +586,7 @@ void WikiGolfScene::OnEnter(core::GameContext &ctx) {
         // ラウンド開始時だけ、ゴールを案内してコースを巡回する
         m_transitionController->RequestGoalNotice(targetPage);
       }
-      m_transitionController->StartTransition(ctx, startPage, m_pageLoader.get(), m_ballEntity, m_cameraEntity, m_skyboxEntity, m_minimapController.get());
+      m_transitionController->StartTransition(ctx.world, ctx.resource, startPage, m_pageLoader.get(), m_ballEntity, m_cameraEntity, m_skyboxEntity, m_minimapController.get());
   }
   LOG_DEBUG("WikiGolf", "After LoadPage: Cam Alive={}",
             EntityAliveLabel(ctx.world, m_cameraEntity));

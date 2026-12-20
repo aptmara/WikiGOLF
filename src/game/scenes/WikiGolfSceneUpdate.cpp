@@ -186,7 +186,27 @@ bool WikiGolfScene::UpdateTransitionPhase(core::GameContext &ctx, float dt) {
     return false;
   }
   PROFILE_SCOPE("WikiGolf.Transition");
-  bool finished = m_transitionController->Update(ctx);
+  // ページの構築はシーン側のページ読み込みが行うため、共有コンテキストごと包んで渡す
+  game::controllers::ArticleTransitionController::PageBuild build;
+  build.begin = [&](scenes::PageDataAsyncResult &&data, ecs::Entity ball,
+                    ecs::Entity cam, ecs::Entity sky,
+                    game::controllers::MinimapController *minimap) {
+    if (m_pageLoader) {
+      m_pageLoader->BeginBuildPage(ctx, std::move(data), ball, cam, sky,
+                                   minimap);
+    }
+  };
+  build.step = [&](std::chrono::milliseconds budget) {
+    return m_pageLoader && m_pageLoader->StepBuildPageWithinFrameBudget(ctx, budget);
+  };
+  const auto transition = m_transitionController->Update(
+      ctx.input, ctx.graphics, ctx.resource, ctx.textRenderer, ctx.world, dt,
+      build);
+  if (transition.freeCursor) {
+    ctx.input.SetMouseCursorVisible(true);
+    ctx.input.SetMouseCursorLocked(false);
+  }
+  const bool finished = transition.finished;
   if (!finished && m_transitionController->IsCourseIntroductionActive() &&
       m_clubController) {
       const DirectX::XMFLOAT3 introductionShotDirection = {0.0f, 0.0f, 1.0f};

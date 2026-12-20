@@ -4,7 +4,7 @@
  * @brief ArticleTransitionController クラスおよび関連定義
 */
 
-#include "../../core/GameContext.h"
+#include "../../ecs/EntitiesWith.h"
 #include "../../ecs/Entity.h"
 #include "../../ecs/EntityOwner.h"
 #include "../../graphics/TextStyle.h"
@@ -13,28 +13,65 @@
 #include "GoalRouteEffect.h"
 #include "WikiGolfHUD.h" // HUDなどへのアクセス用
 #include "../scenes/WikiPageLoader.h"
+#include "../components/Camera.h"
+#include "../components/MeshRenderer.h"
+#include "../components/Transform.h"
+#include "../components/UIText.h"
 #include "../utils/GoalNoticeRules.h"
 #include <DirectXMath.h>
 #include <atomic>
 #include <chrono>
+#include <functional>
 #include <future>
 #include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
+namespace core {
+class Input;
+}
+namespace graphics {
+class GraphicsDevice;
+class TextRenderer;
+}
+namespace resources {
+class ResourceManager;
+}
+namespace ecs {
+class World;
+}
+
 namespace game::controllers {
 
 class ArticleTransitionController {
 public:
+    /**
+     * @brief ページ構築を進める窓口
+     * @details ページの構築はシーン側のページ読み込みが行い、シーンの共有コンテキストを
+     *          必要とするため、シーンが呼び出しを包んで渡す。
+    */
+    struct PageBuild {
+        std::function<void(scenes::PageDataAsyncResult&&, ecs::Entity ball,
+                           ecs::Entity cam, ecs::Entity sky,
+                           game::controllers::MinimapController* minimap)> begin;
+        std::function<bool(std::chrono::milliseconds budget)> step;
+    };
+
+    /** @brief Update の結果*/
+    struct UpdateResult {
+        bool finished = false;   ///< トランジションが完了した
+        bool freeCursor = false; ///< trueならマウスカーソルを表示して固定を解除する
+    };
+
     ArticleTransitionController();
     ~ArticleTransitionController();
 
-    void Initialize(core::GameContext& ctx);
-    void Cleanup(core::GameContext& ctx);
+    void Initialize();
+    void Cleanup(ecs::World& world);
 
     /** @brief トランジションを開始する*/
-    void StartTransition(core::GameContext& ctx, const std::string& targetPage, scenes::WikiPageLoader* pageLoader, ecs::Entity ball, ecs::Entity cam, ecs::Entity sky, game::controllers::MinimapController* minimap);
+    void StartTransition(ecs::World& world, resources::ResourceManager& resource, const std::string& targetPage, scenes::WikiPageLoader* pageLoader, ecs::Entity ball, ecs::Entity cam, ecs::Entity sky, game::controllers::MinimapController* minimap);
 
     /**
      * @brief 遷移演出を始める前から次ページのデータ取得を裏で開始する
@@ -43,8 +80,15 @@ public:
     */
     void PrefetchPage(const std::string& targetPage, scenes::WikiPageLoader* pageLoader);
 
-    /** @brief トランジション中の更新。ロード完了とフェードアウトが終われば true を返す*/
-    bool Update(core::GameContext& ctx);
+    /**
+     * @brief トランジション中の更新。ロード完了とフェードアウトが終われば finished を返す
+     * @details 遷移中は演出の生成・破棄も行うため World を受ける。
+    */
+    UpdateResult Update(const core::Input& input,
+                        const graphics::GraphicsDevice& graphics,
+                        resources::ResourceManager& resource,
+                        graphics::TextRenderer* textRenderer, ecs::World& world,
+                        float dt, const PageBuild& build);
 
     /** @brief 現在トランジション中かどうか*/
     bool IsActive() const { return m_isActive; }
@@ -62,32 +106,50 @@ public:
     bool IsCourseIntroductionActive() const;
 
 private:
-    void SpawnEntities(core::GameContext& ctx);
-    void DestroyEntities(core::GameContext& ctx);
+    /** @brief 遷移中に毎フレーム触る部品（呼び出しの間だけ使い、持ち続けないこと）*/
+    struct Parts {
+        explicit Parts(ecs::World& world)
+            : texts(world), meshes(world), transforms(world), cameras(world) {}
+        ecs::EntitiesWith<components::UIText> texts;
+        ecs::EntitiesWith<components::MeshRenderer> meshes;
+        ecs::EntitiesWith<components::Transform> transforms;
+        ecs::EntitiesWith<components::Camera> cameras;
+    };
+
+    void SpawnEntities(ecs::World& world, resources::ResourceManager& resource);
+    void DestroyEntities(ecs::World& world);
     /** @brief 遷移演出前のメインカメラ状態を退避する*/
-    void CaptureMainCamera(core::GameContext& ctx);
+    void CaptureMainCamera(ecs::EntitiesWith<components::Camera> cameras);
     /** @brief 遷移演出後に元のメインカメラを復元する*/
-    void RestoreMainCamera(core::GameContext& ctx);
-    void UpdateAnimation(core::GameContext& ctx, float dt);
-    void UpdateUI(core::GameContext& ctx, float dt);
-    void BeginCourseIntroduction(core::GameContext& ctx);
-    void UpdateCourseIntroduction(core::GameContext& ctx, float dt);
-    void ApplyCourseIntroductionShot(core::GameContext& ctx);
-    void FinishCourseIntroduction(core::GameContext& ctx);
+    void RestoreMainCamera(ecs::EntitiesWith<components::Camera> cameras);
+    void UpdateAnimation(const Parts& parts, float dt);
+    void UpdateUI(const Parts& parts, float dt);
+    void BeginCourseIntroduction(const graphics::GraphicsDevice& graphics,
+                                 resources::ResourceManager& resource,
+                                 graphics::TextRenderer* textRenderer,
+                                 ecs::World& world);
+    void UpdateCourseIntroduction(const core::Input& input, ecs::World& world, float dt);
+    void ApplyCourseIntroductionShot(const Parts& parts);
+    void FinishCourseIntroduction(ecs::World& world);
     /** @brief 記事の紙を立て、ラウンド開始時ならゴール案内も出す*/
-    void BeginArticleArrival(core::GameContext& ctx, const scenes::CourseIntroductionData& data,
+    void BeginArticleArrival(const graphics::GraphicsDevice& graphics,
+                             resources::ResourceManager& resource,
+                             graphics::TextRenderer* textRenderer,
+                             ecs::World& world,
+                             const scenes::CourseIntroductionData& data,
                              const DirectX::XMFLOAT3& cameraPosition,
                              const DirectX::XMFLOAT3& focusPosition);
-    void UpdateArticleArrival(core::GameContext& ctx, float dt);
+    void UpdateArticleArrival(const core::Input& input, ecs::World& world, float dt);
     /** @brief 紙が明るくなる間、ロード画面の文字を消していきます。*/
-    void UpdateArrivalFadeIn(core::GameContext& ctx);
+    void UpdateArrivalFadeIn(const Parts& parts);
     /** @brief スキップボタンを紹介演出用の見た目にする*/
-    void ShowIntroductionSkipButton(core::GameContext& ctx);
+    void ShowIntroductionSkipButton(const Parts& parts);
     /** @brief スキップボタンのホバー表示を更新し、クリックされたら true を返す*/
-    bool UpdateIntroductionSkipButton(core::GameContext& ctx);
+    bool UpdateIntroductionSkipButton(const core::Input& input, const Parts& parts);
     void ResetLoadState();
 
     bool m_isActive = false;
+    bool m_wantsFreeCursor = false; ///< 紹介演出に入ったのでカーソルを解放したい（Update の結果で返す）
     float m_stateTimer = 0.0f;
 
     // トランジションのフェーズ

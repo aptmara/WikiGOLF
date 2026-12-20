@@ -455,7 +455,7 @@ void WikiGolfScene::TransitionToPage(core::GameContext &ctx,
     // ここで明示的に消しておく（消さないと遷移演出中も直前の表示状態のまま固定される）
     m_slopeVisualization.ForceHide(
         game::systems::SlopeOverlayRenderers(ctx.world));
-    m_transitionController->StartTransition(ctx, pageName, m_pageLoader.get(),
+    m_transitionController->StartTransition(ctx.world, ctx.resource, pageName, m_pageLoader.get(),
                                             m_ballEntity, m_cameraEntity,
                                             m_skyboxEntity,
                                             m_minimapController.get());
@@ -550,7 +550,7 @@ void WikiGolfScene::OnExit(core::GameContext &ctx) {
   }
 
   if (m_transitionController) {
-    m_transitionController->Cleanup(ctx);
+    m_transitionController->Cleanup(ctx.world);
     m_transitionController.reset();
   }
 

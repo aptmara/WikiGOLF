@@ -91,7 +91,7 @@ void ArticleTransitionController::RequestDirectArrival() {
     m_directArrivalRequested = true;
 }
 
-void ArticleTransitionController::Initialize(core::GameContext& ctx) {
+void ArticleTransitionController::Initialize() {
     // UIスタイルの構築
     m_primaryStyle = graphics::TextStyle::Title();
     m_primaryStyle.fontFamily = "Kiwi Maru Medium";
@@ -122,10 +122,10 @@ void ArticleTransitionController::Initialize(core::GameContext& ctx) {
     m_captionStyle.shadowColor = {0.0f, 0.0f, 0.0f, 0.0f};
 }
 
-void ArticleTransitionController::Cleanup(core::GameContext& ctx) {
+void ArticleTransitionController::Cleanup(ecs::World& world) {
     LOG_INFO("Transition", "Cleanup started page='{}' total={}ms",
              m_targetPage, ElapsedMs(m_transitionStartedAt));
-    DestroyEntities(ctx);
+    DestroyEntities(world);
     m_isActive = false;
     LOG_INFO("Transition", "Cleanup finished page='{}' total={}ms",
              m_targetPage, ElapsedMs(m_transitionStartedAt));
@@ -145,8 +145,8 @@ void ArticleTransitionController::PrefetchPage(const std::string& targetPage, sc
         });
 }
 
-void ArticleTransitionController::StartTransition(core::GameContext& ctx, const std::string& targetPage, scenes::WikiPageLoader* pageLoader, ecs::Entity ball, ecs::Entity cam, ecs::Entity sky, game::controllers::MinimapController* minimap) {
-    auto* state = ctx.world.GetGlobal<components::GolfGameState>();
+void ArticleTransitionController::StartTransition(ecs::World& world, resources::ResourceManager& resource, const std::string& targetPage, scenes::WikiPageLoader* pageLoader, ecs::Entity ball, ecs::Entity cam, ecs::Entity sky, game::controllers::MinimapController* minimap) {
+    auto* state = world.GetGlobal<components::GolfGameState>();
     m_previousPage = state ? state->currentPage : "";
     m_hasError = false;
     m_errorTimer = 0.0f;
@@ -176,7 +176,7 @@ void ArticleTransitionController::StartTransition(core::GameContext& ctx, const 
     LOG_INFO("Transition", "StartTransition page='{}'", m_targetPage);
 
     const auto spawnStartedAt = std::chrono::steady_clock::now();
-    SpawnEntities(ctx);
+    SpawnEntities(world, resource);
     LOG_INFO("Transition", "Transition entities spawned page='{}' elapsed={}ms",
              m_targetPage, ElapsedMs(spawnStartedAt));
 
@@ -206,42 +206,42 @@ void ArticleTransitionController::StartTransition(core::GameContext& ctx, const 
     }
 }
 
-void ArticleTransitionController::SpawnEntities(core::GameContext& ctx) {
-    auto shaderHandle = ctx.resource.LoadShader("Basic", L"Assets/shaders/BasicVS.hlsl", L"Assets/shaders/BasicPS.hlsl");
+void ArticleTransitionController::SpawnEntities(ecs::World& world, resources::ResourceManager& resource) {
+    auto shaderHandle = resource.LoadShader("Basic", L"Assets/shaders/BasicVS.hlsl", L"Assets/shaders/BasicPS.hlsl");
 
-    CaptureMainCamera(ctx);
+    CaptureMainCamera(ecs::EntitiesWith<components::Camera>(world));
 
     // トランジション専用カメラ（既存フィールドと干渉しないよう遥か上空に配置）
-    m_cameraEntity = m_entityOwner.Create(ctx.world);
-    auto& camTr = ctx.world.Add<components::Transform>(m_cameraEntity);
+    m_cameraEntity = m_entityOwner.Create(world);
+    auto& camTr = world.Add<components::Transform>(m_cameraEntity);
     camTr.position = {0.0f, 5000.0f, -30.0f};
     camTr.rotation = {0.0f, 0.0f, 0.0f, 1.0f};
 
-    auto& cam = ctx.world.Add<components::Camera>(m_cameraEntity);
+    auto& cam = world.Add<components::Camera>(m_cameraEntity);
     cam.fov = DirectX::XM_PIDIV4;
     cam.nearZ = 0.1f;
     cam.farZ = 1000.0f;
     cam.isMainCamera = true; // メインカメラをジャックする
 
     // 地球儀エンティティの生成
-    m_globeEntity = m_entityOwner.Create(ctx.world);
-    auto& globeTr = ctx.world.Add<components::Transform>(m_globeEntity);
+    m_globeEntity = m_entityOwner.Create(world);
+    auto& globeTr = world.Add<components::Transform>(m_globeEntity);
     globeTr.position = {0.0f, 5000.0f, 0.0f};
     globeTr.scale = {2.28f, 2.28f, 2.28f};
-    auto& globeMr = ctx.world.Add<components::MeshRenderer>(m_globeEntity);
-    game::systems::ApplyGlobeModel(globeMr, ctx.resource);
+    auto& globeMr = world.Add<components::MeshRenderer>(m_globeEntity);
+    game::systems::ApplyGlobeModel(globeMr, resource);
     globeMr.shader = shaderHandle;
     globeMr.color = {0.9f, 0.9f, 0.95f, 0.0f}; // 初期アルファ0
     globeMr.isTransparent = true;
     globeMr.isVisible = true;
 
     // 背景エンティティの生成（暗転用）
-    m_bgEntity = m_entityOwner.Create(ctx.world);
-    auto& bgTr = ctx.world.Add<components::Transform>(m_bgEntity);
+    m_bgEntity = m_entityOwner.Create(world);
+    auto& bgTr = world.Add<components::Transform>(m_bgEntity);
     bgTr.position = {0.0f, 5000.0f, 50.0f};
     bgTr.scale = {200.0f, 200.0f, 1.0f};
-    auto& bgMr = ctx.world.Add<components::MeshRenderer>(m_bgEntity);
-    bgMr.mesh = ctx.resource.LoadMesh("builtin/cube");
+    auto& bgMr = world.Add<components::MeshRenderer>(m_bgEntity);
+    bgMr.mesh = resource.LoadMesh("builtin/cube");
     bgMr.shader = shaderHandle;
     bgMr.color = {kTransitionBackgroundColor.x, kTransitionBackgroundColor.y,
                   kTransitionBackgroundColor.z, 1.0f};
@@ -249,8 +249,8 @@ void ArticleTransitionController::SpawnEntities(core::GameContext& ctx) {
     bgMr.isVisible = true;
 
     // UIテキストエンティティの生成
-    m_textEntity = m_entityOwner.Create(ctx.world);
-    auto& titleText = ctx.world.Add<components::UIText>(m_textEntity);
+    m_textEntity = m_entityOwner.Create(world);
+    auto& titleText = world.Add<components::UIText>(m_textEntity);
     titleText.text = L"「" + core::ToWString(m_targetPage) + L"」へ移動中…";
     titleText.x = 0.0f;
     titleText.y = 100.0f;
@@ -259,8 +259,8 @@ void ArticleTransitionController::SpawnEntities(core::GameContext& ctx) {
     titleText.visible = true;
     titleText.layer = 20;
 
-    m_progressTextEntity = m_entityOwner.Create(ctx.world);
-    auto& progText = ctx.world.Add<components::UIText>(m_progressTextEntity);
+    m_progressTextEntity = m_entityOwner.Create(world);
+    auto& progText = world.Add<components::UIText>(m_progressTextEntity);
     progText.text = L"0%";
     progText.x = 0.0f;
     progText.y = 160.0f;
@@ -269,8 +269,8 @@ void ArticleTransitionController::SpawnEntities(core::GameContext& ctx) {
     progText.visible = true;
     progText.layer = 20;
 
-    m_captionTextEntity = m_entityOwner.Create(ctx.world);
-    auto& capText = ctx.world.Add<components::UIText>(m_captionTextEntity);
+    m_captionTextEntity = m_entityOwner.Create(world);
+    auto& capText = world.Add<components::UIText>(m_captionTextEntity);
     capText.text = L"記事を読み込んでいます…";
     capText.x = 0.0f;
     capText.y = 600.0f;
@@ -279,8 +279,8 @@ void ArticleTransitionController::SpawnEntities(core::GameContext& ctx) {
     capText.visible = true;
     capText.layer = 20;
 
-    m_introductionPanelEntity = m_entityOwner.Create(ctx.world);
-    auto& introPanel = ctx.world.Add<components::UIText>(m_introductionPanelEntity);
+    m_introductionPanelEntity = m_entityOwner.Create(world);
+    auto& introPanel = world.Add<components::UIText>(m_introductionPanelEntity);
     introPanel.x = kShotCaptionX;
     introPanel.y = kShotCaptionY;
     introPanel.width = kShotCaptionWidth;
@@ -289,8 +289,8 @@ void ArticleTransitionController::SpawnEntities(core::GameContext& ctx) {
     introPanel.visible = false;
     introPanel.layer = 30;
 
-    m_introductionDetailEntity = m_entityOwner.Create(ctx.world);
-    auto& introDetail = ctx.world.Add<components::UIText>(m_introductionDetailEntity);
+    m_introductionDetailEntity = m_entityOwner.Create(world);
+    auto& introDetail = world.Add<components::UIText>(m_introductionDetailEntity);
     introDetail.x = kShotCaptionX + kShotCaptionPadding;
     introDetail.y = kShotCaptionY + 78.0f;
     introDetail.width = kShotCaptionWidth - kShotCaptionPadding * 2.0f;
@@ -298,8 +298,8 @@ void ArticleTransitionController::SpawnEntities(core::GameContext& ctx) {
     introDetail.visible = false;
     introDetail.layer = 32;
 
-    m_introductionSkipEntity = m_entityOwner.Create(ctx.world);
-    auto& introSkip = ctx.world.Add<components::UIText>(m_introductionSkipEntity);
+    m_introductionSkipEntity = m_entityOwner.Create(world);
+    auto& introSkip = world.Add<components::UIText>(m_introductionSkipEntity);
     introSkip.text = L"スキップしてスタート";
     introSkip.x = kIntroductionSkipX;
     introSkip.y = kIntroductionSkipY;
@@ -309,13 +309,13 @@ void ArticleTransitionController::SpawnEntities(core::GameContext& ctx) {
     introSkip.layer = 32;
 }
 
-void ArticleTransitionController::DestroyEntities(core::GameContext& ctx) {
-    RestoreMainCamera(ctx);
+void ArticleTransitionController::DestroyEntities(ecs::World& world) {
+    RestoreMainCamera(ecs::EntitiesWith<components::Camera>(world));
     m_goalNoticePanel.Shutdown();
-    m_goalRoute.Shutdown(ctx.world);
-    m_articlePaper.Shutdown(ctx.world);
+    m_goalRoute.Shutdown(world);
+    m_articlePaper.Shutdown(world);
 
-    m_entityOwner.DestroyAll(ctx.world);
+    m_entityOwner.DestroyAll(world);
 
     m_globeEntity = m_bgEntity = m_cameraEntity = UINT32_MAX;
     m_textEntity = m_progressTextEntity = m_captionTextEntity = UINT32_MAX;
@@ -323,10 +323,10 @@ void ArticleTransitionController::DestroyEntities(core::GameContext& ctx) {
         m_introductionSkipEntity = UINT32_MAX;
 }
 
-void ArticleTransitionController::CaptureMainCamera(core::GameContext& ctx) {
+void ArticleTransitionController::CaptureMainCamera(ecs::EntitiesWith<components::Camera> cameras) {
     m_previousMainCameraEntity = UINT32_MAX;
 
-    ctx.world.Query<components::Camera>().Each(
+    cameras.Each(
         [&](ecs::Entity entity, components::Camera& camera) {
             if (camera.isMainCamera && m_previousMainCameraEntity == UINT32_MAX) {
                 m_previousMainCameraEntity = entity;
@@ -335,30 +335,38 @@ void ArticleTransitionController::CaptureMainCamera(core::GameContext& ctx) {
         });
 }
 
-void ArticleTransitionController::RestoreMainCamera(core::GameContext& ctx) {
+void ArticleTransitionController::RestoreMainCamera(ecs::EntitiesWith<components::Camera> cameras) {
     if (m_previousMainCameraEntity == UINT32_MAX) {
         return;
     }
 
-    if (ctx.world.IsAlive(m_previousMainCameraEntity)) {
-        if (auto* camera = ctx.world.Get<components::Camera>(m_previousMainCameraEntity)) {
-            camera->isMainCamera = true;
-        }
+    if (auto* camera = cameras.Get<components::Camera>(m_previousMainCameraEntity)) {
+        camera->isMainCamera = true;
     }
     m_previousMainCameraEntity = UINT32_MAX;
 }
 
-bool ArticleTransitionController::Update(core::GameContext& ctx) {
-    if (!m_isActive) return true;
+ArticleTransitionController::UpdateResult ArticleTransitionController::Update(
+    const core::Input& input, const graphics::GraphicsDevice& graphics,
+    resources::ResourceManager& resource, graphics::TextRenderer* textRenderer,
+    ecs::World& world, float dt, const PageBuild& build) {
+    const auto makeResult = [this](bool finished) {
+        UpdateResult result;
+        result.finished = finished;
+        result.freeCursor = m_wantsFreeCursor;
+        m_wantsFreeCursor = false;
+        return result;
+    };
+    if (!m_isActive) return makeResult(true);
 
-    float dt = ctx.dt;
+    const Parts parts(world);
     m_stateTimer += dt;
 
     // アニメーション更新
-    UpdateAnimation(ctx, dt);
+    UpdateAnimation(parts, dt);
 
     // ロード状況確認とUI更新
-    UpdateUI(ctx, dt);
+    UpdateUI(parts, dt);
 
     // フェーズ制御
     switch (m_phase) {
@@ -418,7 +426,7 @@ bool ArticleTransitionController::Update(core::GameContext& ctx) {
                             m_buildStartedAt = std::chrono::steady_clock::now();
                             m_buildCompleteTimer = 0.0f;
                             m_completeHoldStarted = false;
-                            m_pageLoader->BeginBuildPage(ctx, std::move(asyncData), m_targetBall, m_targetCam, m_targetSky, m_minimap);
+                            build.begin(std::move(asyncData), m_targetBall, m_targetCam, m_targetSky, m_minimap);
                             m_phase = Phase::Building;
                         } else {
                             m_phase = Phase::FadeOut;
@@ -433,7 +441,7 @@ bool ArticleTransitionController::Update(core::GameContext& ctx) {
             if (m_errorTimer >= 4.0f) { // 4秒間表示
                 m_phase = Phase::Loading;
                 m_hasError = false;
-                if (auto* text = ctx.world.Get<components::UIText>(m_textEntity)) {
+                if (auto* text = parts.texts.Get<components::UIText>(m_textEntity)) {
                     text->text = L"「" + core::ToWString(m_targetPage) + L"」へ移動中…";
                 }
             }
@@ -444,7 +452,7 @@ bool ArticleTransitionController::Update(core::GameContext& ctx) {
                 constexpr auto kBuildBudget = std::chrono::milliseconds(24);
                 const auto stepStart = std::chrono::steady_clock::now();
                 bool done =
-                    m_pageLoader->StepBuildPageWithinFrameBudget(ctx, kBuildBudget);
+                    build.step(kBuildBudget);
                 const auto stepElapsed =
                     std::chrono::duration_cast<std::chrono::milliseconds>(
                         std::chrono::steady_clock::now() - stepStart);
@@ -481,59 +489,59 @@ bool ArticleTransitionController::Update(core::GameContext& ctx) {
         case Phase::BuildComplete:
             m_buildCompleteTimer += dt;
             if (m_buildCompleteTimer >= kBuildCompleteHold) {
-                BeginCourseIntroduction(ctx);
+                BeginCourseIntroduction(graphics, resource, textRenderer, world);
             }
             break;
 
         case Phase::ArticleArrival:
-            UpdateArticleArrival(ctx, dt);
+            UpdateArticleArrival(input, world, dt);
             break;
 
         case Phase::CourseIntroduction:
-            UpdateCourseIntroduction(ctx, dt);
+            UpdateCourseIntroduction(input, world, dt);
             break;
 
         case Phase::FadeOut:
             m_fadeAlpha -= FADE_SPEED * dt;
             if (m_fadeAlpha <= 0.0f) {
                 m_fadeAlpha = 0.0f;
-                Cleanup(ctx);
-                return true; // トランジション完了
+                Cleanup(world);
+                return makeResult(true); // トランジション完了
             }
             break;
     }
 
     // アルファ適用
-    if (auto* mr = ctx.world.Get<components::MeshRenderer>(m_globeEntity)) mr->color.w = m_fadeAlpha;
+    if (auto* mr = parts.meshes.Get<components::MeshRenderer>(m_globeEntity)) mr->color.w = m_fadeAlpha;
 
-    return false;
+    return makeResult(false);
 }
 
-void ArticleTransitionController::UpdateAnimation(core::GameContext& ctx, float dt) {
+void ArticleTransitionController::UpdateAnimation(const Parts& parts, float dt) {
     if (IsCourseIntroductionActive()) {
         return;
     }
     // 地球儀の自転
     m_globeRotation += dt * 0.5f;
-    if (auto* tr = ctx.world.Get<components::Transform>(m_globeEntity)) {
+    if (auto* tr = parts.transforms.Get<components::Transform>(m_globeEntity)) {
         auto rot = DirectX::XMQuaternionRotationRollPitchYaw(0.0f, m_globeRotation, 0.2f);
         DirectX::XMStoreFloat4(&tr->rotation, rot);
     }
 }
 
-void ArticleTransitionController::UpdateUI(core::GameContext& ctx, float dt) {
+void ArticleTransitionController::UpdateUI(const Parts& parts, float dt) {
     if (IsCourseIntroductionActive()) {
         return;
     }
     if (m_hasError) {
-        if (auto* text = ctx.world.Get<components::UIText>(m_progressTextEntity)) {
+        if (auto* text = parts.texts.Get<components::UIText>(m_progressTextEntity)) {
             text->text = m_errorMsg;
             auto style = m_progressStyle;
             style.fontSize = 20.0f;
             style.color = {1.0f, 0.35f, 0.35f, m_fadeAlpha}; // 赤色で強調
             text->style = style;
         }
-        if (auto* text = ctx.world.Get<components::UIText>(m_textEntity)) {
+        if (auto* text = parts.texts.Get<components::UIText>(m_textEntity)) {
             text->text = L"エラーが発生しました";
             auto style = m_primaryStyle;
             style.color = {1.0f, 0.35f, 0.35f, m_fadeAlpha};
@@ -556,13 +564,13 @@ void ArticleTransitionController::UpdateUI(core::GameContext& ctx, float dt) {
             fetchProgress, buildProgress, complete, m_displayProgress);
         int percent = static_cast<int>(m_displayProgress * 100.0f);
 
-        if (auto* text = ctx.world.Get<components::UIText>(m_progressTextEntity)) {
+        if (auto* text = parts.texts.Get<components::UIText>(m_progressTextEntity)) {
             text->text = L"読み込み中 " + std::to_wstring(percent) + L"%";
             auto style = m_progressStyle;
             style.color.w = m_fadeAlpha;
             text->style = style;
         }
-        if (auto* text = ctx.world.Get<components::UIText>(m_textEntity)) {
+        if (auto* text = parts.texts.Get<components::UIText>(m_textEntity)) {
             text->text = L"「" + core::ToWString(m_targetPage) + L"」へ移動中…";
             auto style = m_primaryStyle;
             style.color.w = m_fadeAlpha;
@@ -637,7 +645,7 @@ void ArticleTransitionController::UpdateUI(core::GameContext& ctx, float dt) {
         m_tipTimer = 0.0f;
         m_tipIndex = (m_tipIndex + 1) % tips.size();
     }
-    if (auto* text = ctx.world.Get<components::UIText>(m_captionTextEntity)) {
+    if (auto* text = parts.texts.Get<components::UIText>(m_captionTextEntity)) {
         text->text = tips[m_tipIndex];
         auto style = m_captionStyle;
         style.color.w = m_fadeAlpha;
@@ -645,7 +653,10 @@ void ArticleTransitionController::UpdateUI(core::GameContext& ctx, float dt) {
     }
 }
 
-void ArticleTransitionController::BeginCourseIntroduction(core::GameContext& ctx) {
+void ArticleTransitionController::BeginCourseIntroduction(
+    const graphics::GraphicsDevice& graphics, resources::ResourceManager& resource,
+    graphics::TextRenderer* textRenderer, ecs::World& world) {
+    const Parts parts(world);
     if (!m_pageLoader) {
         m_phase = Phase::FadeOut;
         return;
@@ -656,7 +667,7 @@ void ArticleTransitionController::BeginCourseIntroduction(core::GameContext& ctx
     float playerX = 0.0f;
     float playerZ = -data.fieldDepth * 0.4f;
     if (const auto* ball =
-            ctx.world.Get<components::Transform>(m_targetBall)) {
+            parts.transforms.Get<components::Transform>(m_targetBall)) {
         playerX = ball->position.x;
         playerZ = ball->position.z;
     }
@@ -822,17 +833,17 @@ void ArticleTransitionController::BeginCourseIntroduction(core::GameContext& ctx
         shot.cameraControlHeight = controlHeight;
     }
 
-    if (auto* globe = ctx.world.Get<components::MeshRenderer>(m_globeEntity)) {
+    if (auto* globe = parts.meshes.Get<components::MeshRenderer>(m_globeEntity)) {
         globe->isVisible = false;
     }
-    if (auto* background = ctx.world.Get<components::MeshRenderer>(m_bgEntity)) {
+    if (auto* background = parts.meshes.Get<components::MeshRenderer>(m_bgEntity)) {
         background->isVisible = false;
     }
     m_introductionShotIndex = 0;
     m_introductionShotTimer = 0.0f;
     m_introductionCameraStart = teeCameraPosition;
     m_introductionFocusStart = teeFocusPosition;
-    if (auto* transform = ctx.world.Get<components::Transform>(m_targetCam)) {
+    if (auto* transform = parts.transforms.Get<components::Transform>(m_targetCam)) {
         transform->position = m_introductionCameraStart;
         const DirectX::XMVECTOR eye =
             DirectX::XMLoadFloat3(&m_introductionCameraStart);
@@ -846,29 +857,30 @@ void ArticleTransitionController::BeginCourseIntroduction(core::GameContext& ctx
                 DirectX::XMMatrixInverse(nullptr, view)));
     }
 
-    if (auto* transitionCamera = ctx.world.Get<components::Camera>(m_cameraEntity)) {
+    if (auto* transitionCamera = parts.cameras.Get<components::Camera>(m_cameraEntity)) {
         transitionCamera->isMainCamera = false;
     }
-    if (auto* courseCamera = ctx.world.Get<components::Camera>(m_targetCam)) {
+    if (auto* courseCamera = parts.cameras.Get<components::Camera>(m_targetCam)) {
         courseCamera->isMainCamera = true;
     }
 
-    ctx.input.SetMouseCursorVisible(true);
-    ctx.input.SetMouseCursorLocked(false);
+    m_wantsFreeCursor = true;
 
     if (m_directArrivalRequested) {
         // チュートリアルは案内なしでティーへ直行する
         m_directArrivalRequested = false;
         m_goalNoticeRequested = false;
-        FinishCourseIntroduction(ctx);
+        FinishCourseIntroduction(world);
         return;
     }
 
-    BeginArticleArrival(ctx, data, teeCameraPosition, teeFocusPosition);
+    BeginArticleArrival(graphics, resource, textRenderer, world, data, teeCameraPosition, teeFocusPosition);
 }
 
 void ArticleTransitionController::BeginArticleArrival(
-    core::GameContext& ctx, const scenes::CourseIntroductionData& data,
+    const graphics::GraphicsDevice& graphics, resources::ResourceManager& resource,
+    graphics::TextRenderer* textRenderer, ecs::World& world,
+    const scenes::CourseIntroductionData& data,
     const DirectX::XMFLOAT3& cameraPosition,
     const DirectX::XMFLOAT3& focusPosition) {
     // ロード画面の文字は、紙が明るくなるのに合わせて消す（UpdateArrivalFadeIn）
@@ -893,19 +905,19 @@ void ArticleTransitionController::BeginArticleArrival(
     }
     paper.cameraPosition = cameraPosition;
     paper.focusPosition = focusPosition;
-    if (const auto* camera = ctx.world.Get<components::Camera>(m_targetCam)) {
+    if (const auto* camera = Parts(world).cameras.Get<components::Camera>(m_targetCam)) {
         paper.cameraFov = camera->fov;
     }
     // カメラの値は生成時のままなので、描画と同じ実際の縦横比を使う
-    paper.cameraAspect = ctx.graphics.GetAspectRatio();
+    paper.cameraAspect = graphics.GetAspectRatio();
     paper.dimColor = kTransitionBackgroundColor;
     paper.groundHeight = [loader = m_pageLoader](float x, float z) {
         return loader->GetTerrainVisualHeight(x, z);
     };
-    const bool hasPaper = m_articlePaper.Spawn(ctx.world, ctx.resource, paper);
+    const bool hasPaper = m_articlePaper.Spawn(world, resource, paper);
 
     if (!hasPaper && !m_arrivalIsRoundStart) {
-        FinishCourseIntroduction(ctx);
+        FinishCourseIntroduction(world);
         return;
     }
 
@@ -914,7 +926,7 @@ void ArticleTransitionController::BeginArticleArrival(
     content.currentTitle = core::ToWString(data.pageName);
     content.goalTitle = core::ToWString(m_goalNoticePage);
     if (const auto* state =
-            ctx.world.GetGlobal<components::GolfGameState>();
+            world.GetGlobal<components::GolfGameState>();
         state && !state->targetPage.empty()) {
         content.goalTitle = core::ToWString(state->targetPage);
     }
@@ -926,7 +938,7 @@ void ArticleTransitionController::BeginArticleArrival(
         route.par = data.par;
         std::vector<int> holeHops;
         if (data.isOniMode) {
-            ctx.world.Query<components::GolfHole>().Each(
+            world.Query<components::GolfHole>().Each(
                 [&](ecs::Entity, const components::GolfHole& hole) {
                     holeHops.push_back(hole.isTarget ? 0 : hole.hopsToTarget);
                 });
@@ -937,18 +949,18 @@ void ArticleTransitionController::BeginArticleArrival(
             }
         }
         route.hops = game::utils::CalculateStartToGoalHops(holeHops);
-        m_goalRoute.Spawn(ctx.world, ctx.resource, ctx.textRenderer, route,
+        m_goalRoute.Spawn(world, resource, textRenderer, route,
                           m_articlePaper);
-        ShowIntroductionSkipButton(ctx);
+        ShowIntroductionSkipButton(Parts(world));
     }
-    m_goalNoticePanel.Initialize(game::ui::UiParts(ctx.world),
-                                  game::ui::UiParts(ctx.world), content);
+    m_goalNoticePanel.Initialize(game::ui::UiParts(world),
+                                  game::ui::UiParts(world), content);
     m_goalNoticePanel.Update(m_arrivalElapsed, m_arrivalTiming);
     m_goalRoute.Update(m_arrivalElapsed, m_arrivalTiming, m_articlePaper,
-                       ctx.world.GetGlobal<components::GolfGameState>(),
-                       GoalRouteEffect::Parts(ctx.world));
-    m_articlePaper.Update(ArticlePaperEffect::Parts(ctx.world), 0.0f, 1.0f, 0.0f);
-    UpdateArrivalFadeIn(ctx);
+                       world.GetGlobal<components::GolfGameState>(),
+                       GoalRouteEffect::Parts(world));
+    m_articlePaper.Update(ArticlePaperEffect::Parts(world), 0.0f, 1.0f, 0.0f);
+    UpdateArrivalFadeIn(Parts(world));
 
     LOG_INFO("Transition", "Article arrival page='{}' roundStart={} paper={}",
              data.pageName, m_arrivalIsRoundStart, hasPaper);
@@ -956,57 +968,58 @@ void ArticleTransitionController::BeginArticleArrival(
 }
 
 void ArticleTransitionController::UpdateArticleArrival(
-    core::GameContext& ctx, float dt) {
-    if (UpdateIntroductionSkipButton(ctx)) {
-        FinishCourseIntroduction(ctx);
+    const core::Input& input, ecs::World& world, float dt) {
+    const Parts parts(world);
+    if (UpdateIntroductionSkipButton(input, parts)) {
+        FinishCourseIntroduction(world);
         return;
     }
 
     m_arrivalElapsed += dt;
-    if (ctx.input.GetMouseButtonDown(0) || ctx.input.GetKeyDown(VK_RETURN) ||
-        ctx.input.GetKeyDown(VK_SPACE)) {
+    if (input.GetMouseButtonDown(0) || input.GetKeyDown(VK_RETURN) ||
+        input.GetKeyDown(VK_SPACE)) {
         m_arrivalElapsed = game::utils::ResolveGoalNoticeAdvance(
             m_arrivalElapsed, m_arrivalTiming);
     }
 
     m_goalRoute.Update(m_arrivalElapsed, m_arrivalTiming, m_articlePaper,
-                       ctx.world.GetGlobal<components::GolfGameState>(),
-                       GoalRouteEffect::Parts(ctx.world));
+                       world.GetGlobal<components::GolfGameState>(),
+                       GoalRouteEffect::Parts(world));
     m_articlePaper.Update(
-        ArticlePaperEffect::Parts(ctx.world),
+        ArticlePaperEffect::Parts(world),
         game::utils::CalculatePaperFallProgress(m_arrivalElapsed,
                                                 m_arrivalTiming),
         game::utils::CalculatePaperOpacity(m_arrivalElapsed, m_arrivalTiming),
         game::utils::CalculatePaperBrightness(m_arrivalElapsed,
                                               m_arrivalTiming));
-    UpdateArrivalFadeIn(ctx);
+    UpdateArrivalFadeIn(parts);
     m_goalNoticePanel.Update(m_arrivalElapsed, m_arrivalTiming);
 
     if (m_arrivalElapsed < m_arrivalTiming.End()) {
         return;
     }
 
-    m_goalRoute.Shutdown(ctx.world);
-    m_articlePaper.Shutdown(ctx.world);
+    m_goalRoute.Shutdown(world);
+    m_articlePaper.Shutdown(world);
     if (!m_arrivalIsRoundStart) {
-        FinishCourseIntroduction(ctx);
+        FinishCourseIntroduction(world);
         return;
     }
     // 右上のゴール表示と帰属表示は巡回の間も残す
     m_introductionShotIndex = 0;
     m_introductionShotTimer = 0.0f;
     m_phase = Phase::CourseIntroduction;
-    ApplyCourseIntroductionShot(ctx);
+    ApplyCourseIntroductionShot(parts);
 }
 
-void ArticleTransitionController::UpdateArrivalFadeIn(core::GameContext& ctx) {
+void ArticleTransitionController::UpdateArrivalFadeIn(const Parts& parts) {
     const float brightness =
         game::utils::CalculatePaperBrightness(m_arrivalElapsed, m_arrivalTiming);
     // ロード画面の文字は紙と入れ替わるように消し、巡回で再利用するまで隠す
     const std::array<ecs::Entity, 3> loadingUi = {
         m_textEntity, m_progressTextEntity, m_captionTextEntity};
     for (ecs::Entity entity : loadingUi) {
-        if (auto* text = ctx.world.Get<components::UIText>(entity)) {
+        if (auto* text = parts.texts.Get<components::UIText>(entity)) {
             if (brightness >= 1.0f) {
                 text->visible = false;
                 text->opacity = 1.0f;
@@ -1015,14 +1028,14 @@ void ArticleTransitionController::UpdateArrivalFadeIn(core::GameContext& ctx) {
             }
         }
     }
-    if (auto* skip = ctx.world.Get<components::UIText>(m_introductionSkipEntity)) {
+    if (auto* skip = parts.texts.Get<components::UIText>(m_introductionSkipEntity)) {
         skip->opacity = brightness;
     }
 }
 
 void ArticleTransitionController::ShowIntroductionSkipButton(
-    core::GameContext& ctx) {
-    if (auto* skip = ctx.world.Get<components::UIText>(m_introductionSkipEntity)) {
+    const Parts& parts) {
+    if (auto* skip = parts.texts.Get<components::UIText>(m_introductionSkipEntity)) {
         skip->style = graphics::TextStyle::BrowserURL();
         skip->style.fontSize = 17.0f;
         skip->style.align = graphics::TextAlign::Center;
@@ -1038,14 +1051,14 @@ void ArticleTransitionController::ShowIntroductionSkipButton(
 }
 
 bool ArticleTransitionController::UpdateIntroductionSkipButton(
-    core::GameContext& ctx) {
-    const auto mousePosition = ctx.input.GetMousePosition();
+    const core::Input& input, const Parts& parts) {
+    const auto mousePosition = input.GetMousePosition();
     const bool skipHovered =
         mousePosition.x >= kIntroductionSkipX &&
         mousePosition.x <= kIntroductionSkipX + kIntroductionSkipWidth &&
         mousePosition.y >= kIntroductionSkipY &&
         mousePosition.y <= kIntroductionSkipY + kIntroductionSkipHeight;
-    if (auto* skip = ctx.world.Get<components::UIText>(m_introductionSkipEntity)) {
+    if (auto* skip = parts.texts.Get<components::UIText>(m_introductionSkipEntity)) {
         skip->style.bgColor = skipHovered
             ? game::ui::kColorSurfaceRaised
             : game::ui::kColorShotBtn;
@@ -1053,19 +1066,20 @@ bool ArticleTransitionController::UpdateIntroductionSkipButton(
             ? game::ui::kColorAccent
             : game::ui::kColorShotBtnBorder;
     }
-    return skipHovered && ctx.input.GetMouseButtonDown(0);
+    return skipHovered && input.GetMouseButtonDown(0);
 }
 
 void ArticleTransitionController::UpdateCourseIntroduction(
-    core::GameContext& ctx, float dt) {
+    const core::Input& input, ecs::World& world, float dt) {
+    const Parts parts(world);
     if (m_introductionShots.empty() ||
         m_introductionShotIndex >= m_introductionShots.size()) {
-        FinishCourseIntroduction(ctx);
+        FinishCourseIntroduction(world);
         return;
     }
 
-    if (UpdateIntroductionSkipButton(ctx)) {
-        FinishCourseIntroduction(ctx);
+    if (UpdateIntroductionSkipButton(input, parts)) {
+        FinishCourseIntroduction(world);
         return;
     }
 
@@ -1132,7 +1146,7 @@ void ArticleTransitionController::UpdateCourseIntroduction(
     const DirectX::XMVECTOR focus =
         DirectX::XMLoadFloat3(&safeFocusPosition);
 
-    if (auto* transform = ctx.world.Get<components::Transform>(m_targetCam)) {
+    if (auto* transform = parts.transforms.Get<components::Transform>(m_targetCam)) {
         DirectX::XMStoreFloat3(&transform->position, cameraPosition);
 
         const DirectX::XMVECTOR eye = DirectX::XMLoadFloat3(&transform->position);
@@ -1153,25 +1167,25 @@ void ArticleTransitionController::UpdateCourseIntroduction(
 
     ++m_introductionShotIndex;
     if (m_introductionShotIndex >= m_introductionShots.size()) {
-        FinishCourseIntroduction(ctx);
+        FinishCourseIntroduction(world);
         return;
     }
     m_introductionShotTimer = 0.0f;
-    ApplyCourseIntroductionShot(ctx);
+    ApplyCourseIntroductionShot(parts);
 }
 
 void ArticleTransitionController::ApplyCourseIntroductionShot(
-    core::GameContext& ctx) {
+    const Parts& parts) {
     const IntroductionShot& shot = m_introductionShots[m_introductionShotIndex];
     // ティーへ戻るショットは説明を出さず、景色だけを見せる
     const bool hasCaption = !shot.title.empty();
     const float textX = kShotCaptionX + kShotCaptionPadding;
     const float textWidth = kShotCaptionWidth - kShotCaptionPadding * 2.0f;
 
-    if (auto* panel = ctx.world.Get<components::UIText>(m_introductionPanelEntity)) {
+    if (auto* panel = parts.texts.Get<components::UIText>(m_introductionPanelEntity)) {
         panel->visible = hasCaption;
     }
-    if (auto* label = ctx.world.Get<components::UIText>(m_progressTextEntity)) {
+    if (auto* label = parts.texts.Get<components::UIText>(m_progressTextEntity)) {
         label->text = shot.label;
         label->x = textX;
         label->y = kShotCaptionY + 10.0f;
@@ -1185,7 +1199,7 @@ void ArticleTransitionController::ApplyCourseIntroductionShot(
         label->visible = hasCaption;
         label->layer = 32;
     }
-    if (auto* title = ctx.world.Get<components::UIText>(m_textEntity)) {
+    if (auto* title = parts.texts.Get<components::UIText>(m_textEntity)) {
         title->text = shot.title;
         title->x = textX;
         title->y = kShotCaptionY + 34.0f;
@@ -1204,7 +1218,7 @@ void ArticleTransitionController::ApplyCourseIntroductionShot(
         title->visible = hasCaption;
         title->layer = 32;
     }
-    if (auto* detail = ctx.world.Get<components::UIText>(m_introductionDetailEntity)) {
+    if (auto* detail = parts.texts.Get<components::UIText>(m_introductionDetailEntity)) {
         detail->text = shot.detail;
         detail->style = graphics::TextStyle::BrowserSub();
         detail->style.fontFamily = "Kiwi Maru Medium";
@@ -1213,20 +1227,21 @@ void ArticleTransitionController::ApplyCourseIntroductionShot(
         detail->style.align = graphics::TextAlign::Left;
         detail->visible = hasCaption && !shot.detail.empty();
     }
-    ShowIntroductionSkipButton(ctx);
+    ShowIntroductionSkipButton(parts);
 }
 
 void ArticleTransitionController::FinishCourseIntroduction(
-    core::GameContext& ctx) {
+    ecs::World& world) {
+    const Parts parts(world);
     m_goalNoticePanel.Shutdown();
-    m_goalRoute.Shutdown(ctx.world);
-    m_articlePaper.Shutdown(ctx.world);
+    m_goalRoute.Shutdown(world);
+    m_articlePaper.Shutdown(world);
     const std::array<ecs::Entity, 6> introductionUi = {
         m_textEntity, m_progressTextEntity, m_captionTextEntity,
         m_introductionPanelEntity, m_introductionDetailEntity,
         m_introductionSkipEntity};
     for (ecs::Entity entity : introductionUi) {
-        if (auto* text = ctx.world.Get<components::UIText>(entity)) {
+        if (auto* text = parts.texts.Get<components::UIText>(entity)) {
             text->visible = false;
             text->opacity = 1.0f; // 紙が明るくなる途中で飛ばされた場合に戻す
         }
