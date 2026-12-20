@@ -1342,3 +1342,33 @@ endif()
 add_test(NAME frame_dt_clamp COMMAND test_frame_dt_clamp)
 
 wikigolf_add_debug_tests()
+
+# 紹介画像用に、記事HTMLからコース（記事テクスチャ・地形）をゲームと同じ手順で生成して書き出すツール（手動実行用）
+if(TARGET wiki_html AND EXISTS "${CMAKE_SOURCE_DIR}/tools/CoursePreviewDump.cpp")
+    add_executable(CoursePreviewDump EXCLUDE_FROM_ALL
+        tools/CoursePreviewDump.cpp
+        src/game/scenes/PageLinkSelector.cpp
+        src/game/systems/HtmlTerrainRules.cpp
+        src/game/systems/TerrainGenerator.cpp
+        src/game/systems/TerrainGeneratorLandforms.cpp
+        src/game/systems/TerrainGeneratorMesh.cpp
+        src/game/systems/TerrainGeneratorNoise.cpp
+        src/game/systems/TerrainGeneratorPlatforms.cpp
+        src/game/systems/TerrainGeneratorPostProcess.cpp
+        src/game/systems/TerrainLayoutRules.cpp
+        src/graphics/Mesh.cpp
+        src/graphics/TangentGenerator.cpp
+        src/graphics/WikiTextureGenerator.cpp
+        src/graphics/WikiTextureGeneratorHtml.cpp
+        src/graphics/WikiTextureGeneratorDecode.cpp
+        src/graphics/WikiTextureGeneratorLayout.cpp
+        src/graphics/WikiTextureGeneratorRendering.cpp)
+    target_include_directories(CoursePreviewDump PRIVATE src)
+    target_compile_definitions(CoursePreviewDump PRIVATE WIKIGOLF_HTML_COURSES=1
+        UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+    target_link_libraries(CoursePreviewDump PRIVATE wiki_html wikigolf_common
+        d3d11 d2d1 dwrite dxguid windowscodecs ole32 d3dcompiler)
+    if(MSVC)
+        target_compile_options(CoursePreviewDump PRIVATE /utf-8 /Zc:__cplusplus)
+    endif()
+endif()
