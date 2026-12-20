@@ -139,14 +139,6 @@ void LoadingScene::OnUpdate(core::GameContext &ctx) {
   if (triggerFade) {
     UpdateFade(ctx, dt);
   }
-
-  // ESCで強制スキップ
-  if (ctx.input.GetKeyDown(VK_ESCAPE)) {
-    LOG_INFO("LoadingScene", "Skip requested via ESC");
-    if (ctx.sceneManager && m_nextSceneFactory) {
-      ctx.sceneManager->ChangeScene(m_nextSceneFactory());
-    }
-  }
 }
 
 void LoadingScene::Render(core::GameContext &ctx) {
