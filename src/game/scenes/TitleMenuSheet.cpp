@@ -51,10 +51,8 @@ void TitleMenuSheet::Select(core::GameContext &ctx, int index, bool atMouse) {
   if (atMouse) {
     const auto mouse = ctx.input.GetMousePosition();
     float mx = static_cast<float>(mouse.x), my = static_cast<float>(mouse.y);
-    if (ctx.textRenderer) {
-      if (const auto *g = ctx.textRenderer->FindPerspectiveGroup(kSheetPerspectiveGroup)) {
-        g->Unproject(mx, my, mx, my);
-      }
+    if (const auto *g = ctx.textRenderer.FindPerspectiveGroup(kSheetPerspectiveGroup)) {
+      g->Unproject(mx, my, mx, my);
     }
     m_ringCx = mx;
     m_ringCy = my;
@@ -252,10 +250,8 @@ bool TitleMenuSheet::ContainsPointer(core::GameContext &ctx) const {
   }
   const auto mouse = ctx.input.GetMousePosition();
   float mx = static_cast<float>(mouse.x), my = static_cast<float>(mouse.y);
-  if (ctx.textRenderer) {
-    if (const auto *g = ctx.textRenderer->FindPerspectiveGroup(kSheetPerspectiveGroup)) {
-      g->Unproject(mx, my, mx, my);
-    }
+  if (const auto *g = ctx.textRenderer.FindPerspectiveGroup(kSheetPerspectiveGroup)) {
+    g->Unproject(mx, my, mx, my);
   }
   constexpr float kPad = 8.0f;
   if (mx >= kSheetLeft - kPad && mx <= kSheetLeft + kSheetWidth + kPad && my >= kSheetTop - kPad &&
@@ -263,9 +259,9 @@ bool TitleMenuSheet::ContainsPointer(core::GameContext &ctx) const {
     return true;
   }
 
-  if (m_previewTarget >= 0 && ctx.textRenderer) {
+  if (m_previewTarget >= 0) {
     float x, y, w, h, arrowY;
-    if (PreviewRect(*ctx.textRenderer, x, y, w, h, arrowY)) {
+    if (PreviewRect(ctx.textRenderer, x, y, w, h, arrowY)) {
       return mouse.x >= x && mouse.x <= x + w && mouse.y >= y && mouse.y <= y + h;
     }
   }

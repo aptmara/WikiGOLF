@@ -511,28 +511,21 @@ void SettingsScene::UpdateSafeModeConfirm(core::GameContext &ctx) {
       });
 
   if (apply) {
-    ctx.displaySettings->SetSafeMode(m_pendingSafeMode);
+    ctx.displaySettings.SetSafeMode(m_pendingSafeMode);
     game::systems::ContentFilter::Instance().SetSafeMode(m_pendingSafeMode);
     // 確定済みの距離は切り替え前の除外範囲で計算されているため使わない
     game::systems::WikiShortestPath::ClearProcessCaches();
-    if (ctx.audio) {
-      ctx.audio->PlaySE("se_shot_soft.mp3", game::sound_volume::kUiSoft);
-    }
+    ctx.audio.PlaySE("se_shot_soft.mp3", game::sound_volume::kUiSoft);
     HideSafeModeConfirm(ctx);
     RefreshDisplay(ctx);
   } else if (cancel) {
-    if (ctx.audio) {
-      ctx.audio->PlaySE("se_cancel.mp3", game::sound_volume::kCancel);
-    }
+    ctx.audio.PlaySE("se_cancel.mp3", game::sound_volume::kCancel);
     HideSafeModeConfirm(ctx);
   }
 }
 
 void SettingsScene::RefreshDisplay(core::GameContext &ctx) {
-  if (!ctx.displaySettings) {
-    return;
-  }
-  const auto &data = ctx.displaySettings->GetData();
+  const auto &data = ctx.displaySettings.GetData();
   const bool isBorderless = (data.mode == core::WindowMode::Borderless);
 
   auto setValue = [&](RowId id, const std::wstring &text) {
@@ -543,26 +536,26 @@ void SettingsScene::RefreshDisplay(core::GameContext &ctx) {
 
   setValue(RowId::WindowMode, FormatWindowMode(data.mode));
   setValue(RowId::Resolution, isBorderless
-                                  ? FormatResolution(ctx.displaySettings->GetCurrentWidth(),
-                                                     ctx.displaySettings->GetCurrentHeight())
+                                  ? FormatResolution(ctx.displaySettings.GetCurrentWidth(),
+                                                     ctx.displaySettings.GetCurrentHeight())
                                   : FormatResolution(data.windowedWidth, data.windowedHeight));
   setValue(RowId::GraphicsPreset,
            FormatGraphicsPreset(data.graphicsPreset,
-                                ctx.displaySettings->GetEffectiveGraphicsPreset()));
+                                ctx.displaySettings.GetEffectiveGraphicsPreset()));
   setValue(RowId::RenderScale, data.dlssEnabled
                                    ? FormatDlssQuality(data.renderScale)
                                    : FormatPercent(data.renderScale));
   setValue(RowId::VSync, FormatOnOff(data.vsync));
   setValue(RowId::FpsLimit, FormatFpsLimit(data.fpsLimit));
   const core::AntiAliasingMode antiAliasing =
-      ctx.displaySettings->GetAntiAliasingMode();
+      ctx.displaySettings.GetAntiAliasingMode();
   setValue(RowId::AntiAliasing, FormatAntiAliasing(antiAliasing));
   setValue(RowId::ShowFps, FormatOnOff(data.showFps));
   setValue(RowId::Gpu, FormatGpu(data.gpuAdapterName, ctx.graphics.GetAdapterName()));
   setValue(RowId::SafeMode, FormatOnOff(data.safeMode));
 
   if (auto *hint = ctx.world.Get<components::UIText>(m_antiAliasingHint)) {
-    const bool dlssAvailable = ctx.displaySettings->IsDlssAvailable();
+    const bool dlssAvailable = ctx.displaySettings.IsDlssAvailable();
     hint->text = DescribeAntiAliasing(antiAliasing, dlssAvailable);
     // 他の機能が無効になる・代替で動いている選択は注意色で目立たせる
     const bool isMsaa = antiAliasing == core::AntiAliasingMode::Msaa2 ||
@@ -583,25 +576,19 @@ void SettingsScene::RefreshDisplay(core::GameContext &ctx) {
 }
 
 void SettingsScene::OnUpdate(core::GameContext &ctx) {
-  if (!ctx.sceneManager || !ctx.displaySettings) {
-    return;
-  }
-
   if (m_confirmVisible) {
     UpdateSafeModeConfirm(ctx);
     return;
   }
 
   if (ctx.input.GetKeyDown(VK_ESCAPE)) {
-    if (ctx.audio) {
-      ctx.audio->PlaySE("se_cancel.mp3", game::sound_volume::kCancel);
-    }
-    ctx.sceneManager->PopScene();
+    ctx.audio.PlaySE("se_cancel.mp3", game::sound_volume::kCancel);
+    ctx.sceneManager.PopScene();
     return;
   }
 
   const bool isBorderless =
-      (ctx.displaySettings->GetData().mode == core::WindowMode::Borderless);
+      (ctx.displaySettings.GetData().mode == core::WindowMode::Borderless);
 
   // Borderless中は解像度がモニタ解像度に固定されるため矢印を無効化する。
   // UIButtonSystemはDisabled状態のボタンを触らないため、他モードへ戻した際は
@@ -644,7 +631,7 @@ void SettingsScene::OnUpdate(core::GameContext &ctx) {
         }
         const int direction = isNext ? 1 : -1;
         const int rowIndex = std::atoi(button.action.c_str() + 4);
-        auto *ds = ctx.displaySettings;
+        auto *ds = &ctx.displaySettings;
 
         switch (static_cast<RowId>(rowIndex)) {
         case RowId::WindowMode:
@@ -687,25 +674,19 @@ void SettingsScene::OnUpdate(core::GameContext &ctx) {
       });
 
   if (safeModeToggleRequested) {
-    if (ctx.audio) {
-      ctx.audio->PlaySE("se_shot_soft.mp3", game::sound_volume::kUiSoft);
-    }
-    ShowSafeModeConfirm(ctx, !ctx.displaySettings->GetData().safeMode);
+    ctx.audio.PlaySE("se_shot_soft.mp3", game::sound_volume::kUiSoft);
+    ShowSafeModeConfirm(ctx, !ctx.displaySettings.GetData().safeMode);
     return;
   }
 
   if (settingsChanged) {
-    if (ctx.audio) {
-      ctx.audio->PlaySE("se_shot_soft.mp3", game::sound_volume::kUiSoft);
-    }
+    ctx.audio.PlaySE("se_shot_soft.mp3", game::sound_volume::kUiSoft);
     RefreshDisplay(ctx);
   }
 
   if (closeRequested) {
-    if (ctx.audio) {
-      ctx.audio->PlaySE("se_cancel.mp3", game::sound_volume::kCancel);
-    }
-    ctx.sceneManager->PopScene();
+    ctx.audio.PlaySE("se_cancel.mp3", game::sound_volume::kCancel);
+    ctx.sceneManager.PopScene();
   }
 }
 

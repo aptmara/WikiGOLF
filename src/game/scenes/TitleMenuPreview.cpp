@@ -218,8 +218,8 @@ void TitleMenuSheet::UpdatePreview(core::GameContext &ctx, float dt, bool intera
   const auto mouse = ctx.input.GetMousePosition();
   bool onCard = false;
   float x = 0, y = 0, w = 0, h = 0, arrowY = 0;
-  if (m_previewTarget >= 0 && m_previewElapsed > 0.0f && ctx.textRenderer &&
-      PreviewRect(*ctx.textRenderer, x, y, w, h, arrowY)) {
+  if (m_previewTarget >= 0 && m_previewElapsed > 0.0f &&
+      PreviewRect(ctx.textRenderer, x, y, w, h, arrowY)) {
     onCard = mouse.x >= x && mouse.x <= x + w && mouse.y >= y && mouse.y <= y + h;
   }
 

@@ -71,7 +71,7 @@ void TitleScene::RenderOffscreen(core::GameContext &ctx) {
 }
 
 void TitleScene::Render(core::GameContext &ctx) {
-  if (m_state != TitleState::IntroVideo || !m_videoPlayer || !ctx.textRenderer) {
+  if (m_state != TitleState::IntroVideo || !m_videoPlayer) {
     return;
   }
 
@@ -80,13 +80,13 @@ void TitleScene::Render(core::GameContext &ctx) {
     return;
   }
 
-  ctx.textRenderer->BeginDraw();
-  D2D1_RECT_F rect = {0, 0, ctx.textRenderer->GetWidth(), ctx.textRenderer->GetHeight()};
-  ctx.textRenderer->RenderImage(srv, rect);
+  ctx.textRenderer.BeginDraw();
+  D2D1_RECT_F rect = {0, 0, ctx.textRenderer.GetWidth(), ctx.textRenderer.GetHeight()};
+  ctx.textRenderer.RenderImage(srv, rect);
   const float fade = std::clamp(m_introFadeTime / 0.35f, 0.0f, 1.0f);
   const float easedFade = fade * fade * (3.0f - 2.0f * fade);
-  ctx.textRenderer->FillFullScreenRect({0.0f, 0.0f, 0.0f, easedFade});
-  ctx.textRenderer->EndDraw();
+  ctx.textRenderer.FillFullScreenRect({0.0f, 0.0f, 0.0f, easedFade});
+  ctx.textRenderer.EndDraw();
 }
 
 /**
@@ -101,11 +101,9 @@ void TitleScene::OnExit(core::GameContext &ctx) {
   title_cinematic::TitleFrameCapture::Instance().EndTimeline(ctx);
 #endif
   if (m_state == TitleState::Flyover) ctx.input.SetMouseCursorVisible(true);
-  if (ctx.audio) {
-    ctx.audio->StopBGM();
-  }
+  ctx.audio.StopBGM();
   StopIntroAudio(ctx);
-  if (ctx.audio) ctx.audio->StopOneShot(kFlyoverAudioLabel);
+  ctx.audio.StopOneShot(kFlyoverAudioLabel);
   if (m_videoPlayer) {
     m_videoPlayer->Stop();
     m_videoPlayer.reset();
@@ -127,15 +125,11 @@ void TitleScene::OnExit(core::GameContext &ctx) {
   m_launchElapsed = 0.0f;
   m_menuTouch.reset();
   m_menuSheet.reset();
-  if (ctx.textRenderer) {
-    ctx.textRenderer->ClearPerspectiveGroup(title_menu::kSheetPerspectiveGroup);
-  }
+  ctx.textRenderer.ClearPerspectiveGroup(title_menu::kSheetPerspectiveGroup);
 }
 
 void TitleScene::StopIntroAudio(core::GameContext &ctx) {
-  if (ctx.audio) {
-    ctx.audio->StopOneShot(kIntroAudioLabel);
-  }
+  ctx.audio.StopOneShot(kIntroAudioLabel);
 }
 
 } // namespace game::scenes

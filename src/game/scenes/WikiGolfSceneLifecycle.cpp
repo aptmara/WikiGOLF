@@ -464,9 +464,7 @@ void WikiGolfScene::TransitionToPage(core::GameContext &ctx,
                            m_skyboxEntity, m_minimapController.get());
   }
 
-  if (ctx.audio) {
-    ctx.audio->PlaySE("se_warp.mp3", game::sound_volume::kWarp);
-  }
+  ctx.audio.PlaySE("se_warp.mp3", game::sound_volume::kWarp);
 }
 
 bool WikiGolfScene::CanReturnToPreviousPage(core::GameContext &ctx) const {
@@ -514,11 +512,11 @@ int WikiGolfScene::GetReturnToPreviousPagePenalty() const {
 }
 
 void WikiGolfScene::OpenPauseScene(core::GameContext &ctx) {
-  if (!ctx.sceneManager || m_phase != ScenePhase::Playing) {
+  if (m_phase != ScenePhase::Playing) {
     return;
   }
 
-  ctx.sceneManager->PushScene(std::make_unique<PauseScene>(
+  ctx.sceneManager.PushScene(std::make_unique<PauseScene>(
       !m_isTutorial && CanReturnToPreviousPage(ctx),
       GetReturnToPreviousPagePenalty(),
       [this](core::GameContext& innerCtx) { this->ReturnToPreviousPage(innerCtx); }));
@@ -539,10 +537,8 @@ void WikiGolfScene::OnExit(core::GameContext &ctx) {
   game::systems::WikiShortestPath::ClearProcessCaches();
 
   // シーン離脱時にゲーム中BGMとゴールジングルを停止
-  if (ctx.audio) {
-    ctx.audio->StopBGM();
-    ctx.audio->StopOneShot("GoalJingle");
-  }
+  ctx.audio.StopBGM();
+  ctx.audio.StopOneShot("GoalJingle");
 
   if (m_tutorialOverlay) {
     m_tutorialOverlay->Shutdown(ctx.world);

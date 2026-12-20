@@ -65,8 +65,8 @@ void DebugOverlay::Draw(core::GameContext &ctx, DebugTimeController &time) {
     return;
   }
 
-  const char *sceneName = ctx.sceneManager && ctx.sceneManager->Current()
-                              ? ctx.sceneManager->Current()->GetName()
+  const char *sceneName = ctx.sceneManager.Current()
+                              ? ctx.sceneManager.Current()->GetName()
                               : "NoScene";
   ImGui::Text("シーン: %s", sceneName);
   const auto *collisionEvents =
@@ -181,8 +181,8 @@ void DebugOverlay::DrawSceneSelector(core::GameContext &ctx,
   }
 
   const char *currentName =
-      ctx.sceneManager && ctx.sceneManager->Current()
-          ? ctx.sceneManager->Current()->GetName()
+      ctx.sceneManager.Current()
+          ? ctx.sceneManager.Current()->GetName()
           : "";
   const auto currentTarget = SceneTargetFromName(currentName);
   ImGui::BeginDisabled(!currentTarget.has_value());

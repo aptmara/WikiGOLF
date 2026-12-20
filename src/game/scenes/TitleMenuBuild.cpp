@@ -65,8 +65,8 @@ graphics::TextStyle MakeStyle(const char *family, float size, const XMFLOAT4 &co
 /** @brief 1 行の文字列の幅を測ります（測れなければ概算）。 */
 float MeasureWidth(core::GameContext &ctx, const std::wstring &text,
                    const graphics::TextStyle &style) {
-  if (ctx.textRenderer && ctx.textRenderer->IsValid()) {
-    const auto slots = ctx.textRenderer->MeasureCharacterSlots(text, style, 4000.0f);
+  if (ctx.textRenderer.IsValid()) {
+    const auto slots = ctx.textRenderer.MeasureCharacterSlots(text, style, 4000.0f);
     if (!slots.empty() && slots.size() == text.size()) {
       float l = slots.front().left, r = l;
       for (const auto &s : slots) {
@@ -110,17 +110,15 @@ void TitleMenuSheet::Build(core::GameContext &ctx, const CreateEntityFn &create,
   m_previewOnCard = false;
   m_previewLayoutValid = false;
 
-  if (ctx.textRenderer) {
-    graphics::UiPerspective tilt;
-    constexpr float kMargin = 48.0f;
-    tilt.bounds = {kSheetLeft - kMargin, kSheetTop - kMargin, kSheetLeft + kSheetWidth + kMargin,
-                   kSheetTop + kSheetHeight + kMargin};
-    tilt.originX = kSheetLeft + kSheetWidth * 0.5f;
-    tilt.originY = kSheetTop + kSheetHeight * 0.5f;
-    tilt.rotateYDeg = kSheetTiltDeg;
-    tilt.perspective = kSheetPerspective;
-    ctx.textRenderer->SetPerspectiveGroup(kSheetPerspectiveGroup, tilt);
-  }
+  graphics::UiPerspective tilt;
+  constexpr float kMargin = 48.0f;
+  tilt.bounds = {kSheetLeft - kMargin, kSheetTop - kMargin, kSheetLeft + kSheetWidth + kMargin,
+                 kSheetTop + kSheetHeight + kMargin};
+  tilt.originX = kSheetLeft + kSheetWidth * 0.5f;
+  tilt.originY = kSheetTop + kSheetHeight * 0.5f;
+  tilt.rotateYDeg = kSheetTiltDeg;
+  tilt.perspective = kSheetPerspective;
+  ctx.textRenderer.SetPerspectiveGroup(kSheetPerspectiveGroup, tilt);
 
   const RevealTiming sheetTiming{kIntroAnchor, 0.3f, 0.0f, 0.0f, true};
   const RevealTiming headingTiming{kIntroAnchor + 0.12f, 0.6f, -14.0f, 0.0f};
@@ -160,12 +158,12 @@ void TitleMenuSheet::Build(core::GameContext &ctx, const CreateEntityFn &create,
       ++layer;
     }
     float textHeight = -1.0f;
-    if (ctx.textRenderer && ctx.textRenderer->IsValid()) {
+    if (ctx.textRenderer.IsValid()) {
       float maxWidth = w;
       if (maxWidth <= 0.0f) {
         maxWidth = core::kVirtualScreenWidth;
       }
-      textHeight = ctx.textRenderer->MeasureTextHeight(text, style, maxWidth);
+      textHeight = ctx.textRenderer.MeasureTextHeight(text, style, maxWidth);
     }
     if (textHeight <= 0.0f) {
       textHeight = style.fontSize * 1.33f;

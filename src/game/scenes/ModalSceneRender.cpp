@@ -16,7 +16,7 @@ namespace game::scenes {
 
 void RenderModalScene(core::GameContext &ctx, const core::Scene &scene,
                       const DirectX::XMFLOAT4 &dimColor) {
-  if (!ctx.textRenderer || !ctx.textRenderer->IsValid()) {
+  if (!ctx.textRenderer.IsValid()) {
     return;
   }
 
@@ -31,19 +31,19 @@ void RenderModalScene(core::GameContext &ctx, const core::Scene &scene,
     return left->layer < right->layer;
   });
 
-  ctx.textRenderer->BeginDraw();
-  ctx.textRenderer->FillFullScreenRect(dimColor);
+  ctx.textRenderer.BeginDraw();
+  ctx.textRenderer.FillFullScreenRect(dimColor);
 
   for (const auto *text : texts) {
     const float width = text->width > 0.0f
                             ? text->width
-                            : ctx.textRenderer->GetWidth() - text->x;
+                            : ctx.textRenderer.GetWidth() - text->x;
     const float height = text->height > 0.0f
                              ? text->height
-                             : ctx.textRenderer->GetHeight() - text->y;
+                             : ctx.textRenderer.GetHeight() - text->y;
     const D2D1_RECT_F rect = D2D1::RectF(
         text->x, text->y, text->x + width, text->y + height);
-    ctx.textRenderer->RenderText(text->text, rect, text->style);
+    ctx.textRenderer.RenderText(text->text, rect, text->style);
   }
 
   ctx.world.Query<components::UIButton>().Each(
@@ -54,7 +54,7 @@ void RenderModalScene(core::GameContext &ctx, const core::Scene &scene,
         const D2D1_RECT_F buttonRect =
             D2D1::RectF(button.x, button.y, button.x + button.width,
                         button.y + button.height);
-        ctx.textRenderer->FillRect(buttonRect, button.GetCurrentColor());
+        ctx.textRenderer.FillRect(buttonRect, button.GetCurrentColor());
 
         auto style = button.textStyle;
         style.align = graphics::TextAlign::Center;
@@ -64,10 +64,10 @@ void RenderModalScene(core::GameContext &ctx, const core::Scene &scene,
             D2D1::RectF(button.x, button.y + verticalOffset,
                         button.x + button.width,
                         button.y + button.height - verticalOffset);
-        ctx.textRenderer->RenderText(button.label, textRect, style);
+        ctx.textRenderer.RenderText(button.label, textRect, style);
       });
 
-  ctx.textRenderer->EndDraw();
+  ctx.textRenderer.EndDraw();
 }
 
 } // namespace game::scenes

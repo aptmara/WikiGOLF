@@ -101,8 +101,8 @@ void TitleScene::UpdateFlyover(core::GameContext &ctx, float dt) {
   if (finished) {
     m_state = TitleState::MainMenu;
     // 導入を飛ばしたときは、導入用の風の音がメニューの曲に重なって残らないよう消す
-    if (m_cinematicDirector && m_cinematicDirector->WasSkipped() && ctx.audio) {
-      ctx.audio->FadeOutOneShot(kFlyoverAudioLabel, 0.5f);
+    if (m_cinematicDirector && m_cinematicDirector->WasSkipped()) {
+      ctx.audio.FadeOutOneShot(kFlyoverAudioLabel, 0.5f);
     }
   }
 }
@@ -117,18 +117,18 @@ void TitleScene::ExecuteLaunch(core::GameContext &ctx, PendingLaunch launch) {
     title_scene_detail::ResetStandardStartData(ctx, m_oniMode);
     auto loadingScene = std::make_unique<LoadingScene>(
         []() { return std::make_unique<WikiGolfScene>(false); });
-    ctx.sceneManager->ChangeScene(std::move(loadingScene));
+    ctx.sceneManager.ChangeScene(std::move(loadingScene));
     break;
   }
   case PendingLaunch::Daily: {
     title_scene_detail::ResetDailyChallengeStartData(ctx);
     auto loadingScene = std::make_unique<LoadingScene>(
         []() { return std::make_unique<WikiGolfScene>(false); });
-    ctx.sceneManager->ChangeScene(std::move(loadingScene));
+    ctx.sceneManager.ChangeScene(std::move(loadingScene));
     break;
   }
   case PendingLaunch::Tutorial:
-    ctx.sceneManager->ChangeScene(std::make_unique<WikiGolfScene>(true));
+    ctx.sceneManager.ChangeScene(std::make_unique<WikiGolfScene>(true));
     break;
   case PendingLaunch::None:
     break;
@@ -147,11 +147,11 @@ void TitleScene::HandleMenuAction(core::GameContext &ctx, const std::string &act
     return;
   }
   auto pushOver = [&](std::unique_ptr<core::Scene> scene) {
-    if (ctx.audio) ctx.audio->PlaySE("se_shot_soft.mp3", game::sound_volume::kUiSoft);
+    ctx.audio.PlaySE("se_shot_soft.mp3", game::sound_volume::kUiSoft);
     // 重ねた画面の間はタイトルの更新が止まるので、選択と輪を消しておく
     if (m_menuSheet) m_menuSheet->ResetHighlight(ctx);
     m_globeSpin.ReleaseGrab();
-    ctx.sceneManager->PushScene(std::move(scene));
+    ctx.sceneManager.PushScene(std::move(scene));
   };
 
   if (action == "new_game") {
@@ -170,8 +170,7 @@ void TitleScene::HandleMenuAction(core::GameContext &ctx, const std::string &act
         state->title = client.FetchRandomPageTitle();
         state->completed.store(true, std::memory_order_release);
       }).detach();
-      if (ctx.audio)
-        ctx.audio->PlaySE("se_shot_soft.mp3", game::sound_volume::kUiSoft);
+      ctx.audio.PlaySE("se_shot_soft.mp3", game::sound_volume::kUiSoft);
       m_popupTimer = 0.8f;
     } else {
       m_popupTimer = std::max(m_popupTimer, 0.8f);
@@ -179,16 +178,15 @@ void TitleScene::HandleMenuAction(core::GameContext &ctx, const std::string &act
   } else if (action == "oni_mode") {
     m_oniMode = !m_oniMode;
     if (m_menuSheet) m_menuSheet->SetNoHint(ctx, m_oniMode);
-    if (ctx.audio)
-      ctx.audio->PlaySE("se_shot_soft.mp3", game::sound_volume::kUiSoft);
+    ctx.audio.PlaySE("se_shot_soft.mp3", game::sound_volume::kUiSoft);
   } else if (action == "daily") {
-    if (ctx.audio) ctx.audio->PlaySE("se_shot_hard.mp3", game::sound_volume::kUiHard);
+    ctx.audio.PlaySE("se_shot_hard.mp3", game::sound_volume::kUiHard);
     startDailyChallenge = true;
   } else if (action == "tutorial") {
-    if (ctx.audio) ctx.audio->PlaySE("se_shot_hard.mp3", game::sound_volume::kUiHard);
+    ctx.audio.PlaySE("se_shot_hard.mp3", game::sound_volume::kUiHard);
     startTutorial = true;
   } else if (action == "course") {
-    if (ctx.audio) ctx.audio->PlaySE("se_shot_soft.mp3", game::sound_volume::kUiSoft);
+    ctx.audio.PlaySE("se_shot_soft.mp3", game::sound_volume::kUiSoft);
     m_state = TitleState::CourseSelect;
     SetMainMenuVisible(ctx, false);
     SetCourseSelectVisible(ctx, true);
@@ -206,7 +204,7 @@ void TitleScene::HandleMenuAction(core::GameContext &ctx, const std::string &act
   } else if (action == "exit") {
     exitGame = true;
   } else if (action == "feedback") {
-    if (ctx.audio) ctx.audio->PlaySE("se_shot_soft.mp3", game::sound_volume::kUiSoft);
+    ctx.audio.PlaySE("se_shot_soft.mp3", game::sound_volume::kUiSoft);
     ShellExecuteA(nullptr, "open",
                   "https://docs.google.com/forms/d/e/1FAIpQLSfWLEiK-PTaRcCkLC96uWThzZsgaZfn1CZ2SCJgcKT41T3CIA/viewform",
                   nullptr, nullptr, SW_SHOW);
@@ -236,7 +234,7 @@ void TitleScene::OnUpdate(core::GameContext &ctx) {
       debugData.par = 4;
       debugData.pathHistory = { "TitleScene", "CheatJumper" };
       debugData.isNewRecord = true;
-      ctx.sceneManager->ChangeScene(std::make_unique<ResultScene>(debugData));
+      ctx.sceneManager.ChangeScene(std::make_unique<ResultScene>(debugData));
       return;
   }
 
@@ -332,8 +330,7 @@ void TitleScene::OnUpdate(core::GameContext &ctx) {
     if (startConnectionCompleted && res != "Error" && !res.empty()) {
       LOG_INFO("TitleScene", "Wikipedia connection test passed. Title: {}",
                res);
-      if (ctx.audio)
-        ctx.audio->PlaySE("se_shot_hard.mp3", game::sound_volume::kUiHard);
+      ctx.audio.PlaySE("se_shot_hard.mp3", game::sound_volume::kUiHard);
       newGame = true;
     } else {
       if (startConnectionTimedOut) {
@@ -341,8 +338,7 @@ void TitleScene::OnUpdate(core::GameContext &ctx) {
       } else {
         LOG_WARN("TitleScene", "Wikipedia connection test failed.");
       }
-      if (ctx.audio)
-        ctx.audio->PlaySE("se_cancel.mp3", game::sound_volume::kCancel);
+      ctx.audio.PlaySE("se_cancel.mp3", game::sound_volume::kCancel);
       auto *ptxt = ctx.world.Get<components::UIText>(m_popupTextEntity);
       if (ptxt) {
         ptxt->text = title_scene_detail::kConnectionFailedMessage;
@@ -412,7 +408,7 @@ void TitleScene::OnUpdate(core::GameContext &ctx) {
       HandleMenuAction(ctx, action, startDailyChallenge, startTutorial, exitGame);
     }
     // 紙の外では、マウスで芝を押し倒したり木を揺らしたりできる
-    const bool onTop = !ctx.sceneManager || ctx.sceneManager->Current() == this;
+    const bool onTop = ctx.sceneManager.Current() == this;
     // 地球儀をつかんでいる間は、紙の上へ出ても回し続ける
     bool debugPointer = false;
 #ifdef WIKIGOLF_DEBUG_TOOLS
@@ -452,7 +448,7 @@ void TitleScene::OnUpdate(core::GameContext &ctx) {
   }
   if (exitGame) {
     StopIntroAudio(ctx);
-    ctx.shouldClose = true;
+    ctx.RequestQuit();
   }
 
   if (m_startConnectionChecking) {

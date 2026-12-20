@@ -1,4 +1,9 @@
 #include "src/core/GameContext.h"
+#include "src/audio/AudioSystem.h"
+#include "src/core/DisplaySettings.h"
+#include "src/core/SceneManager.h"
+#include "src/game/systems/PostProcessSystem.h"
+#include "src/graphics/TextRenderer.h"
 #include "src/core/Input.h"
 #include "src/core/Scene.h"
 #include "src/ecs/EntityOwner.h"
@@ -27,6 +32,16 @@ ResourceManager::ResourceManager(graphics::GraphicsDevice &device)
       m_shaderPool(graphics::Shader{}), m_audioPool(audio::AudioClip{}) {}
 
 } // namespace resources
+
+// GameContext が参照で持つ AudioSystem と TextRenderer は、このテストでは使わない。
+// 後始末だけが製品コードのリンクを要るので、空の実装で置き換える。
+namespace game::systems {
+AudioSystem::~AudioSystem() {}
+} // namespace game::systems
+
+namespace graphics {
+void TextRenderer::Shutdown() {}
+} // namespace graphics
 
 namespace {
 
@@ -152,7 +167,14 @@ int main() {
   ecs::World world;
   core::Input input;
   const core::FrameTime frameTime;
-  core::GameContext context(resources, world, graphics, input, frameTime);
+  game::systems::AudioSystem audio;
+  core::SceneManager sceneManager;
+  graphics::TextRenderer textRenderer;
+  game::systems::PostProcessSystem postProcess;
+  core::DisplaySettings displaySettings;
+  core::GameContext context(resources, world, graphics, input, frameTime, audio,
+                            sceneManager, textRenderer, postProcess,
+                            displaySettings);
   TestScene scene;
 
   const ecs::Entity externalEntity = world.CreateEntity();

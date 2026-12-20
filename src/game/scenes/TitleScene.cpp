@@ -47,8 +47,8 @@ void TitleScene::OnEnter(core::GameContext &ctx) {
     if (!m_videoPlayer->Initialize(ctx.graphics.GetDevice(), "Assets/videos/aptma_intro.mp4")) {
       LOG_ERROR("TitleScene", "Failed to load intro video");
       m_videoPlayer.reset();
-    } else if (ctx.audio) {
-      ctx.audio->PlayOneShotFile(kIntroAudioLabel, "Assets/videos/aptma_intro.mp4",
+    } else {
+      ctx.audio.PlayOneShotFile(kIntroAudioLabel, "Assets/videos/aptma_intro.mp4",
                                  title_scene_detail::kIntroAudioVolume);
     }
   }
@@ -64,9 +64,7 @@ void TitleScene::OnEnter(core::GameContext &ctx) {
       gen.LoadSeamlessSkyCubemapFromSideFile(
           ctx.graphics.GetDevice(), L"Assets/textures/skybox_default_px_1767953230432.png",
           data.sky);
-      if (ctx.audio) {
-        ctx.resource.LoadAudio("Assets/sounds/bgm_title.mp3");
-      }
+      ctx.resource.LoadAudio("Assets/sounds/bgm_title.mp3");
       ctx.resource.LoadModelTextures(systems::kGlobeLodModels[0]);
       LOG_INFO("TitleScene", "Async load finished");
     } catch (const std::exception &e) {

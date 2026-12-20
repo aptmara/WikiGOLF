@@ -442,22 +442,14 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
   postProcessSystem.ResetToDefaults();
   postProcessSystem.SetBloom(0.18f, 0.75f, 1.2f); // 常時ごく控えめなハイライトの発光にじみ
 
-  // ゲームコンテキスト
   core::FrameTime frameTime; // メインループだけが書く。シーンは ctx.frame で読む
-  core::GameContext ctx(resource, world, graphics, input, frameTime);
-  ctx.audio = &audioSystem;
-  ctx.textRenderer = &textRenderer;
-  ctx.displaySettings = &displaySettings;
-  ctx.postProcess = &postProcessSystem;
 
   // 実績システム（イベントバス経由でメインロジックと疎結合）
   game::systems::AchievementEventBus achievementEventBus;
   game::systems::AchievementManager achievementManager;
   // 体験版には実績がない。発行側はnullptrならイベントを送らない。
   if constexpr (!core::kTrialBuild) {
-    ctx.achievementEvents = &achievementEventBus;
-    ctx.achievements = &achievementManager;
-    achievementManager.Initialize(ctx.world, achievementEventBus);
+    achievementManager.Initialize(world, achievementEventBus);
   }
 
   // 同梱フォントを登録し、ゲーム中HUDの文字描画を環境依存にしない。山内陽
@@ -499,7 +491,15 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
 
   // シーンマネージャ初期化
   core::SceneManager sceneManager;
-  ctx.sceneManager = &sceneManager;
+
+  // ゲームコンテキスト（参照で持つものが全部揃ってから組み立てる）
+  core::GameContext ctx(resource, world, graphics, input, frameTime,
+                        audioSystem, sceneManager, textRenderer,
+                        postProcessSystem, displaySettings);
+  if constexpr (!core::kTrialBuild) {
+    ctx.achievementEvents = &achievementEventBus;
+    ctx.achievements = &achievementManager;
+  }
   sceneManager.ChangeScene(std::make_unique<game::scenes::TitleScene>());
 #ifdef WIKIGOLF_DEBUG_TOOLS
   // 計測用: 環境変数で起動直後のシーン移動と自動終了を指定できる
@@ -515,7 +515,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
   core::FramePacer framePacer;
   float fpsDisplaySmoothed = 0.0f; // 画面表示用の平滑化FPS（設定画面のFPS表示ON時）
 
-  while (msg.message != WM_QUIT && !ctx.shouldClose) {
+  while (msg.message != WM_QUIT && !ctx.QuitRequested()) {
     if (PeekMessage(&msg, nullptr, 0, 0, PM_REMOVE)) {
       TranslateMessage(&msg);
       DispatchMessage(&msg);
@@ -558,7 +558,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
           std::chrono::duration<float>(std::chrono::steady_clock::now() -
                                        debugLaunchedAt)
                   .count() >= debugAutoStart.exitAfterSeconds) {
-        ctx.shouldClose = true;
+        ctx.RequestQuit();
       }
 #endif
 
@@ -606,7 +606,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
           {
               PROFILE_SCOPE("Logic.UIButtonSystem");
               uiButtonSystem(
-                  ctx.input, ctx.textRenderer, sceneManager.Current(),
+                  ctx.input, &ctx.textRenderer, sceneManager.Current(),
                   ecs::EntitiesWith<game::components::UIButton>(ctx.world));
           }
 
@@ -667,7 +667,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
                   graphics::ScopedGpuTimer gpuTimer(graphics, "GPU.Meshes");
                   game::systems::PrepareRendering(ctx.world);
                   ecs::RunSystem(ctx.world, game::systems::RenderSystem,
-                                 ctx.graphics, ctx.resource, ctx.displaySettings,
+                                 ctx.graphics, ctx.resource, &ctx.displaySettings,
                                  frameTime.time);
               }
           }
@@ -737,7 +737,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
                   {
                       PROFILE_SCOPE("Render.UIBarGauge");
                       uiBarGaugeRenderSystem(
-                          ctx.textRenderer,
+                          &ctx.textRenderer,
                           ecs::EntitiesWith<const game::components::UIBarGauge>(ctx.world));
                   }
                   {
@@ -746,7 +746,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
                           frameTime.time,
                           ecs::EntitiesWith<const game::components::UIButton>(ctx.world));
                   }
-                  if (ctx.displaySettings && ctx.displaySettings->GetData().showFps) {
+                  if (ctx.displaySettings.GetData().showFps) {
                       PROFILE_SCOPE("Render.FpsOverlay");
                       const int fpsRounded = static_cast<int>(fpsDisplaySmoothed + 0.5f);
                       graphics::TextStyle fpsStyle = graphics::TextStyle::FPS();
@@ -808,17 +808,14 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
           paceFrame = !game::scenes::title_cinematic::TitleFrameCapture::Instance().IsActive();
 #endif
           if (paceFrame) {
-            int fpsLimit = 0;
-            if (ctx.displaySettings) {
-              fpsLimit = ctx.displaySettings->GetData().fpsLimit;
-            }
+            const int fpsLimit = ctx.displaySettings.GetData().fpsLimit;
             framePacer.Wait(fpsLimit);
           }
       }
     }
   }
 
-  // タイトル画面の「終了」は WM_CLOSE を経由せず shouldClose で抜けるため、
+  // タイトル画面の「終了」は WM_CLOSE を経由せず RequestQuit で抜けるため、
   // 重い後片付けより先に画面と音を止め、経路計算へ中断を要求する。
   game::systems::WikiShortestPath::RequestCancelAll();
   ShowWindow(hWnd, SW_HIDE);

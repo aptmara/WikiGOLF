@@ -82,7 +82,7 @@ void ResultRouteScene::BuildRoute(
     core::GameContext &ctx, Route &route,
     const std::vector<game::utils::ArticleVisit> &visits) {
   route = {};
-  if (!ctx.textRenderer || !ctx.textRenderer->IsValid()) return;
+  if (!ctx.textRenderer.IsValid()) return;
   float rowTop = 0;
   float rowHeight = 0;
   for (std::size_t i = 0; i < visits.size(); ++i) {
@@ -93,7 +93,7 @@ void ResultRouteScene::BuildRoute(
     Article article;
     article.title = visits[i].title;
     article.returned = visits[i].returned;
-    article.lines = WrapTitle(*ctx.textRenderer, core::ToWString(article.title));
+    article.lines = WrapTitle(ctx.textRenderer, core::ToWString(article.title));
     article.x = 156 + static_cast<float>(i % 3) * kColumnStep;
     article.y = rowTop;
     article.height = 16 + static_cast<float>(article.lines.size()) * kLineHeight;
@@ -128,7 +128,7 @@ void ResultRouteScene::OnUpdate(core::GameContext &ctx) {
   const float my = static_cast<float>(mouse.y);
   const bool clicked = ctx.input.GetMouseButtonDown(0);
   if (ctx.input.GetKeyDown(VK_ESCAPE) || (clicked && Contains(kClose, mx, my))) {
-    ctx.sceneManager->PopScene();
+    ctx.sceneManager.PopScene();
     return;
   }
   if (!ctx.input.GetMouseButton(0)) m_draggingRoute = -1;
@@ -168,8 +168,8 @@ void ResultRouteScene::OnUpdate(core::GameContext &ctx) {
 }
 
 void ResultRouteScene::Render(core::GameContext &ctx) {
-  if (!ctx.textRenderer || !ctx.textRenderer->IsValid()) return;
-  auto &renderer = *ctx.textRenderer;
+  if (!ctx.textRenderer.IsValid()) return;
+  auto &renderer = ctx.textRenderer;
   const auto mouse = ctx.input.GetMousePosition();
   const float mx = static_cast<float>(mouse.x);
   const float my = static_cast<float>(mouse.y);

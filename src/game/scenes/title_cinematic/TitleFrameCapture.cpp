@@ -216,7 +216,7 @@ void TitleFrameCapture::OnBeforePresent(core::GameContext &ctx) {
       m_sequenceMode || m_nextKeyframeIndex >= m_keyframeTimes.size();
   if (m_autoExit && keysFinished && m_timelineTime >= m_autoExitDuration) {
     EndTimeline(ctx);
-    ctx.shouldClose = true;
+    ctx.RequestQuit();
   }
 }
 

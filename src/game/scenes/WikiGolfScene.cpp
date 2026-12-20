@@ -145,7 +145,7 @@ bool WikiGolfScene::CheckCupIn(core::GameContext &ctx) {
         }
         // 黙って戻すと理由が分からないので、案内に出す。
         m_tutorialOverlay->NotifyWrongCupIn(
-            ctx.audio, ctx.world.GetGlobal<game::components::GolfGameState>(),
+            &ctx.audio, ctx.world.GetGlobal<game::components::GolfGameState>(),
             core::ToWString(hole->linkTarget));
         return true;
       }
@@ -210,22 +210,20 @@ bool WikiGolfScene::CheckCupIn(core::GameContext &ctx) {
       }
 
       // 音楽と効果音
-      if (ctx.audio) {
-        ctx.audio->PlaySE("se_cupin.mp3", game::sound_volume::kCupIn);
+      ctx.audio.PlaySE("se_cupin.mp3", game::sound_volume::kCupIn);
 
-        // お祝いジングルはカップイン1回につき1曲だけ流す（重ねると二重に聞こえる）。
-        // ゴール記事に入ったときは打数に関係なくゴール用の曲にする。
-        const char *jinglePath = "Assets/sounds/se_goal.mp3";
-        if (hole->isTarget) {
-          jinglePath = "Assets/sounds/se_holeInOne.mp3";
-          if (state->shotCount != 1) {
-            ctx.audio->PlaySE("se_shot_hard.mp3", game::sound_volume::kTargetReached); // ターゲット到達音
-          }
+      // お祝いジングルはカップイン1回につき1曲だけ流す（重ねると二重に聞こえる）。
+      // ゴール記事に入ったときは打数に関係なくゴール用の曲にする。
+      const char *jinglePath = "Assets/sounds/se_goal.mp3";
+      if (hole->isTarget) {
+        jinglePath = "Assets/sounds/se_holeInOne.mp3";
+        if (state->shotCount != 1) {
+          ctx.audio.PlaySE("se_shot_hard.mp3", game::sound_volume::kTargetReached); // ターゲット到達音
         }
-        // チュートリアルのリンク穴は演出なしですぐ遷移するので流さない
-        if (hole->isTarget || !m_isTutorial) {
-          ctx.audio->PlayJingleWithBgmDuck("GoalJingle", jinglePath);
-        }
+      }
+      // チュートリアルのリンク穴は演出なしですぐ遷移するので流さない
+      if (hole->isTarget || !m_isTutorial) {
+        ctx.audio.PlayJingleWithBgmDuck("GoalJingle", jinglePath);
       }
 
       // ターゲット到達時は超派手に追加演出
@@ -336,7 +334,7 @@ bool WikiGolfScene::CheckCupIn(core::GameContext &ctx) {
       }
 
       if (m_isTutorial) {
-        m_tutorialOverlay->NotifyLinkCupIn(ctx.audio);
+        m_tutorialOverlay->NotifyLinkCupIn(&ctx.audio);
         ClearTutorialFlagSamples(ctx);
         if (m_pageLoader) {
           std::vector<game::WikiLink> links = {
@@ -460,10 +458,8 @@ void WikiGolfScene::UpdateCupInCelebration(core::GameContext &ctx) {
   const CelebrationNext next = m_celebrationNext;
   m_celebrationNext = CelebrationNext::None;
   if (next == CelebrationNext::Result) {
-    if (ctx.sceneManager) {
-      ctx.sceneManager->ChangeScene(
-          std::make_unique<ResultScene>(m_pendingResultData));
-    }
+    ctx.sceneManager.ChangeScene(
+        std::make_unique<ResultScene>(m_pendingResultData));
     return;
   }
 

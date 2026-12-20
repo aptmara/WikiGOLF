@@ -99,15 +99,9 @@ void PauseScene::OnEnter(core::GameContext& ctx) {
 }
 
 void PauseScene::OnUpdate(core::GameContext& ctx) {
-  if (!ctx.sceneManager) {
-    return;
-  }
-
   if (ctx.input.GetKeyDown(VK_ESCAPE)) {
-    if (ctx.audio) {
-      ctx.audio->PlaySE("se_cancel.mp3", game::sound_volume::kCancel);
-    }
-    ctx.sceneManager->PopScene();
+    ctx.audio.PlaySE("se_cancel.mp3", game::sound_volume::kCancel);
+    ctx.sceneManager.PopScene();
     return;
   }
 
@@ -115,10 +109,8 @@ void PauseScene::OnUpdate(core::GameContext& ctx) {
     if (m_returnToPreviousPage) {
       m_returnToPreviousPage(ctx);
     }
-    if (ctx.audio) {
-      ctx.audio->PlaySE("se_warp.mp3", game::sound_volume::kWarp);
-    }
-    ctx.sceneManager->PopScene();
+    ctx.audio.PlaySE("se_warp.mp3", game::sound_volume::kWarp);
+    ctx.sceneManager.PopScene();
     return;
   }
 
@@ -130,10 +122,8 @@ void PauseScene::OnUpdate(core::GameContext& ctx) {
         }
 
         if (button.action == "resume") {
-          if (ctx.audio) {
-            ctx.audio->PlaySE("se_cancel.mp3", game::sound_volume::kCancel);
-          }
-          ctx.sceneManager->PopScene();
+          ctx.audio.PlaySE("se_cancel.mp3", game::sound_volume::kCancel);
+          ctx.sceneManager.PopScene();
           return;
         }
 
@@ -141,18 +131,14 @@ void PauseScene::OnUpdate(core::GameContext& ctx) {
           if (m_returnToPreviousPage) {
             m_returnToPreviousPage(ctx);
           }
-          if (ctx.audio) {
-            ctx.audio->PlaySE("se_warp.mp3", game::sound_volume::kWarp);
-          }
-          ctx.sceneManager->PopScene();
+          ctx.audio.PlaySE("se_warp.mp3", game::sound_volume::kWarp);
+          ctx.sceneManager.PopScene();
           return;
         }
 
         if (button.action == "goto_title") {
-          if (ctx.audio) {
-            ctx.audio->PlaySE("se_cancel.mp3", game::sound_volume::kCancelToTitle);
-          }
-          ctx.sceneManager->ResetToScene(std::make_unique<TitleScene>(TitleScene::Entry::ReturnToMenu));
+          ctx.audio.PlaySE("se_cancel.mp3", game::sound_volume::kCancelToTitle);
+          ctx.sceneManager.ResetToScene(std::make_unique<TitleScene>(TitleScene::Entry::ReturnToMenu));
         }
       });
 }

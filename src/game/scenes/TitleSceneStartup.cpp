@@ -73,9 +73,7 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
   const auto &tdata = data.terrain;
   StopIntroAudio(ctx);
 
-  if (ctx.audio) {
-    ctx.audio->PlayBGM("bgm_title.mp3", 0.5f);
-  }
+  ctx.audio.PlayBGM("bgm_title.mp3", 0.5f);
 
   // スカイボックスの生成
   m_skyboxEntity = CreateEntity(ctx.world);

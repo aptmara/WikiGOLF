@@ -37,9 +37,7 @@ using namespace game::components;
 using namespace DirectX;
 
 void ResultScene::OnExit(core::GameContext &ctx) {
-  if (ctx.audio) {
-    ctx.audio->StopBGM();
-  }
+  ctx.audio.StopBGM();
 
   // エンティティリストの一括破棄用ラムダ関数です。
   auto destroyVec = [&](auto &vec) {

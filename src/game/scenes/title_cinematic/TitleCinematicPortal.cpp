@@ -124,7 +124,7 @@ void TitleCinematicDirector::RenderPortal(core::GameContext &ctx) {
   m_biomes.Update(ctx, previewTime, originalPosition, camera->rotation);
   game::systems::PrepareRendering(ctx.world);
   ecs::RunSystem(ctx.world, game::systems::RenderPortalScene, ctx.graphics,
-                 ctx.resource, ctx.displaySettings, ctx.frame.time);
+                 ctx.resource, &ctx.displaySettings, ctx.frame.time);
   m_biomes.Update(ctx, t, originalPosition, camera->rotation);
   for (const auto &[renderer, visible] : hidden) {
     renderer->isVisible = visible;

@@ -403,9 +403,7 @@ void TitleScene::TryDebugCourseAutoStart(core::GameContext& ctx) {
 */
 void TitleScene::UpdateCourseSelect(core::GameContext& ctx) {
   if (ctx.input.GetKeyDown(VK_ESCAPE)) {
-    if (ctx.audio) {
-      ctx.audio->PlaySE("se_cancel.mp3", game::sound_volume::kCancel);
-    }
+    ctx.audio.PlaySE("se_cancel.mp3", game::sound_volume::kCancel);
     SetCourseSelectVisible(ctx, false);
     SetMainMenuVisible(ctx, true);
     m_state = TitleState::MainMenu;
@@ -519,7 +517,7 @@ void TitleScene::UpdateCourseSelect(core::GameContext& ctx) {
     if (!btn.visible || btn.state == components::ButtonState::Disabled) return;
     if (btn.state == components::ButtonState::Pressed && ctx.input.GetMouseButtonDown(0)) {
       if (btn.action == kActionClose) {
-        if (ctx.audio) ctx.audio->PlaySE("se_cancel.mp3", game::sound_volume::kCancel);
+        ctx.audio.PlaySE("se_cancel.mp3", game::sound_volume::kCancel);
         doClose = true;
       } else if (btn.action == kActionPasteStart) {
         std::wstring cb = ctx.input.GetClipboardText();
@@ -536,10 +534,10 @@ void TitleScene::UpdateCourseSelect(core::GameContext& ctx) {
         m_focusIndex = 2;
         m_readyToStart = false;
       } else if (btn.action == kActionCheck) {
-        if (ctx.audio) ctx.audio->PlaySE("se_shot_soft.mp3", game::sound_volume::kUiSoft);
+        ctx.audio.PlaySE("se_shot_soft.mp3", game::sound_volume::kUiSoft);
         RequestCourseCheck(ctx);
       } else if (btn.action == kActionStart && m_readyToStart) {
-        if (ctx.audio) ctx.audio->PlaySE("se_shot_hard.mp3", game::sound_volume::kUiHard);
+        ctx.audio.PlaySE("se_shot_hard.mp3", game::sound_volume::kUiHard);
         doStart = true;
       }
     }
@@ -573,7 +571,7 @@ void TitleScene::UpdateCourseSelect(core::GameContext& ctx) {
     LOG_INFO("TitleScene", "Starting game with Start: '{}', Goal: '{}'", title_scene_detail::ExtractWikiTitle(core::ToString(m_startString)), title_scene_detail::ExtractWikiTitle(core::ToString(m_goalString)));
 
     auto loadingScene = std::make_unique<LoadingScene>([]() { return std::make_unique<WikiGolfScene>(); });
-    ctx.sceneManager->ChangeScene(std::move(loadingScene));
+    ctx.sceneManager.ChangeScene(std::move(loadingScene));
   }
 }
 

@@ -22,10 +22,7 @@ namespace game::debug {
 using namespace scenes::title_menu;
 
 void DebugTitleInspector::DrawTab(core::GameContext &ctx) {
-  if (!ctx.sceneManager) {
-    return;
-  }
-  auto *scene = dynamic_cast<scenes::TitleScene *>(ctx.sceneManager->Current());
+  auto *scene = dynamic_cast<scenes::TitleScene *>(ctx.sceneManager.Current());
   if (!scene || !ImGui::BeginTabItem("タイトル")) {
     return;
   }
@@ -195,10 +192,10 @@ void DebugTitleInspector::DrawCamera(Director &director) {
 }
 
 void DebugTitleInspector::DrawLayout(core::GameContext &ctx, Director &director) {
-  if (!ctx.textRenderer || m_active) {
+  if (m_active) {
     return;
   }
-  const auto *current = ctx.textRenderer->FindPerspectiveGroup(kSheetPerspectiveGroup);
+  const auto *current = ctx.textRenderer.FindPerspectiveGroup(kSheetPerspectiveGroup);
   if (!current) {
     return;
   }
@@ -231,7 +228,7 @@ void DebugTitleInspector::DrawLayout(core::GameContext &ctx, Director &director)
   if (changed) {
     sheet.debugOffsetX = left - kSheetLeft;
     sheet.debugOffsetY = top - kSheetTop;
-    ctx.textRenderer->SetPerspectiveGroup(kSheetPerspectiveGroup, sheet);
+    ctx.textRenderer.SetPerspectiveGroup(kSheetPerspectiveGroup, sheet);
   }
   if (logo) {
     director.MeasureMenuLogo(ctx);

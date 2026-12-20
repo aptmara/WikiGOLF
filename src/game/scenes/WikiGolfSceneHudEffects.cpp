@@ -199,7 +199,7 @@ void WikiGolfScene::UpdateHudAndEffects(
         m_terrainSystem->UpdateSkyGlobes(
             ecs::EntitiesWith<const components::Transform, const components::Camera>(ctx.world),
             ecs::EntitiesWith<components::Transform, components::MeshRenderer>(ctx.world),
-            ctx.displaySettings, ctx.resource, dt);
+            &ctx.displaySettings, ctx.resource, dt);
     }
     {
       PROFILE_SCOPE("WikiGolf.ProceduralFlags");

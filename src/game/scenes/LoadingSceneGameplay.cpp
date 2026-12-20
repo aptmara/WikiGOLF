@@ -124,8 +124,7 @@ void LoadingScene::BuildGameplayPreloadQueue() {
       continue;
     std::string p = path;
     m_preloadTasks.emplace_back([p](core::GameContext &ctx) {
-      if (ctx.textRenderer)
-        ctx.textRenderer->LoadBitmapFromFile(p);
+      ctx.textRenderer.LoadBitmapFromFile(p);
     });
   }
 

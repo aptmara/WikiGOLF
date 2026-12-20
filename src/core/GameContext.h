@@ -2,6 +2,10 @@
 /**
  * @file GameContext.h
  * @brief シーンとメインループが共有するもの（リソース・ワールド・描画・入力など）の入れ物
+ * @details シーンは配線する場所なので GameContext を受け取ってよいが、システムやコントローラは
+ *          受け取らず、触るものだけを引数に書く。参照のメンバーはメインループが最初のシーンより前に
+ *          用意するもので、null にならない。ポインタのメンバー（実績）は体験版ビルドでは null になる。
+ *          時間は読み取り専用（実体はメインループが書く）、終了は RequestQuit で要求する。
 */
 
 #include "FrameTime.h"
@@ -38,24 +42,30 @@ struct GameContext {
   ecs::World &world;
   graphics::GraphicsDevice &graphics;
   core::Input &input;
-  game::systems::AudioSystem *audio = nullptr;
-  core::SceneManager *sceneManager = nullptr;
-  core::DisplaySettings *displaySettings = nullptr;
-  game::systems::AchievementEventBus *achievementEvents = nullptr; // 実績イベントの発行口
-  game::systems::AchievementManager *achievements = nullptr; // 実績の進捗参照用
-
-  // シーン遷移や終了リクエスト
-  bool shouldClose = false;
-
-  // 時間（実体はメインループが持つ。シーンは読むだけ）
-  const FrameTime &frame;
-
-  graphics::TextRenderer *textRenderer = nullptr; // テキスト・D2D描画
-  game::systems::PostProcessSystem *postProcess = nullptr; // 霧/色調補正/ビネット/ブルームのパラメータ
+  const FrameTime &frame; // 時間（実体はメインループが持つ。シーンは読むだけ）
+  game::systems::AudioSystem &audio;
+  core::SceneManager &sceneManager;
+  graphics::TextRenderer &textRenderer; // テキスト・D2D描画
+  game::systems::PostProcessSystem &postProcess; // 霧/色調補正/ビネット/ブルームのパラメータ
+  core::DisplaySettings &displaySettings;
+  game::systems::AchievementEventBus *achievementEvents = nullptr; // 実績イベントの発行口（体験版では null）
+  game::systems::AchievementManager *achievements = nullptr; // 実績の進捗参照用（体験版では null）
 
   GameContext(resources::ResourceManager &r, ecs::World &w,
-              graphics::GraphicsDevice &g, core::Input &i, const FrameTime &f)
-      : resource(r), world(w), graphics(g), input(i), frame(f) {}
+              graphics::GraphicsDevice &g, core::Input &i, const FrameTime &f,
+              game::systems::AudioSystem &a, core::SceneManager &s,
+              graphics::TextRenderer &t, game::systems::PostProcessSystem &p,
+              core::DisplaySettings &d)
+      : resource(r), world(w), graphics(g), input(i), frame(f), audio(a),
+        sceneManager(s), textRenderer(t), postProcess(p), displaySettings(d) {}
+
+  /** @brief ゲームの終了を要求する。メインループが次の周回の頭で QuitRequested() を見て抜ける。*/
+  void RequestQuit() { m_quitRequested = true; }
+  /** @brief 終了が要求されているか（メインループが読む）*/
+  bool QuitRequested() const { return m_quitRequested; }
+
+private:
+  bool m_quitRequested = false;
 };
 
 } // namespace core

@@ -69,9 +69,7 @@ void ResultScene::OnEnter(core::GameContext &ctx) {
   ctx.input.SetMouseCursorLocked(false);
 
   // BGMの再生を行います。
-  if (ctx.audio) {
-    ctx.audio->PlayBGM("bgm_title.mp3", 0.4f);
-  }
+  ctx.audio.PlayBGM("bgm_title.mp3", 0.4f);
 
   // 3Dビジュアル環境を生成します。
   LOG_INFO("ResultScene", "Creating Visual Environment...");
@@ -194,8 +192,7 @@ void ResultScene::OnUpdate(core::GameContext &ctx) {
     if (hover && !elem.isHovered) {
       elem.targetScale = 1.15f;
       elem.isHovered = true;
-      if (ctx.audio)
-        ctx.audio->PlaySE("se_shot_soft.mp3", game::sound_volume::kUiSoftQuiet);
+      ctx.audio.PlaySE("se_shot_soft.mp3", game::sound_volume::kUiSoftQuiet);
     } else if (!hover && elem.isHovered) {
       elem.targetScale = 1.0f;
       elem.isHovered = false;
@@ -229,7 +226,7 @@ void ResultScene::OnUpdate(core::GameContext &ctx) {
     // ボタンのクリック操作を処理します。
     if (btn && hover && ctx.input.GetMouseButtonDown(0)) {
       if (btn->action == "route") {
-        ctx.sceneManager->PushScene(std::make_unique<ResultRouteScene>(m_data));
+        ctx.sceneManager.PushScene(std::make_unique<ResultRouteScene>(m_data));
         return;
       }
       // プレイし直すボタンの処理を行います。
@@ -248,16 +245,16 @@ void ResultScene::OnUpdate(core::GameContext &ctx) {
           title_scene_detail::ResetDailyChallengeStartData(ctx);
           auto loadingScene = std::make_unique<LoadingScene>(
               []() { return std::make_unique<WikiGolfScene>(false); });
-          ctx.sceneManager->ChangeScene(std::move(loadingScene));
+          ctx.sceneManager.ChangeScene(std::move(loadingScene));
         } else {
           title_scene_detail::ResetStandardStartData(ctx, m_data.isOniMode);
-          ctx.sceneManager->ChangeScene(std::make_unique<WikiGolfScene>());
+          ctx.sceneManager.ChangeScene(std::make_unique<WikiGolfScene>());
         }
         return;
       }
       // タイトルへ戻るボタンの処理を行います。
       if (elem.text == L"Title Screen") {
-        ctx.sceneManager->ChangeScene(std::make_unique<TitleScene>(TitleScene::Entry::ReturnToMenu));
+        ctx.sceneManager.ChangeScene(std::make_unique<TitleScene>(TitleScene::Entry::ReturnToMenu));
         return;
       }
     }
@@ -269,10 +266,10 @@ void ResultScene::OnUpdate(core::GameContext &ctx) {
       title_scene_detail::ResetDailyChallengeStartData(ctx);
       auto loadingScene = std::make_unique<LoadingScene>(
           []() { return std::make_unique<WikiGolfScene>(false); });
-      ctx.sceneManager->ChangeScene(std::move(loadingScene));
+      ctx.sceneManager.ChangeScene(std::move(loadingScene));
     } else {
       title_scene_detail::ResetStandardStartData(ctx, m_data.isOniMode);
-      ctx.sceneManager->ChangeScene(std::make_unique<WikiGolfScene>());
+      ctx.sceneManager.ChangeScene(std::make_unique<WikiGolfScene>());
     }
     return;
   }

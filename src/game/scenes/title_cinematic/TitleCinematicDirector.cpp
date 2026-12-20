@@ -93,10 +93,8 @@ void TitleCinematicDirector::Initialize(core::GameContext &ctx,
   capture.RecordAudioEvent(0.0f, "Assets/sounds/title_flyover_wind.mp3", 0.65f);
 #endif
   Update(ctx, 0.0f);
-  if (ctx.audio) {
-    ctx.audio->PlayOneShotFile("title_flyover_wind",
-                               "Assets/sounds/title_flyover_wind.mp3", 0.65f);
-  }
+  ctx.audio.PlayOneShotFile("title_flyover_wind",
+                             "Assets/sounds/title_flyover_wind.mp3", 0.65f);
 }
 
 bool TitleCinematicDirector::Update(core::GameContext &ctx, float dt) {
@@ -249,9 +247,7 @@ void TitleCinematicDirector::UpdateAudioCues(core::GameContext &ctx,
                                              float previousTime, float t) {
   const auto fire = [&](float cueTime, const char *file, float volume) {
     if (previousTime < cueTime && t >= cueTime) {
-      if (ctx.audio) {
-        ctx.audio->PlaySE(file, volume);
-      }
+      ctx.audio.PlaySE(file, volume);
 #ifdef WIKIGOLF_DEBUG_TOOLS
       TitleFrameCapture::Instance().RecordAudioEvent(t + kLeadIn, file, volume);
 #endif
@@ -410,9 +406,7 @@ void TitleCinematicDirector::Shutdown(core::GameContext &ctx) {
   components::TitleGrassGust off{};
   off.active = false;
   ctx.world.SetGlobal(off);
-  if (ctx.postProcess) {
-    ctx.postProcess->ResetToDefaults();
-  }
+  ctx.postProcess.ResetToDefaults();
   m_owner.DestroyAll(ctx.world);
   for (auto mesh : m_dynamicMeshes) {
     ctx.resource.ReleaseDynamicMesh(mesh);

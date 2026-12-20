@@ -288,9 +288,6 @@ void TitleCinematicDirector::UpdateLensFlares(core::GameContext &ctx,
 
 void TitleCinematicDirector::UpdatePostProcess(core::GameContext &ctx,
                                                float t) {
-  if (!ctx.postProcess) {
-    return;
-  }
   const float dawnMix = 1.0f - Smooth(2.2f, 4.2f, t);
   const float endMix = Smooth(13.8f, 15.6f, t);
   const float globeTintAndBloom =
@@ -369,21 +366,18 @@ void TitleCinematicDirector::UpdatePostProcess(core::GameContext &ctx,
   const float bloomSpread =
       (1.40f + 0.35f * impactPulse) * (1.0f - endMix) + 1.25f * endMix;
 
-  ctx.postProcess->SetColorGrading(tint, 1.0f, sat, contrast);
-  ctx.postProcess->SetVignette(vignette, 0.74f, 0.48f);
-  ctx.postProcess->SetBloom(bloom, bloomThresh, bloomSpread);
-  ctx.postProcess->SetCinematicEffects(radialBlur, chroma);
+  ctx.postProcess.SetColorGrading(tint, 1.0f, sat, contrast);
+  ctx.postProcess.SetVignette(vignette, 0.74f, 0.48f);
+  ctx.postProcess.SetBloom(bloom, bloomThresh, bloomSpread);
+  ctx.postProcess.SetCinematicEffects(radialBlur, chroma);
 }
 
 void TitleCinematicDirector::ResetTitlePostProcess(core::GameContext &ctx) {
-  if (!ctx.postProcess) {
-    return;
-  }
-  ctx.postProcess->SetColorGrading({1.038f, 1.005f, 0.942f}, 1.0f, 1.07f,
+  ctx.postProcess.SetColorGrading({1.038f, 1.005f, 0.942f}, 1.0f, 1.07f,
                                    1.03f);
-  ctx.postProcess->SetVignette(0.18f, 0.75f, 0.48f);
-  ctx.postProcess->SetBloom(0.22f, 0.90f, 1.25f);
-  ctx.postProcess->SetCinematicEffects(0.0f, 0.0f);
+  ctx.postProcess.SetVignette(0.18f, 0.75f, 0.48f);
+  ctx.postProcess.SetBloom(0.22f, 0.90f, 1.25f);
+  ctx.postProcess.SetCinematicEffects(0.0f, 0.0f);
 }
 
 } // namespace game::scenes::title_cinematic

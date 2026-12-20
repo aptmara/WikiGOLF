@@ -112,7 +112,7 @@ void WikiGolfScene::UpdatePageLoaderAsync(core::GameContext &ctx) {
 */
 void WikiGolfScene::SetupTutorialOverlayAfterTransition(core::GameContext &ctx) {
   m_tutorialOverlay = std::make_unique<game::controllers::TutorialOverlayController>();
-  m_tutorialOverlay->Initialize(ctx.world, ctx.textRenderer);
+  m_tutorialOverlay->Initialize(ctx.world, &ctx.textRenderer);
   const auto tutorialPresentation =
       m_tutorialOverlay->GetPresentationPolicy();
   if (m_hud) {
@@ -200,7 +200,7 @@ bool WikiGolfScene::UpdateTransitionPhase(core::GameContext &ctx, float dt) {
     return m_pageLoader && m_pageLoader->StepBuildPageWithinFrameBudget(ctx, budget);
   };
   const auto transition = m_transitionController->Update(
-      ctx.input, ctx.graphics, ctx.resource, ctx.textRenderer, ctx.world, dt,
+      ctx.input, ctx.graphics, ctx.resource, &ctx.textRenderer, ctx.world, dt,
       build);
   if (transition.freeCursor) {
     ctx.input.SetMouseCursorVisible(true);
@@ -289,7 +289,7 @@ void WikiGolfScene::UpdateTutorialConnectionCheck(core::GameContext &ctx) {
     title_scene_detail::ResetStandardStartData(ctx);
     auto loadingScene = std::make_unique<LoadingScene>(
         []() { return std::make_unique<WikiGolfScene>(false); });
-    ctx.sceneManager->ChangeScene(std::move(loadingScene));
+    ctx.sceneManager.ChangeScene(std::move(loadingScene));
   } else {
     if (connectionTimedOut) {
       LOG_WARN("WikiGolf",
@@ -303,7 +303,7 @@ void WikiGolfScene::UpdateTutorialConnectionCheck(core::GameContext &ctx) {
           return std::make_unique<TitleScene>(
               title_scene_detail::kConnectionFailedMessage);
         });
-    ctx.sceneManager->ChangeScene(std::move(loadingScene));
+    ctx.sceneManager.ChangeScene(std::move(loadingScene));
   }
 }
 
@@ -376,7 +376,7 @@ bool WikiGolfScene::UpdateTutorialOverlay(core::GameContext &ctx,
   if (!m_isTutorial || !m_tutorialOverlay) return false;
   PROFILE_SCOPE("WikiGolf.TutorialOverlay");
   const auto tutorialResult = m_tutorialOverlay->Update(
-      ctx.input, ctx.frame.dt, ctx.audio, game::controllers::TutorialWorld(ctx.world),
+      ctx.input, ctx.frame.dt, &ctx.audio, game::controllers::TutorialWorld(ctx.world),
       m_cameraController.get(), m_clubController.get(), m_shotController.get(),
       m_minimapController.get());
   if (tutorialResult.closeMapView && m_minimapController) {
@@ -653,7 +653,7 @@ void WikiGolfScene::UpdateShotInput(core::GameContext &ctx,
       }
       const auto event = m_shotController->ProcessShot(ctx.frame.dt, state.canShoot, ctx.input,
                                                        state, shot, ballPosition);
-      game::controllers::ApplyShotInputFeedback(ctx.audio, ctx.achievementEvents, m_hud.get(),
+      game::controllers::ApplyShotInputFeedback(&ctx.audio, ctx.achievementEvents, m_hud.get(),
                                                     event, shot);
       if (event.shotFired) {
           state.canShoot = false;
@@ -723,7 +723,7 @@ void WikiGolfScene::LaunchPendingShot(core::GameContext &ctx,
                   ctx.world.Get<game::components::Transform>(m_ballEntity),
                   m_pendingShotDirection, m_clubController->GetCurrentClub());
               game::controllers::ApplyStruckBallFeedback(
-                  ctx.audio, game::systems::GetOrCreateGrassImpulseEvents(ctx.world),
+                  &ctx.audio, game::systems::GetOrCreateGrassImpulseEvents(ctx.world),
                   &m_timeOfDay, ctx.frame.time, struck);
           }
       }
@@ -767,9 +767,7 @@ void WikiGolfScene::StepPhysics(core::GameContext &ctx,
   }
   if (ecs::RunSystem(ctx.world, game::systems::MoveBalls,
                      dt * physicsTimeMultiplier)) {
-    if (ctx.audio) {
-      ecs::RunSystem(ctx.world, game::systems::PlayBallSounds, *ctx.audio);
-    }
+    ecs::RunSystem(ctx.world, game::systems::PlayBallSounds, ctx.audio);
     if (m_gameJuice) {
       ecs::RunSystem(ctx.world, game::systems::ShowBallEffects, *m_gameJuice);
     }
@@ -817,9 +815,7 @@ WikiGolfScene::BallStopTerrainResult WikiGolfScene::JudgeBallStopTerrain(
       }
       state.isOB = false;
 
-      if (ctx.audio) {
-          ctx.audio->PlaySE("se_OB.wav", game::sound_volume::kOutOfBounds);
-      }
+        ctx.audio.PlaySE("se_OB.wav", game::sound_volume::kOutOfBounds);
   } else {
       switch (state.currentMaterial) {
       case game::components::TerrainMaterial::Fairway:
@@ -858,9 +854,7 @@ WikiGolfScene::BallStopTerrainResult WikiGolfScene::JudgeBallStopTerrain(
           if (ballT) {
               ballT->position = state.lastShotPosition;
           }
-          if (ctx.audio) {
-              ctx.audio->PlaySE("se_OB.wav", game::sound_volume::kOutOfBounds);
-          }
+            ctx.audio.PlaySE("se_OB.wav", game::sound_volume::kOutOfBounds);
       }
   }
 
@@ -904,7 +898,7 @@ void WikiGolfScene::ShowTerrainResult(core::GameContext &ctx,
               }
           }
 
-          if (ctx.audio && !wasOB && !treatAsOB) {
+          if (!wasOB && !treatAsOB) {
               std::string seName = "";
               switch (state.currentMaterial) {
               case game::components::TerrainMaterial::Fairway:
@@ -923,7 +917,7 @@ void WikiGolfScene::ShowTerrainResult(core::GameContext &ctx,
               }
 
               if (!seName.empty()) {
-                  ctx.audio->PlaySE(seName, game::sound_volume::kTerrainLanding);
+                  ctx.audio.PlaySE(seName, game::sound_volume::kTerrainLanding);
               }
           }
       }

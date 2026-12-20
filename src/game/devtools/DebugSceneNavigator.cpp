@@ -50,20 +50,18 @@ public:
 
   void OnEnter(core::GameContext &ctx) override {
     ctx.world.Reset();
-    if (ctx.postProcess) {
-      ctx.postProcess->ResetToDefaults();
-    }
+    ctx.postProcess.ResetToDefaults();
     if (EntryTarget(m_target) == DebugSceneTarget::Loading) {
       game::scenes::title_scene_detail::ResetStandardStartData(ctx);
     }
   }
 
   void OnUpdate(core::GameContext &ctx) override {
-    if (m_requested || !ctx.sceneManager) {
+    if (m_requested) {
       return;
     }
     m_requested = true;
-    ctx.sceneManager->ChangeScene(CreateScene(m_target));
+    ctx.sceneManager.ChangeScene(CreateScene(m_target));
   }
 
 private:
@@ -76,16 +74,13 @@ private:
 void DebugSceneNavigator::Navigate(core::GameContext &ctx,
                                    DebugSceneTarget target,
                                    bool replaceCurrent) {
-  if (!ctx.sceneManager) {
-    return;
-  }
   if (RequiresCleanReset(target, replaceCurrent)) {
-    ctx.sceneManager->ResetToScene(
+    ctx.sceneManager.ResetToScene(
         std::make_unique<CleanSceneTransition>(target));
   } else if (!replaceCurrent) {
-    ctx.sceneManager->PushScene(CreateScene(target));
+    ctx.sceneManager.PushScene(CreateScene(target));
   } else {
-    ctx.sceneManager->ChangeScene(CreateScene(target));
+    ctx.sceneManager.ChangeScene(CreateScene(target));
   }
 }
 

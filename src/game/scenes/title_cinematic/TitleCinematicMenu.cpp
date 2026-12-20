@@ -83,8 +83,8 @@ void TitleCinematicDirector::CreateTitleLetterReveal(core::GameContext &ctx) {
   const float logoWidth = m_logoBaseW;
 
   std::vector<graphics::TextCharacterSlot> slots;
-  if (ctx.textRenderer && ctx.textRenderer->IsValid()) {
-    slots = ctx.textRenderer->MeasureCharacterSlots(logo.text, logo.style,
+  if (ctx.textRenderer.IsValid()) {
+    slots = ctx.textRenderer.MeasureCharacterSlots(logo.text, logo.style,
                                                     logoWidth);
   }
   if (slots.size() != logo.text.size()) {
@@ -145,8 +145,8 @@ void TitleCinematicDirector::MeasureMenuLogo(core::GameContext &ctx) {
     auto menuStyle = logo->style;
     menuStyle.fontSize = m_refs.logoMenuFontSize;
     menuStyle.align = graphics::TextAlign::Left;
-    if (ctx.textRenderer && ctx.textRenderer->IsValid()) {
-      const auto menuSlots = ctx.textRenderer->MeasureCharacterSlots(
+    if (ctx.textRenderer.IsValid()) {
+      const auto menuSlots = ctx.textRenderer.MeasureCharacterSlots(
           logo->text, menuStyle, 4000.0f);
       for (const auto &slot : menuSlots) {
         m_logoMenuTextW = std::max(m_logoMenuTextW, slot.left + slot.width);

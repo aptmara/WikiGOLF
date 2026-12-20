@@ -85,9 +85,7 @@ void WikiGolfScene::OnEnter(core::GameContext &ctx) {
                       {1.0f, 1.0f, 1.0f}); // 白で明ける
 
   PROFILE_SECTION(sections, "OnEnter.PlayBGM");
-  if (ctx.audio) {
-    ctx.audio->PlayBGM("bgm_game.mp3", 0.3f);
-  }
+  ctx.audio.PlayBGM("bgm_game.mp3", 0.3f);
 
   ctx.input.SetMouseCursorVisible(true);
   ctx.input.SetMouseCursorLocked(false);
@@ -529,7 +527,7 @@ void WikiGolfScene::OnEnter(core::GameContext &ctx) {
 
   PROFILE_SECTION(sections, "OnEnter.HUD");
   m_hud = std::make_unique<game::controllers::WikiGolfHUD>();
-  m_hud->Initialize(ctx.world, ctx.textRenderer);
+  m_hud->Initialize(ctx.world, &ctx.textRenderer);
 
   PROFILE_SECTION(sections, "OnEnter.ClubController");
   m_clubController = std::make_unique<game::controllers::ClubController>();

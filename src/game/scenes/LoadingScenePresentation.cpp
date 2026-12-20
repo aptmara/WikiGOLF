@@ -57,9 +57,9 @@ void LoadingScene::UpdateFade(core::GameContext &ctx, float dt) {
     m_loadedData.reset();
 
     // 次のシーンへ遷移
-    if (ctx.sceneManager && m_nextSceneFactory) {
+    if (m_nextSceneFactory) {
       LOG_INFO("LoadingScene", "Explosion finished, switching scene");
-      ctx.sceneManager->ChangeScene(m_nextSceneFactory());
+      ctx.sceneManager.ChangeScene(m_nextSceneFactory());
     }
   }
 }
