@@ -1,0 +1,44 @@
+name: Stage WikiGOLF v1.5.2 Windows build
+on:
+  push:
+    branches: [release-build/v1.5.2]
+    paths: ['.github/workflows/stage-windows-v1.5.2.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 9c9bba41e0bfd8deec3c167196a9c0697579be92
+          persist-credentials: false
+      - name: Hydrate required game data and build
+        run: |
+          git lfs pull --include="Assets/**" --exclude=""
+          if ($LASTEXITCODE -ne 0) { throw 'Git LFS pull failed' }
+          if ((Get-Item 'Assets/data/jawiki.linkgraph').Length -lt 1000000) { throw 'Missing article graph data' }
+          cmake -S . -B build-release -G 'Visual Studio 17 2022' -A x64 -DWIKIGOLF_STATIC_BUILD=ON -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DWIKIGOLF_LOG_WARNINGS_ONLY=ON -DWIKIGOLF_VERSION=1.5.2
+          if ($LASTEXITCODE -ne 0) { throw 'CMake configure failed' }
+          cmake --build build-release --config Release --target DX_GAME --parallel
+          if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+      - name: Verify and package release files
+        run: |
+          $out = 'build-release/Release'
+          $exe = Get-Item "$out/WikiGolf.exe"
+          if ($exe.Length -lt 100000 -or $exe.VersionInfo.FileVersion -notmatch '^1[.]5[.]2([., ]|$)') { throw 'Unexpected build version' }
+          if ((Get-Item "$out/Assets/data/jawiki.linkgraph").Length -ne (Get-Item 'Assets/data/jawiki.linkgraph').Length) { throw 'Release graph missing' }
+          $files = @(Get-Item "$out/WikiGolf.exe","$out/Assets","$out/licenses","$out/CREDITS.md")
+          $files += @(Get-ChildItem "$out" -Filter "*.dll")
+          Compress-Archive -Path $files.FullName -DestinationPath 'WikiGOLF_v1.5.2.zip'
+          Get-FileHash 'WikiGOLF_v1.5.2.zip' -Algorithm SHA256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WikiGOLF_v1.5.2-Windows
+          path: WikiGOLF_v1.5.2.zip
+          if-no-files-found: error
+          retention-days: 3
