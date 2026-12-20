@@ -70,26 +70,4 @@ inline DirectX::XMFLOAT3 CupInSparkleColor(int index) {
   return kPalette[index % (sizeof(kPalette) / sizeof(kPalette[0]))];
 }
 
-/** @brief ショット判定に対応した発光色を返します。*/
-inline DirectX::XMFLOAT3 ShotJudgeColor(GameJuiceSystem::JudgeType judge,
-                                         int index) {
-  switch (judge) {
-  case GameJuiceSystem::JudgeType::Special: {
-    static const DirectX::XMFLOAT3 kSpecial[] = {
-        {1.0f, 0.92f, 0.28f}, {0.45f, 0.95f, 1.0f},
-        {1.0f, 0.55f, 1.0f},  {0.85f, 1.0f, 0.45f},
-    };
-    return kSpecial[index % (sizeof(kSpecial) / sizeof(kSpecial[0]))];
-  }
-  case GameJuiceSystem::JudgeType::Great:
-    return {1.0f, 0.82f, 0.18f};
-  case GameJuiceSystem::JudgeType::Nice:
-    return {0.35f, 0.78f, 1.0f};
-  case GameJuiceSystem::JudgeType::Miss:
-    return {1.0f, 0.28f, 0.10f};
-  default:
-    return {1.0f, 0.86f, 0.42f};
-  }
-}
-
 } // namespace game::systems::juice_detail

@@ -144,18 +144,6 @@ public:
   void TriggerImpactEffect(const DirectX::XMFLOAT3 &position, float power,
                            JudgeType judge = JudgeType::None);
 
-  /**
-   * @brief ショット時の精度別パーティクルを発火
-   * @details ヒットストップとシェイクは即座に効く。粒子が出るのは次の Update の頭。
-   * @param position 発生位置
-   * @param direction ショット方向
-   * @param power ショットの強さ
-   * @param judge 判定タイプ
-*/
-  void TriggerShotEffect(const DirectX::XMFLOAT3 &position,
-                         const DirectX::XMFLOAT3 &direction, float power,
-                         JudgeType judge);
-
   // === マテリアルエフェクト ===
 
   /**
@@ -292,10 +280,9 @@ private:
 
   // --- 出現の予約（Trigger* で積み、Update の頭で world に出す） ---
   struct PendingEffect {
-    enum class Kind { Impact, Shot, Material, Ripple, Confetti };
+    enum class Kind { Impact, Material, Ripple, Confetti };
     Kind kind = Kind::Impact;
     DirectX::XMFLOAT3 position = {0.0f, 0.0f, 0.0f};
-    DirectX::XMFLOAT3 direction = {0.0f, 0.0f, 1.0f}; /**< Shot のみ */
     float power = 0.0f;  /**< power / strength / burstPower */
     float radius = 0.0f; /**< Ripple の baseRadius */
     JudgeType judge = JudgeType::None;
@@ -307,10 +294,6 @@ private:
   void SpawnImpactEffect(core::GameContext &ctx,
                          const DirectX::XMFLOAT3 &position, float power,
                          JudgeType judge);
-  void SpawnShotEffect(core::GameContext &ctx,
-                       const DirectX::XMFLOAT3 &position,
-                       const DirectX::XMFLOAT3 &direction, float power,
-                       JudgeType judge);
   void SpawnMaterialEffect(core::GameContext &ctx,
                            const DirectX::XMFLOAT3 &position,
                            game::components::TerrainMaterial material,

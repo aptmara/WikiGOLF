@@ -107,9 +107,6 @@ void GameJuiceSystem::SpawnPendingEffects(core::GameContext &ctx) {
     case PendingEffect::Kind::Impact:
       SpawnImpactEffect(ctx, e.position, e.power, e.judge);
       break;
-    case PendingEffect::Kind::Shot:
-      SpawnShotEffect(ctx, e.position, e.direction, e.power, e.judge);
-      break;
     case PendingEffect::Kind::Material:
       SpawnMaterialEffect(ctx, e.position, e.material, e.power);
       break;
