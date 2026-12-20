@@ -5,7 +5,6 @@
 
 #include "WikiTerrainSystem.h"
 #include "HtmlTerrainRegions.h"
-#include "../../core/GameContext.h"
 #include "../../core/Logger.h"
 #include "../../core/Profiler.h"
 #include "../../ecs/World.h"
@@ -143,7 +142,7 @@ void WikiTerrainSystem::BeginBuildField(
  * @brief 地形構築を1ステップ進めます。
  * @return 完了したら true
 */
-bool WikiTerrainSystem::StepBuildField(core::GameContext &ctx)
+bool WikiTerrainSystem::StepBuildField(ecs::World &world, resources::ResourceManager &resource)
 {
   PROFILE_SCOPE("StepBuildField");
   switch (m_buildPhase) {
@@ -180,21 +179,21 @@ bool WikiTerrainSystem::StepBuildField(core::GameContext &ctx)
     PROFILE_SCOPE("StepBuildField.CreatePhysics");
     using namespace game::components;
 
-    auto e = ctx.world.CreateEntity();
-    auto &transform = ctx.world.Add<Transform>(e);
+    auto e = world.CreateEntity();
+    auto &transform = world.Add<Transform>(e);
     transform.position = {0.0f, 0.0f, 0.0f};
 
-    auto &rb = ctx.world.Add<RigidBody>(e);
+    auto &rb = world.Add<RigidBody>(e);
     rb.isStatic      = true;
     rb.restitution   = m_terrainData->config.restitution;
     rb.rollingFriction = m_terrainData->config.friction;
 
-    auto &tc = ctx.world.Add<TerrainCollider>(e);
+    auto &tc = world.Add<TerrainCollider>(e);
     tc.data = m_terrainData;
 
     m_floorEntity = e;
     m_entities.push_back(e);
-    ctx.world.Add<TerrainObject>(e);
+    world.Add<TerrainObject>(e);
 
     m_buildPhase = BuildPhase::LoadTerrainAlbedo;
     m_buildProgress = 0.11f;
@@ -205,7 +204,7 @@ bool WikiTerrainSystem::StepBuildField(core::GameContext &ctx)
   case BuildPhase::LoadTerrainAlbedo: {
     PROFILE_SCOPE("StepBuildField.LoadTerrainAlbedo");
     m_buildAlbedoSRV =
-        ctx.resource.LoadTextureArraySRV("TerrainAlbedoArray",
+        resource.LoadTextureArraySRV("TerrainAlbedoArray",
                                          TerrainAlbedoTexturePaths());
     m_buildPhase = BuildPhase::LoadTerrainNormal;
     m_buildProgress = 0.12f;
@@ -215,7 +214,7 @@ bool WikiTerrainSystem::StepBuildField(core::GameContext &ctx)
   case BuildPhase::LoadTerrainNormal: {
     PROFILE_SCOPE("StepBuildField.LoadTerrainNormal");
     m_buildNormalSRV =
-        ctx.resource.LoadTextureArraySRV("TerrainNormalArray",
+        resource.LoadTextureArraySRV("TerrainNormalArray",
                                          TerrainNormalTexturePaths());
     m_buildPhase = BuildPhase::LoadTerrainShader;
     m_buildProgress = 0.13f;
@@ -224,7 +223,7 @@ bool WikiTerrainSystem::StepBuildField(core::GameContext &ctx)
 
   case BuildPhase::LoadTerrainShader: {
     PROFILE_SCOPE("StepBuildField.LoadTerrainShader");
-    m_buildTerrainShader = ctx.resource.LoadShader(
+    m_buildTerrainShader = resource.LoadShader(
         "Terrain", L"Assets/shaders/TerrainVS.hlsl", L"Assets/shaders/TerrainPS.hlsl");
     m_buildPhase = BuildPhase::LoadBasicShader;
     m_buildProgress = 0.14f;
@@ -233,7 +232,7 @@ bool WikiTerrainSystem::StepBuildField(core::GameContext &ctx)
 
   case BuildPhase::LoadBasicShader: {
     PROFILE_SCOPE("StepBuildField.LoadBasicShader");
-    m_buildBasicShader = ctx.resource.LoadShader(
+    m_buildBasicShader = resource.LoadShader(
         "Basic", L"Assets/shaders/BasicVS.hlsl", L"Assets/shaders/BasicPS.hlsl");
 
     m_buildTileIndex = 0;
@@ -329,14 +328,14 @@ bool WikiTerrainSystem::StepBuildField(core::GameContext &ctx)
 
     graphics::ComputeTangents(vertices, indices);
 
-    auto handle = ctx.resource.CreateDynamicMesh(
+    auto handle = resource.CreateDynamicMesh(
         "TerrainTile_" + std::to_string(tile.offsetY), vertices, indices);
 
-    auto e = ctx.world.CreateEntity();
-    auto &transform = ctx.world.Add<game::components::Transform>(e);
+    auto e = world.CreateEntity();
+    auto &transform = world.Add<game::components::Transform>(e);
     transform.position = {0.0f, 0.0f, 0.0f};
 
-    auto &mr     = ctx.world.Add<game::components::MeshRenderer>(e);
+    auto &mr     = world.Add<game::components::MeshRenderer>(e);
     mr.mesh      = handle;
     mr.shader    = m_buildTerrainShader;
     mr.color     = {1.0f, 1.0f, 1.0f, 1.0f};
@@ -360,14 +359,14 @@ bool WikiTerrainSystem::StepBuildField(core::GameContext &ctx)
       std::vector<graphics::Vertex> minimapVerts =
           TerrainLayoutRules::BuildMinimapTerrainGrid(
               vertices, resX, tileResZ, minimapIndices);
-      auto minimapHandle = ctx.resource.CreateDynamicMesh(
+      auto minimapHandle = resource.CreateDynamicMesh(
           "TerrainTileMinimap_" + std::to_string(tile.offsetY), minimapVerts,
           minimapIndices);
       mr.minimapMesh = minimapHandle;
     }
 
     m_entities.push_back(e);
-    ctx.world.Add<game::components::TerrainObject>(e);
+    world.Add<game::components::TerrainObject>(e);
 
     // Overlay用にキャッシュ保存
     TileMeshCache cache;
@@ -419,14 +418,14 @@ bool WikiTerrainSystem::StepBuildField(core::GameContext &ctx)
       ov[i].texCoord = {u, vLocal};
     }
 
-    auto ovHandle = ctx.resource.CreateDynamicMesh(
+    auto ovHandle = resource.CreateDynamicMesh(
         "TerrainTileOverlay_" + std::to_string(tile.offsetY), ov, cache.indices);
 
-    auto ovE = ctx.world.CreateEntity();
-    auto &ovT = ctx.world.Add<game::components::Transform>(ovE);
+    auto ovE = world.CreateEntity();
+    auto &ovT = world.Add<game::components::Transform>(ovE);
     ovT.position = {0.0f, 0.0f, 0.0f};
 
-    auto &ovMr     = ctx.world.Add<game::components::MeshRenderer>(ovE);
+    auto &ovMr     = world.Add<game::components::MeshRenderer>(ovE);
     ovMr.mesh      = ovHandle;
     ovMr.shader    = m_buildBasicShader;
     ovMr.color     = {1.0f, 1.0f, 1.0f, 1.0f};
@@ -449,14 +448,14 @@ bool WikiTerrainSystem::StepBuildField(core::GameContext &ctx)
       std::vector<graphics::Vertex> minimapOvVerts =
           TerrainLayoutRules::BuildMinimapOverlayQuad(
           m_buildFieldWidth, zTop, zBottom, flatY, minimapOvIndices);
-      auto minimapOvHandle = ctx.resource.CreateDynamicMesh(
+      auto minimapOvHandle = resource.CreateDynamicMesh(
           "TerrainTileOverlayMinimap_" + std::to_string(tile.offsetY),
           minimapOvVerts, minimapOvIndices);
       ovMr.minimapMesh = minimapOvHandle;
     }
 
     m_entities.push_back(ovE);
-    ctx.world.Add<game::components::TerrainObject>(ovE);
+    world.Add<game::components::TerrainObject>(ovE);
 
     float ovProgress = (float)(m_buildTileIndex + 1) / (float)(std::max<size_t>(1, m_buildTiles.size()));
     m_buildProgress = 0.60f + 0.30f * ovProgress;
@@ -467,7 +466,7 @@ bool WikiTerrainSystem::StepBuildField(core::GameContext &ctx)
   // 壁の生成
   case BuildPhase::CreateWalls: {
     PROFILE_SCOPE("StepBuildField.CreateWalls");
-    CreateWalls(ctx, m_buildFieldWidth, m_buildFieldDepth);
+    CreateWalls(world, resource, m_buildFieldWidth, m_buildFieldDepth);
     m_buildPhase   = BuildPhase::CreateBackdrop;
     m_buildProgress = 0.92f;
     return false;
@@ -481,9 +480,9 @@ bool WikiTerrainSystem::StepBuildField(core::GameContext &ctx)
           std::future_status::ready) {
         return false; // まだ完成していない
       }
-      CreateBackdropMeshes(ctx, m_backdropFuture.get());
+      CreateBackdropMeshes(world, resource, m_backdropFuture.get());
     }
-    CreateSkyGlobes(ctx, m_buildPageTitle);
+    CreateSkyGlobes(world, resource, m_buildPageTitle);
     m_buildPhase   = BuildPhase::CreateDecorations;
     m_buildProgress = 0.94f;
     return false;
@@ -492,7 +491,7 @@ bool WikiTerrainSystem::StepBuildField(core::GameContext &ctx)
   // 装飾の生成
   case BuildPhase::CreateDecorations: {
     PROFILE_SCOPE("StepBuildField.CreateDecorations");
-    CreateDecorations(ctx, m_buildFieldWidth, m_buildFieldDepth, m_biome);
+    CreateDecorations(world, resource, m_buildFieldWidth, m_buildFieldDepth, m_biome);
     m_buildPhase   = BuildPhase::CreateSurfaceGrass;
     m_buildProgress = 0.96f;
     return false;
@@ -500,7 +499,7 @@ bool WikiTerrainSystem::StepBuildField(core::GameContext &ctx)
 
   case BuildPhase::CreateSurfaceGrass: {
     PROFILE_SCOPE("StepBuildField.CreateSurfaceGrass");
-    CreateSurfaceGrass(ctx);
+    CreateSurfaceGrass(world);
     m_buildPhase   = BuildPhase::Done;
     m_buildProgress = 1.0f;
     m_tileMeshCaches.clear(); // メモリ解放

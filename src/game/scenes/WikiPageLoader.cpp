@@ -125,7 +125,7 @@ void WikiPageLoader::ClearGeneratedPageObjects(
     }
 
     if (m_terrainSystem) {
-        m_terrainSystem->Clear(ctx);
+        m_terrainSystem->Clear(ctx.world, ctx.resource);
     }
 
     if (ctx.world.IsAlive(m_startPinEntity)) {

@@ -5,7 +5,14 @@
 */
 
 #include "../../graphics/WikiTextureGenerator.h"
+#include "../../ecs/EntitiesWith.h"
 #include "../../resources/ResourceManager.h"
+#include "../components/Camera.h"
+#include "../components/GrassField.h"
+#include "../components/MeshRenderer.h"
+#include "../components/PhysicsComponents.h"
+#include "../components/Transform.h"
+#include "../components/WikiComponents.h"
 #include "../systems/TerrainBackdrop.h"
 #include "../systems/TerrainGenerator.h"
 #include <d3d11.h>
@@ -21,7 +28,11 @@
 #include <vector>
 
 namespace core {
-struct GameContext;
+class DisplaySettings;
+}
+
+namespace ecs {
+class World;
 }
 
 namespace ecs {
@@ -29,6 +40,13 @@ using Entity = unsigned int;
 }
 
 namespace game::systems {
+
+/** @brief UpdateSurfaceResponse の結果（踏み跡の入力と、着地したときの芝の揺れ）*/
+struct SurfaceResponse {
+  game::components::GrassTrampleInput input;
+  bool landed = false;
+  game::components::GrassImpulse landing;
+};
 
 /**
  * @brief Wiki地形システム
@@ -45,7 +63,7 @@ public:
   void SetTutorialMode(bool enabled) { m_tutorialMode = enabled; }
 
   /** @brief フィールドを再構築する（同期版 / 後方互換用）*/
-  void BuildField(core::GameContext &ctx, const std::string &pageTitle,
+  void BuildField(ecs::World &world, resources::ResourceManager &resource, const std::string &pageTitle,
                   const graphics::WikiTextureResult &textureResult,
                   float fieldWidth, float fieldDepth,
                   const std::vector<std::string> &pageCategories = {});
@@ -68,7 +86,7 @@ public:
    * @brief 構築を1ステップ進める（毎フレーム1回呼ぶ）
    * @return 完了したら true
 */
-  bool StepBuildField(core::GameContext &ctx);
+  bool StepBuildField(ecs::World &world, resources::ResourceManager &resource);
 
   /** @brief 構築進捗 (0.0-1.0)*/
   float GetBuildProgress() const { return m_buildProgress; }
@@ -77,7 +95,7 @@ public:
   const std::vector<ecs::Entity> &GetEntities() const { return m_entities; }
 
   /** @brief フィールドを全削除*/
-  void Clear(core::GameContext &ctx);
+  void Clear(ecs::World &world, resources::ResourceManager &resource);
 
   /** @brief 床のエンティティID取得（カメラターゲット用など）*/
   ecs::Entity GetFloorEntity() const { return m_floorEntity; }
@@ -100,10 +118,24 @@ public:
   float GetSceneryHeight(float x, float z) const;
 
   /** @brief ボールの位置・速度・接地を、芝の踏み跡の入力（GrassTrampleInput）へ渡す*/
-  void UpdateSurfaceResponse(core::GameContext &ctx, ecs::Entity ballEntity);
+  SurfaceResponse UpdateSurfaceResponse(
+      const game::components::Transform *ballTransform,
+      const game::components::RigidBody *ballBody,
+      const game::components::GolfGameState *state,
+      const game::components::GrassTrampleInput *previous) const;
+
+  /** @brief UpdateSurfaceResponse の結果を World へ書く（踏み跡の入力の置き換えと着地の揺れ）*/
+  static void ApplySurfaceResponse(ecs::World &world, float time,
+                                   const SurfaceResponse &response);
 
   /** @brief 空に浮かぶ地球儀をゆっくり自転・上下させる。*/
-  void UpdateSkyGlobes(core::GameContext &ctx, float dt);
+  void UpdateSkyGlobes(
+      const ecs::EntitiesWith<const game::components::Transform,
+                              const game::components::Camera> &cameras,
+      const ecs::EntitiesWith<game::components::Transform,
+                              game::components::MeshRenderer> &globes,
+      const core::DisplaySettings *displaySettings,
+      resources::ResourceManager &resource, float dt);
 
 private:
   std::vector<ecs::Entity> m_entities;
@@ -112,25 +144,27 @@ private:
   bool m_tutorialMode = false;
 
   /** @brief 床作成（同期版 / BuildFieldから呼ぶ）*/
-  void CreateFloor(core::GameContext &ctx,
+  void CreateFloor(ecs::World &world, resources::ResourceManager &resource,
                    const graphics::WikiTextureResult &result, float width,
                    float depth, const std::string &pageTitle,
                    const std::vector<std::string> &pageCategories);
 
   /**
    * @brief 外周壁エンティティを生成します。
-   * @param ctx ゲームコンテキスト
+   * @param world エンティティを作る World
+   * @param resource メッシュ・シェーダーなどの資源
    * @param width フィールド幅
    * @param depth フィールド奥行き
    */
-  void CreateWalls(core::GameContext &ctx, float width, float depth);
+  void CreateWalls(ecs::World &world, resources::ResourceManager &resource, float width, float depth);
 
   /**
    * @brief コース外側に見た目専用の山並みを配置します。
-   * @param ctx ゲームコンテキスト
+   * @param world エンティティを作る World
+   * @param resource メッシュ・シェーダーなどの資源
    * @param pageTitle 記事タイトル（山並みの形の種）
    */
-  void CreateBackdrop(core::GameContext &ctx, const std::string &pageTitle);
+  void CreateBackdrop(ecs::World &world, resources::ResourceManager &resource, const std::string &pageTitle);
 
   /**
    * @brief 山並みの種を確定し、地形の高さ取得で山並みを使うようにします。
@@ -141,18 +175,20 @@ private:
 
   /**
    * @brief 生成済みの山並みチャンクからメッシュとエンティティを作ります。
-   * @param ctx ゲームコンテキスト
+   * @param world エンティティを作る World
+   * @param resource メッシュ・シェーダーなどの資源
    * @param chunks BuildTerrainBackdrop の結果
    */
-  void CreateBackdropMeshes(core::GameContext &ctx,
+  void CreateBackdropMeshes(ecs::World &world, resources::ResourceManager &resource,
                             const std::vector<TerrainBackdropChunk> &chunks);
 
   /**
    * @brief 空に パズル地球儀をランダムに浮かべます（見た目専用）。
-   * @param ctx ゲームコンテキスト
+   * @param world エンティティを作る World
+   * @param resource メッシュ・シェーダーなどの資源
    * @param pageTitle 記事タイトル（配置の種）
    */
-  void CreateSkyGlobes(core::GameContext &ctx, const std::string &pageTitle);
+  void CreateSkyGlobes(ecs::World &world, resources::ResourceManager &resource, const std::string &pageTitle);
 
   struct SkyGlobe {
     ecs::Entity entity = 0;
@@ -169,33 +205,35 @@ private:
 
   /**
    * @brief 画像障害物エンティティを配置します。
-   * @param ctx ゲームコンテキスト
+   * @param world エンティティを作る World
+   * @param resource メッシュ・シェーダーなどの資源
    * @param result テクスチャ生成結果
    * @param fieldWidth フィールド幅
    * @param fieldDepth フィールド奥行き
    */
-  void CreateImageObstacles(core::GameContext &ctx,
+  void CreateImageObstacles(ecs::World &world, resources::ResourceManager &resource,
                             const graphics::WikiTextureResult &result,
                             float fieldWidth, float fieldDepth);
 
   /**
    * @brief 見出し段差エンティティを配置します。
-   * @param ctx ゲームコンテキスト
+   * @param world エンティティを作る World
+   * @param resource メッシュ・シェーダーなどの資源
    * @param result テクスチャ生成結果
    * @param fieldWidth フィールド幅
    * @param fieldDepth フィールド奥行き
    */
-  void CreateHeadingSteps(core::GameContext &ctx,
+  void CreateHeadingSteps(ecs::World &world, resources::ResourceManager &resource,
                           const graphics::WikiTextureResult &result,
                           float fieldWidth, float fieldDepth);
 
   /** @brief バイオーム別装飾オブジェクトを作成します。 */
-  void CreateDecorations(core::GameContext &ctx, float fieldWidth,
+  void CreateDecorations(ecs::World &world, resources::ResourceManager &resource, float fieldWidth,
                          float fieldDepth, Biome biome);
 
   /** @brief 地形から芝の元データ（GrassFieldSource）を作る */
-  void CreateSurfaceGrass(core::GameContext &ctx);
-  void ClearSurfaceGrass(core::GameContext &ctx);
+  void CreateSurfaceGrass(ecs::World &world);
+  void ClearSurfaceGrass(ecs::World &world);
 
   Biome m_biome = Biome::Grassland; /**< 現在のバイオーム*/
   uint32_t m_backdropSeed = 0;  /**< 延長地形の形の種*/

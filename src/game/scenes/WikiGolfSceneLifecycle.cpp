@@ -558,7 +558,7 @@ void WikiGolfScene::OnExit(core::GameContext &ctx) {
   }
 
   if (m_terrainSystem) {
-    m_terrainSystem->Clear(ctx);
+    m_terrainSystem->Clear(ctx.world, ctx.resource);
   }
 
   m_slopeVisualization.Shutdown(ctx.world);

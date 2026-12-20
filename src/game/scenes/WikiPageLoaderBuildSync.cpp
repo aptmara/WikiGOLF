@@ -241,7 +241,7 @@ PageLoadResult WikiPageLoader::BuildPageSync(
         if (!m_buildGameplayLinks.empty()) {
             terrainTexture.links = m_buildGameplayLinks;
         }
-        m_terrainSystem->BuildField(ctx, pageName, terrainTexture,
+        m_terrainSystem->BuildField(ctx.world, ctx.resource, pageName, terrainTexture,
                                     fieldWidth, fieldDepth, pageCategories);
         LOG_INFO("WikiPageLoader", "BuildPageSync terrain built elapsed={}ms",
                  ElapsedMs(terrainStartedAt));

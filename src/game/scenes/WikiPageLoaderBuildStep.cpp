@@ -297,7 +297,7 @@ bool WikiPageLoader::StepBuildPage(core::GameContext& ctx)
     {
         // インクリメンタルに1ステップ進める（毎フレーム）
         if (m_terrainSystem) {
-            bool done = m_terrainSystem->StepBuildField(ctx);
+            bool done = m_terrainSystem->StepBuildField(ctx.world, ctx.resource);
             float terrainProg = m_terrainSystem->GetBuildProgress();
             m_buildProgress = 0.68f + 0.17f * terrainProg;
             if (!done) {

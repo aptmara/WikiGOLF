@@ -7,6 +7,7 @@
 #include "CupInUtils.h"
 #include "../../core/GameContext.h"
 #include "../../core/Profiler.h"
+#include "../../ecs/EntitiesWith.h"
 #include "../../ecs/RunSystem.h"
 #include "../../ecs/World.h"
 #include "../components/Transform.h"
@@ -181,8 +182,22 @@ void WikiGolfScene::UpdateHudAndEffects(
     }
     if (m_terrainSystem) {
         PROFILE_SCOPE("WikiGolf.SurfaceResponse");
-        m_terrainSystem->UpdateSurfaceResponse(ctx, m_ballEntity);
-        m_terrainSystem->UpdateSkyGlobes(ctx, dt);
+        {
+            const ecs::EntitiesWith<const components::Transform,
+                                    const components::RigidBody> balls(ctx.world);
+            const bool ballAlive = ctx.world.IsAlive(m_ballEntity);
+            const auto response = m_terrainSystem->UpdateSurfaceResponse(
+                ballAlive ? balls.Get<const components::Transform>(m_ballEntity) : nullptr,
+                ballAlive ? balls.Get<const components::RigidBody>(m_ballEntity) : nullptr,
+                ctx.world.GetGlobal<components::GolfGameState>(),
+                ctx.world.GetGlobal<components::GrassTrampleInput>());
+            game::systems::WikiTerrainSystem::ApplySurfaceResponse(
+                ctx.world, ctx.time, response);
+        }
+        m_terrainSystem->UpdateSkyGlobes(
+            ecs::EntitiesWith<const components::Transform, const components::Camera>(ctx.world),
+            ecs::EntitiesWith<components::Transform, components::MeshRenderer>(ctx.world),
+            ctx.displaySettings, ctx.resource, dt);
     }
     {
       PROFILE_SCOPE("WikiGolf.ProceduralFlags");

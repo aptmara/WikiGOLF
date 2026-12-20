@@ -5,7 +5,6 @@
 
 #include "WikiTerrainSystem.h"
 #include "GrassFieldBuilder.h"
-#include "../../core/GameContext.h"
 #include "../../core/Logger.h"
 #include "../../ecs/World.h"
 #include "../components/GrassField.h"
@@ -13,9 +12,9 @@
 
 namespace game::systems {
 
-void WikiTerrainSystem::CreateSurfaceGrass(core::GameContext &ctx) {
+void WikiTerrainSystem::CreateSurfaceGrass(ecs::World &world) {
   PROFILE_SCOPE("WikiTerrain.BuildGrassField");
-  auto *source = ctx.world.GetGlobal<components::GrassFieldSource>();
+  auto *source = world.GetGlobal<components::GrassFieldSource>();
   const uint64_t version = source ? source->version + 1 : 1;
   components::GrassFieldSource next;
   next.version = version;
@@ -34,15 +33,15 @@ void WikiTerrainSystem::CreateSurfaceGrass(core::GameContext &ctx) {
                next.data->fieldResolutionZ);
     }
   }
-  ctx.world.SetGlobal(std::move(next));
+  world.SetGlobal(std::move(next));
 }
 
-void WikiTerrainSystem::ClearSurfaceGrass(core::GameContext &ctx) {
-  auto *source = ctx.world.GetGlobal<components::GrassFieldSource>();
+void WikiTerrainSystem::ClearSurfaceGrass(ecs::World &world) {
+  auto *source = world.GetGlobal<components::GrassFieldSource>();
   if (source && source->data) {
     components::GrassFieldSource cleared;
     cleared.version = source->version + 1;
-    ctx.world.SetGlobal(std::move(cleared));
+    world.SetGlobal(std::move(cleared));
   }
 }
 

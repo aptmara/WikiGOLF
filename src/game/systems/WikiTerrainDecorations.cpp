@@ -4,7 +4,6 @@
 */
 
 #include "WikiTerrainSystem.h"
-#include "../../core/GameContext.h"
 #include "../../core/Logger.h"
 #include "../../ecs/World.h"
 #include "../../resources/ResourceManager.h"
@@ -24,7 +23,7 @@ using namespace game::components;
 /**
  * @brief バイオームに応じた装飾オブジェクトを生成します。
 */
-void WikiTerrainSystem::CreateDecorations(core::GameContext &ctx,
+void WikiTerrainSystem::CreateDecorations(ecs::World &world, resources::ResourceManager &resource,
                                           float fieldWidth, float fieldDepth,
                                           Biome biome) {
   if (!m_terrainData) {
@@ -97,18 +96,18 @@ void WikiTerrainSystem::CreateDecorations(core::GameContext &ctx,
     return std::sqrt(dx * dx + dz * dz);
   };
 
-  auto basicShader = ctx.resource.LoadShader(
+  auto basicShader = resource.LoadShader(
       "Basic", L"Assets/shaders/BasicVS.hlsl", L"Assets/shaders/BasicPS.hlsl");
-  auto cylinderMesh = ctx.resource.LoadMesh("builtin/cylinder_smooth");
-  auto sphereMesh = ctx.resource.LoadMesh("builtin/sphere_smooth");
-  auto rockMesh = ctx.resource.LoadMesh("builtin/rock");
+  auto cylinderMesh = resource.LoadMesh("builtin/cylinder_smooth");
+  auto sphereMesh = resource.LoadMesh("builtin/sphere_smooth");
+  auto rockMesh = resource.LoadMesh("builtin/rock");
 
   int createdClusters = 0;
   auto createPiece = [&](resources::MeshHandle mesh, const XMFLOAT4 &color,
                          const XMFLOAT3 &position, const XMFLOAT3 &scale,
                          float pitch, float yaw, float roll) {
-    auto e = ctx.world.CreateEntity();
-    Transform &transform = ctx.world.Add<Transform>(e);
+    auto e = world.CreateEntity();
+    Transform &transform = world.Add<Transform>(e);
     transform.position = position;
     transform.scale = scale;
     XMVECTOR quat = XMQuaternionRotationRollPitchYaw(pitch, yaw, roll);
@@ -116,15 +115,15 @@ void WikiTerrainSystem::CreateDecorations(core::GameContext &ctx,
     XMStoreFloat4(&rotF, quat);
     transform.rotation = rotF;
 
-    auto &mr = ctx.world.Add<MeshRenderer>(e);
+    auto &mr = world.Add<MeshRenderer>(e);
     mr.mesh = mesh;
     mr.shader = basicShader;
     mr.color = color;
     // カメラとボールの間に入ったら、ロボットと同じドット状フェードで薄くする
     mr.usesDitherFade = true;
     m_entities.push_back(e);
-    ctx.world.Add<TerrainObject>(e);
-    auto &fade = ctx.world.Add<CameraOcclusionFade>(e);
+    world.Add<TerrainObject>(e);
+    auto &fade = world.Add<CameraOcclusionFade>(e);
     fade.group = static_cast<uint32_t>(createdClusters);
     fade.baseAlpha = color.w;
   };

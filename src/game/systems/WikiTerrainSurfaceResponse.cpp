@@ -4,7 +4,6 @@
  */
 
 #include "WikiTerrainSystem.h"
-#include "../../core/GameContext.h"
 #include "../../ecs/World.h"
 #include "../components/GrassField.h"
 #include "../components/PhysicsComponents.h"
@@ -17,18 +16,14 @@ namespace game::systems {
 
 using namespace game::components;
 
-void WikiTerrainSystem::UpdateSurfaceResponse(core::GameContext &ctx,
-                                              ecs::Entity ballEntity) {
-  GrassTrampleInput input;
+SurfaceResponse WikiTerrainSystem::UpdateSurfaceResponse(
+    const Transform *ballTransform, const RigidBody *ballBody,
+    const GolfGameState *state, const GrassTrampleInput *previousInput) const {
+  SurfaceResponse response;
+  GrassTrampleInput &input = response.input;
   const GrassTrampleInput previous =
-      ctx.world.GetGlobal<GrassTrampleInput>() ? *ctx.world.GetGlobal<GrassTrampleInput>()
-                                               : GrassTrampleInput{};
-  const auto *ballTransform = ctx.world.IsAlive(ballEntity)
-                                  ? ctx.world.Get<Transform>(ballEntity)
-                                  : nullptr;
+      previousInput ? *previousInput : GrassTrampleInput{};
   if (ballTransform) {
-    const auto *ballBody = ctx.world.Get<RigidBody>(ballEntity);
-    const auto *state = ctx.world.GetGlobal<GolfGameState>();
     input.position = ballTransform->position;
     if (ballBody) {
       input.velocity = {ballBody->velocity.x, ballBody->velocity.z};
@@ -43,14 +38,21 @@ void WikiTerrainSystem::UpdateSurfaceResponse(core::GameContext &ctx,
     }
     if (previous.airborne && !input.airborne && onGrass &&
         previous.fallSpeed >= kGrassLandingMinFallSpeed) {
-      GrassImpulse impulse;
-      impulse.kind = GrassImpulseKind::Landing;
-      impulse.position = ballTransform->position;
-      impulse.strength = GrassLandingStrength(previous.fallSpeed);
-      AddGrassImpulse(GetOrCreateGrassImpulseEvents(ctx.world), ctx.time, impulse);
+      response.landed = true;
+      response.landing.kind = GrassImpulseKind::Landing;
+      response.landing.position = ballTransform->position;
+      response.landing.strength = GrassLandingStrength(previous.fallSpeed);
     }
   }
-  ctx.world.SetGlobal(std::move(input));
+  return response;
+}
+
+void WikiTerrainSystem::ApplySurfaceResponse(ecs::World &world, float time,
+                                             const SurfaceResponse &response) {
+  if (response.landed) {
+    AddGrassImpulse(GetOrCreateGrassImpulseEvents(world), time, response.landing);
+  }
+  world.SetGlobal(response.input);
 }
 
 } // namespace game::systems
