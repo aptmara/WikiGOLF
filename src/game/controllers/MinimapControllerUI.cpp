@@ -33,11 +33,11 @@ using namespace game::components;
 /**
  * @brief ミニマップのUI表示用エンティティを生成します。
 */
-void MinimapController::InitializeUI(core::GameContext &ctx) {
+void MinimapController::InitializeUI(ecs::World &world) {
   if (!m_minimapRenderer) return;
 
-  m_minimapEntity = m_entityOwner.Create(ctx.world);
-  auto &ui = ctx.world.Add<UIImage>(m_minimapEntity);
+  m_minimapEntity = m_entityOwner.Create(world);
+  auto &ui = world.Add<UIImage>(m_minimapEntity);
   ui.textureSRV = m_minimapRenderer->GetSRV();
   ui.width = game::ui::kMinimapWidth;
   ui.height = game::ui::kMinimapHeight;
@@ -47,8 +47,8 @@ void MinimapController::InitializeUI(core::GameContext &ctx) {
   ui.visible = true;
   ui.layer = game::ui::kLayerMinimap;
 
-  m_mapViewportBoundsEntity = m_entityOwner.Create(ctx.world);
-  auto &viewportBounds = ctx.world.Add<UIText>(m_mapViewportBoundsEntity);
+  m_mapViewportBoundsEntity = m_entityOwner.Create(world);
+  auto &viewportBounds = world.Add<UIText>(m_mapViewportBoundsEntity);
   viewportBounds.text = L"";
   viewportBounds.style.bgColor = {0.05f, 0.35f, 1.0f, 0.08f};
   viewportBounds.style.borderColor = {0.05f, 0.45f, 1.0f, 1.0f};
@@ -58,8 +58,8 @@ void MinimapController::InitializeUI(core::GameContext &ctx) {
 
   constexpr float keyHintSize = 40.0f;
   constexpr float keyHintInset = 8.0f;
-  m_minimapKeyHintEntity = m_entityOwner.Create(ctx.world);
-  auto &keyHint = ctx.world.Add<UIImage>(m_minimapKeyHintEntity);
+  m_minimapKeyHintEntity = m_entityOwner.Create(world);
+  auto &keyHint = world.Add<UIImage>(m_minimapKeyHintEntity);
   keyHint = UIImage::Create("Assets/ui/keyboard_m.png",
                             ui.x + ui.width - keyHintSize - keyHintInset,
                             ui.y + ui.height - keyHintSize - keyHintInset);
@@ -73,8 +73,8 @@ void MinimapController::InitializeUI(core::GameContext &ctx) {
   // TextAlign::Center はその巨大な矩形の中央に文字を置いてしまう
   // （x,y を中心に置きたい単発グリフでは致命的にズレる）。width/height を
   // フォントサイズに明示することで、x,y を中心とした正しい配置にする。
-  m_minimapMarkerEntity = m_entityOwner.Create(ctx.world);
-  auto &marker = ctx.world.Add<UIText>(m_minimapMarkerEntity);
+  m_minimapMarkerEntity = m_entityOwner.Create(world);
+  auto &marker = world.Add<UIText>(m_minimapMarkerEntity);
   marker.text = L"●";
   marker.x = ui.x + ui.width * 0.5f - 10.0f;
   marker.y = ui.y + ui.height * 0.5f - 10.0f;
@@ -86,8 +86,8 @@ void MinimapController::InitializeUI(core::GameContext &ctx) {
   marker.layer = game::ui::kLayerMarker + 1;
   marker.visible = false;
 
-  m_minimapBallIconEntity = m_entityOwner.Create(ctx.world);
-  auto& ballIcon = ctx.world.Add<UIImage>(m_minimapBallIconEntity);
+  m_minimapBallIconEntity = m_entityOwner.Create(world);
+  auto& ballIcon = world.Add<UIImage>(m_minimapBallIconEntity);
   ballIcon = UIImage::Create("golf_ball_icon_transparent.png", marker.x, marker.y);
   ballIcon.width = 24.0f;
   ballIcon.height = 24.0f;
@@ -97,8 +97,8 @@ void MinimapController::InitializeUI(core::GameContext &ctx) {
   // 自ボール外側パルスサークル (○)
   // fontSizeが毎フレーム変化するため、width/heightもMinimapControllerMap.cpp側で
   // 同じ値に追従させる（幅0のまま任せると上のコメントの不具合が再発する）。
-  m_minimapPulseMarkerEntity = m_entityOwner.Create(ctx.world);
-  auto &pulseMarker = ctx.world.Add<UIText>(m_minimapPulseMarkerEntity);
+  m_minimapPulseMarkerEntity = m_entityOwner.Create(world);
+  auto &pulseMarker = world.Add<UIText>(m_minimapPulseMarkerEntity);
   pulseMarker.text = L"○";
   pulseMarker.x = marker.x;
   pulseMarker.y = marker.y;
@@ -112,8 +112,8 @@ void MinimapController::InitializeUI(core::GameContext &ctx) {
 
   // エイムピン(中クリックで設置した狙い所)用マーカー。
   // ターゲットホールの赤"P"と混同しないよう、色とグリフを変えている。
-  m_aimPinMarkerEntity = m_entityOwner.Create(ctx.world);
-  auto &aimPinMarker = ctx.world.Add<UIText>(m_aimPinMarkerEntity);
+  m_aimPinMarkerEntity = m_entityOwner.Create(world);
+  auto &aimPinMarker = world.Add<UIText>(m_aimPinMarkerEntity);
   aimPinMarker.text = L"◆";
   aimPinMarker.x = 0.0f;
   aimPinMarker.y = 0.0f;
@@ -126,10 +126,10 @@ void MinimapController::InitializeUI(core::GameContext &ctx) {
   aimPinMarker.visible = false;
 
   // ショット予測を右下マップへ重ねる（地形・ホールより前、ボールのアイコンより後ろ）。
-  m_guideOverlay.Initialize(ctx.world, game::ui::kLayerMarker);
+  m_guideOverlay.Initialize(world, game::ui::kLayerMarker);
 
-  m_holeHoverLabelEntity = m_entityOwner.Create(ctx.world);
-  auto &holeHover = ctx.world.Add<UIText>(m_holeHoverLabelEntity);
+  m_holeHoverLabelEntity = m_entityOwner.Create(world);
+  auto &holeHover = world.Add<UIText>(m_holeHoverLabelEntity);
   holeHover.text = L"";
   holeHover.width = 160.0f;
   holeHover.height = 28.0f;
@@ -155,8 +155,8 @@ void MinimapController::InitializeUI(core::GameContext &ctx) {
   m_flagFilterDropdownX = ui.x + ui.width - m_flagFilterDropdownWidth - 8.0f;
   m_flagFilterDropdownY = ui.y + 8.0f;
   m_flagFilterDropdownOpen = false;
-  m_flagFilterDropdownEntity = m_entityOwner.Create(ctx.world);
-  auto &dropdown = ctx.world.Add<UIText>(m_flagFilterDropdownEntity);
+  m_flagFilterDropdownEntity = m_entityOwner.Create(world);
+  auto &dropdown = world.Add<UIText>(m_flagFilterDropdownEntity);
   dropdown.x = m_flagFilterDropdownX;
   dropdown.y = m_flagFilterDropdownY;
   dropdown.width = m_flagFilterDropdownWidth;
@@ -177,8 +177,8 @@ void MinimapController::InitializeUI(core::GameContext &ctx) {
     const float toggleX = toggleStartX;
     const float toggleY =
         toggleStartY + static_cast<float>(i) * (toggleHeight + rowGap);
-    const ecs::Entity toggleEntity = m_entityOwner.Create(ctx.world);
-    auto &toggle = ctx.world.Add<UIText>(toggleEntity);
+    const ecs::Entity toggleEntity = m_entityOwner.Create(world);
+    auto &toggle = world.Add<UIText>(toggleEntity);
     toggle.x = toggleX;
     toggle.y = toggleY;
     toggle.width = toggleWidth;
@@ -194,13 +194,14 @@ void MinimapController::InitializeUI(core::GameContext &ctx) {
         {toggleEntity, toggleX, toggleY, toggleWidth, toggleHeight, i,
          kFilterLabels[i]});
   }
-  UpdateFlagFilterToggles(ctx);
+  UpdateFlagFilterToggles(ecs::EntitiesWith<UIText>(world),
+                          world.GetGlobal<GolfGameState>());
 
   // 着弾点プレビュー: ばらつき範囲円(大きな薄い○) + 中心マーカー
   // (width/height未設定だとCenter揃えが画面右端方向にズレるため明示する。
   //  ばらつき円はfontSizeが毎フレーム変わるのでMinimapControllerMap.cpp側で追従させる)
-  m_landingPreviewRangeEntity = m_entityOwner.Create(ctx.world);
-  auto &landingRange = ctx.world.Add<UIText>(m_landingPreviewRangeEntity);
+  m_landingPreviewRangeEntity = m_entityOwner.Create(world);
+  auto &landingRange = world.Add<UIText>(m_landingPreviewRangeEntity);
   landingRange.text = L"○";
   landingRange.width = 40.0f;
   landingRange.height = 40.0f;
@@ -209,8 +210,8 @@ void MinimapController::InitializeUI(core::GameContext &ctx) {
   landingRange.layer = game::ui::kLayerMarker;
   landingRange.visible = false;
 
-  m_landingPreviewCenterEntity = m_entityOwner.Create(ctx.world);
-  auto &landingCenter = ctx.world.Add<UIText>(m_landingPreviewCenterEntity);
+  m_landingPreviewCenterEntity = m_entityOwner.Create(world);
+  auto &landingCenter = world.Add<UIText>(m_landingPreviewCenterEntity);
   landingCenter.text = L"⛳";
   landingCenter.width = 22.0f;
   landingCenter.height = 22.0f;
@@ -221,8 +222,8 @@ void MinimapController::InitializeUI(core::GameContext &ctx) {
   landingCenter.visible = false;
 
   // ズームインジケーター背景の生成（マップビューでのズーム率表示用）
-  m_mapZoomIndicatorBg = m_entityOwner.Create(ctx.world);
-  auto &zoomBg = ctx.world.Add<UIText>(m_mapZoomIndicatorBg);
+  m_mapZoomIndicatorBg = m_entityOwner.Create(world);
+  auto &zoomBg = world.Add<UIText>(m_mapZoomIndicatorBg);
   zoomBg.x = game::ui::kMinimapX + 10.0f;
   zoomBg.y = game::ui::kMinimapY + 10.0f;
   zoomBg.width = 65.0f;
@@ -235,8 +236,8 @@ void MinimapController::InitializeUI(core::GameContext &ctx) {
   zoomBg.layer = game::ui::kLayerMinimap + 2;
 
   // ズームインジケーターテキストの生成（現在のズーム倍率をテキスト表示）
-  m_mapZoomIndicatorText = m_entityOwner.Create(ctx.world);
-  auto &zoomTxt = ctx.world.Add<UIText>(m_mapZoomIndicatorText);
+  m_mapZoomIndicatorText = m_entityOwner.Create(world);
+  auto &zoomTxt = world.Add<UIText>(m_mapZoomIndicatorText);
   zoomTxt.text = L"x1.00";
   zoomTxt.x = zoomBg.x + 5.0f;
   zoomTxt.y = zoomBg.y + 2.0f;
@@ -253,8 +254,8 @@ void MinimapController::InitializeUI(core::GameContext &ctx) {
   zoomTxt.layer = game::ui::kLayerMinimap + 3;
 
   // マウス位置のワールド座標表示テキストの生成
-  m_mapCoordText = m_entityOwner.Create(ctx.world);
-  auto &coordTxt = ctx.world.Add<UIText>(m_mapCoordText);
+  m_mapCoordText = m_entityOwner.Create(world);
+  auto &coordTxt = world.Add<UIText>(m_mapCoordText);
   coordTxt.text = L"";
   coordTxt.style = graphics::TextStyle::Guide();
   coordTxt.style.fontSize = 12.0f;
@@ -263,8 +264,8 @@ void MinimapController::InitializeUI(core::GameContext &ctx) {
   coordTxt.layer = game::ui::kLayerMinimap + 2;
 
   // マウス位置とボールの距離表示テキストの生成
-  m_mapDistanceText = m_entityOwner.Create(ctx.world);
-  auto &distTxt = ctx.world.Add<UIText>(m_mapDistanceText);
+  m_mapDistanceText = m_entityOwner.Create(world);
+  auto &distTxt = world.Add<UIText>(m_mapDistanceText);
   distTxt.text = L"";
   distTxt.style = graphics::TextStyle::Guide();
   distTxt.style.fontSize = 12.0f;
@@ -273,8 +274,8 @@ void MinimapController::InitializeUI(core::GameContext &ctx) {
   distTxt.layer = game::ui::kLayerMinimap + 2;
 
   // 操作ヘルプパネル背景の生成
-  m_mapHelpPanelBg = m_entityOwner.Create(ctx.world);
-  auto &helpBg = ctx.world.Add<UIText>(m_mapHelpPanelBg);
+  m_mapHelpPanelBg = m_entityOwner.Create(world);
+  auto &helpBg = world.Add<UIText>(m_mapHelpPanelBg);
   helpBg.x = (core::kVirtualScreenWidth - game::ui::kMapHelpPanelW) * 0.5f;
   helpBg.y = (core::kVirtualScreenHeight - game::ui::kMapHelpPanelH) * 0.5f;
   helpBg.width = game::ui::kMapHelpPanelW;
@@ -287,8 +288,8 @@ void MinimapController::InitializeUI(core::GameContext &ctx) {
   helpBg.layer = game::ui::kLayerOverlay;
 
   // 操作ヘルプタイトルテキストの生成
-  m_mapHelpTitle = m_entityOwner.Create(ctx.world);
-  auto &helpTitle = ctx.world.Add<UIText>(m_mapHelpTitle);
+  m_mapHelpTitle = m_entityOwner.Create(world);
+  auto &helpTitle = world.Add<UIText>(m_mapHelpTitle);
   helpTitle.text = L"操作ガイド - マップビュー";
   helpTitle.x = helpBg.x;
   helpTitle.y = helpBg.y + 15.0f;
@@ -320,8 +321,8 @@ void MinimapController::InitializeUI(core::GameContext &ctx) {
   float startY = helpBg.y + 55.0f;
   float lineSpacing = 22.0f;
   for (size_t i = 0; i < helpTexts.size(); ++i) {
-    auto e = m_entityOwner.Create(ctx.world);
-    auto &line = ctx.world.Add<UIText>(e);
+    auto e = m_entityOwner.Create(world);
+    auto &line = world.Add<UIText>(e);
     line.text = helpTexts[i];
     line.x = helpBg.x + 25.0f;
     line.y = startY + i * lineSpacing;
@@ -340,8 +341,8 @@ void MinimapController::InitializeUI(core::GameContext &ctx) {
   }
 
   // マップビュー突入時の簡易操作ヒント下部バー背景の生成
-  m_mapOpenHintBg = m_entityOwner.Create(ctx.world);
-  auto &openBg = ctx.world.Add<UIText>(m_mapOpenHintBg);
+  m_mapOpenHintBg = m_entityOwner.Create(world);
+  auto &openBg = world.Add<UIText>(m_mapOpenHintBg);
   openBg.x = 120.0f;
   openBg.y = 665.0f;
   openBg.width = 1040.0f;
@@ -354,8 +355,8 @@ void MinimapController::InitializeUI(core::GameContext &ctx) {
   openBg.layer = game::ui::kLayerOverlay;
 
   // マップビュー突入時の簡易操作ヒントテキストの生成
-  m_mapOpenHintText = m_entityOwner.Create(ctx.world);
-  auto &openTxt = ctx.world.Add<UIText>(m_mapOpenHintText);
+  m_mapOpenHintText = m_entityOwner.Create(world);
+  auto &openTxt = world.Add<UIText>(m_mapOpenHintText);
   openTxt.text = L"[左/右ドラッグ] パン  [スクロール/+/-] ズーム  [Q/E] クラブ  [中クリック] 照準ピン  [C/Space] ボール中央  [F] 全体表示  [?] ヘルプ  [Esc/M] 閉じる";
   openTxt.x = openBg.x + 10.0f;
   openTxt.y = openBg.y + 6.0f;
@@ -372,9 +373,9 @@ void MinimapController::InitializeUI(core::GameContext &ctx) {
   openTxt.layer = game::ui::kLayerOverlay + 1;
 }
 
-void MinimapController::UpdateFlagFilterToggles(core::GameContext &ctx) {
-  const auto *state = ctx.world.GetGlobal<GolfGameState>();
-  const bool isOniMode = state && state->isOniMode;
+void MinimapController::UpdateFlagFilterToggles(
+    ecs::EntitiesWith<UIText> texts, const GolfGameState *golfState) {
+  const bool isOniMode = golfState && golfState->isOniMode;
   m_flagFilterAvailable.fill(false);
   for (const auto &icon : m_mapHoleIcons) {
     const size_t index = static_cast<size_t>(minimap_detail::ClassifyFlag(
@@ -388,7 +389,7 @@ void MinimapController::UpdateFlagFilterToggles(core::GameContext &ctx) {
   if (isOniMode) {
     m_flagFilterDropdownOpen = false;
   }
-  if (auto *dropdown = ctx.world.Get<UIText>(m_flagFilterDropdownEntity)) {
+  if (auto *dropdown = texts.Get<UIText>(m_flagFilterDropdownEntity)) {
     dropdown->text = m_flagFilterDropdownOpen ? L"旗表示 ▲" : L"旗表示 ▼";
     dropdown->visible = menuVisible;
     dropdown->style.bgColor = game::ui::kColorBgDark;
@@ -401,7 +402,7 @@ void MinimapController::UpdateFlagFilterToggles(core::GameContext &ctx) {
   }
 
   for (const auto &filter : m_flagFilterToggles) {
-    auto *toggle = ctx.world.Get<UIText>(filter.entity);
+    auto *toggle = texts.Get<UIText>(filter.entity);
     if (!toggle) {
       continue;
     }
@@ -432,15 +433,20 @@ void MinimapController::UpdateFlagFilterToggles(core::GameContext &ctx) {
 /**
  * @brief ミニマップ上のすべてのホールアイコンを削除します。
 */
-void MinimapController::ClearHoleIcons(core::GameContext &ctx) {
+void MinimapController::ClearHoleIcons(ecs::World &world) {
   for (auto &icon : m_mapHoleIcons) {
-    ctx.world.DestroyEntity(icon.iconEntity);
+    world.DestroyEntity(icon.iconEntity);
   }
   m_mapHoleIcons.clear();
-  UpdateFlagFilterToggles(ctx);
+  RefreshFlagFilterToggles(world);
 }
 
-void MinimapController::SetTutorialHelpMode(core::GameContext& ctx,
+void MinimapController::RefreshFlagFilterToggles(ecs::World &world) {
+  UpdateFlagFilterToggles(ecs::EntitiesWith<UIText>(world),
+                          world.GetGlobal<GolfGameState>());
+}
+
+void MinimapController::SetTutorialHelpMode(ecs::EntitiesWith<UIText> uiTexts,
                                             bool enabled) {
   static const std::vector<std::wstring> tutorialHelp = {
       L"[M] マップビューを開く",
@@ -467,11 +473,11 @@ void MinimapController::SetTutorialHelpMode(core::GameContext& ctx,
   };
   const auto& texts = enabled ? tutorialHelp : normalHelp;
   for (size_t i = 0; i < m_mapHelpLines.size(); ++i) {
-    if (auto* line = ctx.world.Get<UIText>(m_mapHelpLines[i])) {
+    if (auto* line = uiTexts.Get<UIText>(m_mapHelpLines[i])) {
       line->text = i < texts.size() ? texts[i] : L"";
     }
   }
-  if (auto* hint = ctx.world.Get<UIText>(m_mapOpenHintText)) {
+  if (auto* hint = uiTexts.Get<UIText>(m_mapOpenHintText)) {
     hint->text = enabled
         ? L"[左/右ドラッグ] パン  [スクロール] ズーム  [Q/E] クラブ  [中クリック] 照準ピン  [C/Space] ボール中央  [F] 全体表示  [?] ヘルプ  [Esc/M] 閉じる"
         : L"[左/右ドラッグ] パン  [スクロール/+/-] ズーム  [Q/E] クラブ  [中クリック] 照準ピン  [C/Space] ボール中央  [F] 全体表示  [?] ヘルプ  [Esc/M] 閉じる";
@@ -481,16 +487,16 @@ void MinimapController::SetTutorialHelpMode(core::GameContext& ctx,
 /**
  * @brief ミニマップ上にホールアイコンを追加します。
 */
-void MinimapController::AddHoleIcon(core::GameContext &ctx, float x, float z,
+void MinimapController::AddHoleIcon(ecs::World &world, float x, float z,
                                     const std::string& linkTarget,
                                     bool isTargetHole, bool isPlayableHole,
                                     int hopsToTarget, bool refreshFilters) {
-  auto iconEntity = m_entityOwner.Create(ctx.world);
-  auto &ui = ctx.world.Add<UIImage>(iconEntity);
+  auto iconEntity = m_entityOwner.Create(world);
+  auto &ui = world.Add<UIImage>(iconEntity);
 
   ui = UIImage::Create("golf_hole_icon_transparent.png", 0.0f, 0.0f);
   ui.grayscaleTint = true;
-  const auto *state = ctx.world.GetGlobal<GolfGameState>();
+  const auto *state = world.GetGlobal<GolfGameState>();
   const bool isOniMode = state && state->isOniMode;
   if (isOniMode) {
     ui.width = 20.0f;
@@ -526,7 +532,7 @@ void MinimapController::AddHoleIcon(core::GameContext &ctx, float x, float z,
   mapIcon.hopsToTarget = hopsToTarget;
   m_mapHoleIcons.push_back(mapIcon);
   if (refreshFilters) {
-    UpdateFlagFilterToggles(ctx);
+    RefreshFlagFilterToggles(world);
   }
 }
 

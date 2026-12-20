@@ -430,7 +430,7 @@ bool WikiPageLoader::StepBuildPage(core::GameContext& ctx)
             }
             const auto& candidate = m_buildMapHoleCandidates[m_nextMapIconIndex];
             const bool isPlayable = IsPlayableCandidate(candidate);
-            m_buildMinimap->AddHoleIcon(ctx, candidate.x, candidate.z,
+            m_buildMinimap->AddHoleIcon(ctx.world, candidate.x, candidate.z,
                                         candidate.linkTarget,
                                         candidate.isTarget, isPlayable,
                                         candidate.hopsToTarget, false);
@@ -439,7 +439,7 @@ bool WikiPageLoader::StepBuildPage(core::GameContext& ctx)
 
         if (m_buildMapHoleCandidates.empty() ||
             m_nextMapIconIndex >= m_buildMapHoleCandidates.size()) {
-            m_buildMinimap->RefreshFlagFilterToggles(ctx);
+            m_buildMinimap->RefreshFlagFilterToggles(ctx.world);
             m_nextHoleIndex = 0;
             m_buildStep = BuildStep::CreateHoles;
         } else {

@@ -122,9 +122,11 @@ void WikiGolfScene::SetupTutorialOverlayAfterTransition(core::GameContext &ctx) 
           tutorialPresentation.minimap);
   }
   if (m_minimapController) {
-      m_minimapController->SetTutorialHelpMode(ctx, true);
+      m_minimapController->SetTutorialHelpMode(
+          ecs::EntitiesWith<game::components::UIText>(ctx.world), true);
       m_minimapController->SetVisible(
-          ctx, tutorialPresentation.minimap);
+          game::controllers::MinimapController::Parts(ctx.world),
+          tutorialPresentation.minimap);
   }
   CreateTutorialFlagSamples(ctx);
 
@@ -159,7 +161,8 @@ void WikiGolfScene::OnTransitionFinished(core::GameContext &ctx) {
   }
   // ロード完了: HUD/ミニマップを再表示する
   if (m_hud) m_hud->SetVisible(true);
-  if (m_minimapController) m_minimapController->SetVisible(ctx, true);
+  if (m_minimapController) m_minimapController->SetVisible(
+        game::controllers::MinimapController::Parts(ctx.world), true);
   if (m_tutorialOverlay) m_tutorialOverlay->SetVisible(true);
   if (m_cameraController) {
       m_cameraController->BeginReturnFromTransition(
@@ -357,7 +360,9 @@ bool WikiGolfScene::UpdateTutorialOverlay(core::GameContext &ctx,
       m_cameraController.get(), m_clubController.get(), m_shotController.get(),
       m_minimapController.get());
   if (tutorialResult.closeMapView && m_minimapController) {
-    m_minimapController->ToggleMapView(ctx, m_skyboxEntity);
+    m_minimapController->ToggleMapView(
+        game::controllers::MinimapController::Parts(ctx.world),
+        ctx.world.GetGlobal<game::components::GolfGameState>(), m_skyboxEntity);
   }
   if (m_tutorialOverlay->IsDone()) {
     UpdateTutorialConnectionCheck(ctx);
@@ -371,7 +376,8 @@ bool WikiGolfScene::UpdateTutorialOverlay(core::GameContext &ctx,
   tutorial.minimapVisible =
       m_tutorialOverlay->GetPresentationPolicy().minimap;
   if (m_minimapController && tutorial.minimapVisible) {
-    m_minimapController->SetVisible(ctx, true);
+    m_minimapController->SetVisible(
+        game::controllers::MinimapController::Parts(ctx.world), true);
   }
   return false;
 }
@@ -390,14 +396,24 @@ void WikiGolfScene::UpdateMapView(core::GameContext &ctx, float dt,
   if (m_minimapController &&
       (!m_isTutorial || tutorial.policy.map || tutorial.minimapVisible)) {
       PROFILE_SCOPE("WikiGolf.Minimap");
+      const game::controllers::MinimapController::Parts minimapParts(ctx.world);
       if (!m_isTutorial || tutorial.policy.map) {
+          game::controllers::MinimapController::MapViewResult mapResult;
           if (m_isTutorial && m_tutorialOverlay) {
-              m_minimapController->ProcessInput(
-                  ctx, view.mouseX, view.mouseY, view.fieldW, view.fieldD, m_skyboxEntity,
+              mapResult = m_minimapController->ProcessInput(
+                  ctx.input, ctx.dt, ctx.time, minimapParts,
+                  ctx.world.GetGlobal<game::components::GolfGameState>(),
+                  view.mouseX, view.mouseY, view.fieldW, view.fieldD, m_skyboxEntity,
                   m_tutorialOverlay->GetMapInputPermissions());
           } else {
-              m_minimapController->ProcessInput(
-                  ctx, view.mouseX, view.mouseY, view.fieldW, view.fieldD, m_skyboxEntity);
+              mapResult = m_minimapController->ProcessInput(
+                  ctx.input, ctx.dt, ctx.time, minimapParts,
+                  ctx.world.GetGlobal<game::components::GolfGameState>(),
+                  view.mouseX, view.mouseY, view.fieldW, view.fieldD, m_skyboxEntity);
+          }
+          if (mapResult.freeCursor) {
+              ctx.input.SetMouseCursorVisible(true);
+              ctx.input.SetMouseCursorLocked(false);
           }
       }
       // ミニマップへ重ねる道すじ（1つ前のフレームで表示したもの）
@@ -412,15 +428,19 @@ void WikiGolfScene::UpdateMapView(core::GameContext &ctx, float dt,
           // カメラのLERP移動中(パン/ズーム操作中)に1フレーム分古い位置で
           // 投影してしまい、動かすほどズレが目立つ。間引きも行わず毎フレーム
           // 追従させる。
-          m_minimapController->UpdateMapCamera(ctx, view.fieldW, view.fieldD);
-          m_minimapController->UpdateMinimap(ctx, view.fieldW, view.fieldD, guidePath,
-                                              guideZone);
+          m_minimapController->UpdateMapCamera(
+              ctx.dt, ecs::EntitiesWith<game::components::Transform>(ctx.world),
+              view.fieldW, view.fieldD);
+          m_minimapController->UpdateMinimap(
+              ctx.input, ctx.graphics, ctx.dt, ctx.time, minimapParts,
+              view.fieldW, view.fieldD, guidePath, guideZone);
       } else {
           constexpr float kMinimapInterval = 1.0f / 30.0f;
           m_minimapUpdateTimer += dt;
           if (m_minimapUpdateTimer >= kMinimapInterval) {
-              m_minimapController->UpdateMinimap(ctx, view.fieldW, view.fieldD,
-                                                  guidePath, guideZone);
+              m_minimapController->UpdateMinimap(
+                  ctx.input, ctx.graphics, ctx.dt, ctx.time, minimapParts,
+                  view.fieldW, view.fieldD, guidePath, guideZone);
               m_minimapUpdateTimer = 0.0f;
           }
       }
@@ -489,7 +509,8 @@ void WikiGolfScene::UpdateAimPinInput(core::GameContext &ctx,
       if (!view.isMapView && m_minimapController) {
           pinParams.hasMappedWorldPosition =
               m_minimapController->TryGetHudMapWorldPosition(
-                  ctx, view.mouseX, view.mouseY, view.fieldW, view.fieldD,
+                  ecs::EntitiesWith<const game::components::UIImage>(ctx.world),
+                  view.mouseX, view.mouseY, view.fieldW, view.fieldD,
                   pinParams.mappedWorldPosition);
       }
       game::debug::DebugRaycastState *debugRaycast = nullptr;
@@ -522,9 +543,13 @@ void WikiGolfScene::UpdateAimPinInput(core::GameContext &ctx,
           // 自動的に閉じてショット画面へ戻す。チュートリアルのマップ説明中
           // (ピン設置後もヘルプ表示等の案内を続ける)は対象外とする。
           if (!m_isTutorial && view.isMapView && m_minimapController) {
-              m_minimapController->ToggleMapView(ctx, m_skyboxEntity);
+              m_minimapController->ToggleMapView(
+        game::controllers::MinimapController::Parts(ctx.world),
+        ctx.world.GetGlobal<game::components::GolfGameState>(), m_skyboxEntity);
               view.isMapView = m_minimapController->IsMapView();
-              m_minimapController->SetLandingPreview(ctx, {0, 0, 0}, 0.0f, false);
+              m_minimapController->SetLandingPreview(
+                  ecs::EntitiesWith<game::components::UIText>(ctx.world),
+                  {0, 0, 0}, 0.0f, false);
           }
       }
   }

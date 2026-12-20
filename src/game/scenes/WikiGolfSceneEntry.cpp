@@ -524,8 +524,8 @@ void WikiGolfScene::OnEnter(core::GameContext &ctx) {
   miniCfg.ballEntity = m_ballEntity;
   miniCfg.fieldScale = scene_detail::kFieldScale;
   miniCfg.terrain = m_terrainSystem.get();
-  m_minimapController->Initialize(miniCfg, ctx);
-  m_minimapController->InitializeUI(ctx);
+  m_minimapController->Initialize(miniCfg, ctx.graphics);
+  m_minimapController->InitializeUI(ctx.world);
 
   PROFILE_SECTION(sections, "OnEnter.HUD");
   m_hud = std::make_unique<game::controllers::WikiGolfHUD>();
@@ -575,7 +575,8 @@ void WikiGolfScene::OnEnter(core::GameContext &ctx) {
       m_phase = ScenePhase::Transitioning;
       // ロード中は地球儀のみ表示するためHUD/ミニマップを非表示
       if (m_hud) m_hud->SetVisible(false);
-      if (m_minimapController) m_minimapController->SetVisible(ctx, false);
+      if (m_minimapController) m_minimapController->SetVisible(
+          game::controllers::MinimapController::Parts(ctx.world), false);
       if (m_shotGuide) m_shotGuide->Hide(game::guide::GuideQuads(ctx.world));
       m_slopeVisualization.ForceHide(
         game::systems::SlopeOverlayRenderers(ctx.world));

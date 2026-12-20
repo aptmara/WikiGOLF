@@ -121,7 +121,7 @@ void WikiPageLoader::ClearGeneratedPageObjects(
     }
 
     if (minimapController) {
-        minimapController->ClearHoleIcons(ctx);
+        minimapController->ClearHoleIcons(ctx.world);
     }
 
     if (m_terrainSystem) {
@@ -192,7 +192,8 @@ void WikiPageLoader::PlaceBallAtStartTee(
     }
 
     if (minimapController) {
-        minimapController->SyncMapCenterToBall(ctx, 0.0f, fieldWidth, fieldDepth, true);
+        minimapController->SyncMapCenterToBall(
+            ecs::EntitiesWith<const components::Transform>(ctx.world), 0.0f, fieldWidth, fieldDepth, true);
     }
 }
 

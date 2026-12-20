@@ -29,11 +29,17 @@ namespace game::controllers {
 using namespace DirectX;
 using namespace game::components;
 
-void MinimapController::Initialize(Config cfg, core::GameContext &ctx) {
+MinimapController::Parts::Parts(ecs::World &world)
+    : images(world), texts(world), transforms(world), skyboxes(world),
+      cameras(world), golfState(world.GetGlobal<GolfGameState>()),
+      aimPin(world.GetGlobal<AimPinState>()) {}
+
+void MinimapController::Initialize(Config cfg,
+                                   const graphics::GraphicsDevice &graphics) {
   m_cfg = cfg;
   m_minimapRenderer = std::make_unique<game::systems::MapSys>();
   m_minimapRenderer->Initialize(
-      ctx.graphics.GetDevice(), static_cast<int>(game::ui::kMinimapWidth),
+      graphics.GetDevice(), static_cast<int>(game::ui::kMinimapWidth),
       static_cast<int>(game::ui::kMinimapHeight));
 
   // 変化駆動レンダリングの状態をリセット（初回は必ず1回描画させる）
@@ -47,9 +53,9 @@ void MinimapController::Initialize(Config cfg, core::GameContext &ctx) {
   m_pendingMoveCount = -1;
 }
 
-void MinimapController::Shutdown(core::GameContext &ctx) {
-  m_entityOwner.DestroyAll(ctx.world);
-  m_guideOverlay.Shutdown(ctx.world);
+void MinimapController::Shutdown(ecs::World &world) {
+  m_entityOwner.DestroyAll(world);
+  m_guideOverlay.Shutdown(world);
   m_mapHelpLines.clear();
   m_mapHoleIcons.clear();
   m_minimapRenderer.reset();
@@ -86,7 +92,7 @@ void MinimapController::Shutdown(core::GameContext &ctx) {
  * 変更: UIImageやUITextの表示フラグ
  * 出力: なし（副作用としてコンポーネントの表示状態が変化）
 */
-void MinimapController::SetVisible(core::GameContext& ctx, bool visible) {
+void MinimapController::SetVisible(const Parts &parts, bool visible) {
     if (!visible && m_isVisible) {
       // 非表示化：再表示時に必ず1回再描画させるため状態を無効化する
       m_minimapHasRenderedOnce = false;
@@ -96,11 +102,11 @@ void MinimapController::SetVisible(core::GameContext& ctx, bool visible) {
     m_isVisible = visible;
     auto setUIImg = [&](ecs::Entity e, bool v) {
         if (e == UINT32_MAX) return;
-        if (auto* img = ctx.world.Get<components::UIImage>(e)) img->visible = v;
+        if (auto* img = parts.images.Get<components::UIImage>(e)) img->visible = v;
     };
     auto setUITxt = [&](ecs::Entity e, bool v) {
         if (e == UINT32_MAX) return;
-        if (auto* t = ctx.world.Get<components::UIText>(e)) t->visible = v;
+        if (auto* t = parts.texts.Get<components::UIText>(e)) t->visible = v;
     };
 
     // 表示中のマーカー・ホール・軌道はUpdateMinimapが個別に管理する。
@@ -110,7 +116,7 @@ void MinimapController::SetVisible(core::GameContext& ctx, bool visible) {
     setUITxt(m_minimapHelpEntity,        visible && !m_isMapView);
     setUITxt(m_mapViewportBoundsEntity,  visible && m_isMapView);
     if (visible) {
-      UpdateFlagFilterToggles(ctx);
+      UpdateFlagFilterToggles(parts.texts, parts.golfState);
       return;
     }
 
@@ -119,7 +125,7 @@ void MinimapController::SetVisible(core::GameContext& ctx, bool visible) {
     setUIImg(m_minimapBallIconEntity,    false);
     setUITxt(m_minimapPulseMarkerEntity, false);
     setUITxt(m_aimPinMarkerEntity,       false);
-    m_guideOverlay.Hide(ecs::EntitiesWith<game::components::UIImage>(ctx.world));
+    m_guideOverlay.Hide(parts.images);
     setUITxt(m_holeHoverLabelEntity,     false);
     setUITxt(m_flagFilterDropdownEntity, false);
     for (const auto& toggle : m_flagFilterToggles) {
@@ -149,14 +155,14 @@ void MinimapController::SetVisible(core::GameContext& ctx, bool visible) {
     }
 }
 
-void MinimapController::SetHudOpacity(core::GameContext& ctx, float opacity) {
+void MinimapController::SetHudOpacity(const Parts &parts, float opacity) {
     const float effectiveOpacity =
         m_isMapView ? 1.0f : std::clamp(opacity, 0.0f, 1.0f);
-    ctx.world.Query<components::UIImage>().Each(
+    parts.images.Each(
         [&](ecs::Entity entity, components::UIImage& image) {
           if (m_entityOwner.Owns(entity)) image.opacity = effectiveOpacity;
         });
-    ctx.world.Query<components::UIText>().Each(
+    parts.texts.Each(
         [&](ecs::Entity entity, components::UIText& text) {
           if (m_entityOwner.Owns(entity)) text.opacity = effectiveOpacity;
         });

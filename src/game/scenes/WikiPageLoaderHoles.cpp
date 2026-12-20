@@ -158,7 +158,7 @@ void WikiPageLoader::CreateHole(core::GameContext& ctx, float x, float z,
 
     state->holes.push_back(e);
     if (addMapIcon && m_buildMinimap) {
-        m_buildMinimap->AddHoleIcon(ctx, x, z, linkTarget, isTargetHole,
+        m_buildMinimap->AddHoleIcon(ctx.world, x, z, linkTarget, isTargetHole,
                                     true, hopsToTarget);
     }
     LOG_DEBUG("WikiPageLoader",

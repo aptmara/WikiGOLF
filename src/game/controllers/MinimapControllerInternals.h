@@ -4,7 +4,6 @@
  * @brief ミニマップ計算処理の内部共有定義
 */
 
-#include "../../core/GameContext.h"
 #include "../../core/ScreenConstants.h"
 #include "../../ecs/Entity.h"
 #include "../../ecs/World.h"
@@ -138,12 +137,13 @@ inline bool ProjectToMinimap(float worldX, float worldZ,
  *       では中クリックした位置とマップ上のマーカーが横方向にずれる。
  * @return カメラ後方や投影範囲外の場合はfalse
 */
-inline bool ProjectWorldToMapViewScreen(core::GameContext &ctx,
+inline bool ProjectWorldToMapViewScreen(game::utils::CameraParts cameras,
+                                        const graphics::GraphicsDevice &graphics,
                                         ecs::Entity cameraEntity,
                                         const DirectX::XMFLOAT3 &worldPos,
                                         float &outScreenX, float &outScreenY) {
   return game::utils::ProjectWorldToVirtualScreen(
-      game::utils::CameraParts(ctx.world), ctx.graphics, cameraEntity, worldPos,
+      cameras, graphics, cameraEntity, worldPos,
                                                   outScreenX, outScreenY);
 }
 

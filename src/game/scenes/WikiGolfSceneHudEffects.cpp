@@ -169,9 +169,11 @@ void WikiGolfScene::UpdateHudAndEffects(
             const float opacity = m_hud->GetNormalHudOpacity();
             const bool tutorialAllowsMinimap =
                 !m_isTutorial || tutorialPresentation.minimap;
+            const game::controllers::MinimapController::Parts minimapParts(
+                ctx.world);
             m_minimapController->SetVisible(
-                ctx, opacity > 0.001f && tutorialAllowsMinimap);
-            m_minimapController->SetHudOpacity(ctx, opacity);
+                minimapParts, opacity > 0.001f && tutorialAllowsMinimap);
+            m_minimapController->SetHudOpacity(minimapParts, opacity);
         }
     }
 

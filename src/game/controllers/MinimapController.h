@@ -5,9 +5,16 @@
 */
 
 #include "shotguide/MinimapGuideOverlay.h"
-#include "../../core/GameContext.h"
 #include "../../ecs/Entity.h"
+#include "../../ecs/EntitiesWith.h"
 #include "../../ecs/EntityOwner.h"
+#include "../components/MeshRenderer.h"
+#include "../components/Skybox.h"
+#include "../components/Transform.h"
+#include "../components/UIImage.h"
+#include "../components/UIText.h"
+#include "../components/WikiComponents.h"
+#include "../utils/CameraProjection.h"
 #include "../systems/MapSys.h"
 #include "../utils/MapViewState.h"
 #include <DirectXMath.h>
@@ -16,6 +23,18 @@
 #include <vector>
 #include <string>
 
+namespace core {
+class Input;
+}
+namespace graphics {
+class GraphicsDevice;
+}
+namespace resources {
+class ResourceManager;
+}
+namespace ecs {
+class World;
+}
 namespace game::systems {
 class WikiTerrainSystem;
 }
@@ -57,30 +76,52 @@ public:
     game::systems::WikiTerrainSystem *terrain = nullptr;
   };
 
-  void Initialize(Config cfg, core::GameContext &ctx);
+  /** @brief ミニマップが毎フレーム触る部品です。呼び出しの間だけ使い、持ち続けないこと。*/
+  struct Parts {
+    explicit Parts(ecs::World &world);
+
+    ecs::EntitiesWith<game::components::UIImage> images;
+    ecs::EntitiesWith<game::components::UIText> texts;
+    ecs::EntitiesWith<const game::components::Transform> transforms;
+    ecs::EntitiesWith<game::components::Skybox> skyboxes;
+    game::utils::CameraParts cameras;
+    const game::components::GolfGameState *golfState = nullptr;
+    const game::components::AimPinState *aimPin = nullptr;
+  };
+
+  /** @brief ミニマップを開閉した結果、シーンが行うべきカーソル操作です。*/
+  struct MapViewResult {
+    /** @brief trueならマウスカーソルを表示して固定を解除する（マップビューを開いたとき）*/
+    bool freeCursor = false;
+  };
+
+  void Initialize(Config cfg, const graphics::GraphicsDevice &graphics);
 
   /**
    * @brief ミニマップが生成したEntityと描画資源を破棄します。
-   * @param ctx ゲーム全体の共有コンテキストです。
+   * @param world Entityを破棄するWorldです。
 */
-  void Shutdown(core::GameContext &ctx);
+  void Shutdown(ecs::World &world);
   void SetBallEntity(ecs::Entity ballEntity) { m_cfg.ballEntity = ballEntity; }
 
   /** @brief ミニマップ・マップUIなどのEntityを初期化・登録*/
-  void InitializeUI(core::GameContext &ctx);
+  void InitializeUI(ecs::World &world);
 
   // ------------------------------------------------------------------
   // 毎フレーム呼び出し
   // ------------------------------------------------------------------
 
   /** @brief 右上ミニマップの更新（マーカー等のUI更新と描画リクエストの発行のみ行う）*/
-  void UpdateMinimap(core::GameContext &ctx, float fieldWidth,
+  void UpdateMinimap(const core::Input &input,
+                     const graphics::GraphicsDevice &graphics, float dt,
+                     float time, const Parts &parts, float fieldWidth,
                      float fieldDepth,
                      const game::guide::ShotGuidePath *guidePath,
                      const game::guide::ShotGuideZone *guideZone);
 
   /** @brief 右下固定マップ内のスクリーン座標を地表ワールド座標へ変換します。*/
-  bool TryGetHudMapWorldPosition(core::GameContext &ctx, int mouseX,
+  bool TryGetHudMapWorldPosition(
+      ecs::EntitiesWith<const game::components::UIImage> images, int mouseX,
                                  int mouseY, float fieldWidth,
                                  float fieldDepth,
                                  DirectX::XMFLOAT3 &outWorldPosition) const;
@@ -90,16 +131,24 @@ public:
    * @details BeginFrame後・Skybox/メインメッシュ描画前に呼ばれる想定。マップビュー中はメイン
    *          カメラが俯瞰映像を描画するため、ここではオフスクリーン描画をスキップする。
 */
-  void RenderPendingMinimap(core::GameContext &ctx);
+  void RenderPendingMinimap(
+      graphics::GraphicsDevice &graphics, resources::ResourceManager &resource,
+      ecs::EntitiesWith<const game::components::Transform,
+                        const game::components::MeshRenderer>
+          meshes);
 
   /** @brief 俯瞰マップカメラの更新（マップビュー有効時）*/
-  void UpdateMapCamera(core::GameContext &ctx, float fieldWidth, float fieldDepth);
+  void UpdateMapCamera(float dt,
+                       ecs::EntitiesWith<game::components::Transform> cameraTransforms,
+                       float fieldWidth, float fieldDepth);
 
   /** @brief 入力処理（Mキーでトグル、マップビュー時のパン/ズームなど）*/
-  void ProcessInput(core::GameContext &ctx, int mouseX, int mouseY,
-                    float fieldWidth, float fieldDepth,
-                    ecs::Entity skyboxEntity,
-                    const InputPermissions& permissions = {});
+  MapViewResult ProcessInput(const core::Input &input, float dt, float time,
+                             const Parts &parts,
+                             game::components::GolfGameState *golfState,
+                             int mouseX, int mouseY, float fieldWidth,
+                             float fieldDepth, ecs::Entity skyboxEntity,
+                             const InputPermissions &permissions = {});
 
   /** @brief ポインターが旗表示トグル上にあるかを返します。*/
   bool IsPointerOverFlagFilters(int mouseX, int mouseY) const;
@@ -109,25 +158,25 @@ public:
   // ------------------------------------------------------------------
 
   /** @brief マップ中心をボール位置に同期*/
-  void SyncMapCenterToBall(core::GameContext &ctx, float dt, float fieldWidth, float fieldDepth, bool forceSnap = false);
+  void SyncMapCenterToBall(
+      ecs::EntitiesWith<const game::components::Transform> transforms,
+      float dt, float fieldWidth, float fieldDepth, bool forceSnap = false);
 
   /** @brief ページ遷移時などにマップ上のアイコン（リンク穴など）をクリア*/
-  void ClearHoleIcons(core::GameContext &ctx);
+  void ClearHoleIcons(ecs::World &world);
 
   /**
    * @brief マップ上のリンク穴アイコンを追加
    * @param refreshFilters false にすると旗表示トグルの更新を省きます。大量に続けて
    *        追加するときは false で追加し、最後に RefreshFlagFilterToggles を呼びます。
    */
-  void AddHoleIcon(core::GameContext &ctx, float x, float z,
+  void AddHoleIcon(ecs::World &world, float x, float z,
                    const std::string& linkTarget, bool isTargetHole,
                    bool isPlayableHole = true, int hopsToTarget = -1,
                    bool refreshFilters = true);
 
   /** @brief 追加済みのアイコンに合わせて旗表示トグルを更新します。*/
-  void RefreshFlagFilterToggles(core::GameContext &ctx) {
-    UpdateFlagFilterToggles(ctx);
-  }
+  void RefreshFlagFilterToggles(ecs::World &world);
 
   /**
    * @brief 経路評価後のホールアイコン情報を更新します。
@@ -138,7 +187,9 @@ public:
                                 int hopsToTarget);
 
   /** @brief マップビュー状態のトグル*/
-  void ToggleMapView(core::GameContext &ctx, ecs::Entity skyboxEntity);
+  MapViewResult ToggleMapView(const Parts &parts,
+                              game::components::GolfGameState *golfState,
+                              ecs::Entity skyboxEntity);
 
   /**
    * @brief トップビュー上に着弾点プレビュー(中心マーカー+ばらつき範囲円)を
@@ -147,7 +198,8 @@ public:
    * @param dispersionRadius ばらつき範囲の半径(ワールド単位)
    * @param visible 表示するかどうか
 */
-  void SetLandingPreview(core::GameContext &ctx,
+  void SetLandingPreview(
+      ecs::EntitiesWith<game::components::UIText> texts,
                         const DirectX::XMFLOAT3 &landingCenter,
                         float dispersionRadius, bool visible);
 
@@ -162,13 +214,14 @@ public:
   }
 
   /** @brief ミニマップUI全体の表示/非表示切り替え（ロード中は非表示にするため）*/
-  void SetVisible(core::GameContext& ctx, bool visible);
+  void SetVisible(const Parts &parts, bool visible);
 
   /** @brief 通常HUDミニマップへフェード透明度を適用します。*/
-  void SetHudOpacity(core::GameContext& ctx, float opacity);
+  void SetHudOpacity(const Parts &parts, float opacity);
 
   /** @brief チュートリアルで許可する操作だけをマップ内ヘルプへ表示します。*/
-  void SetTutorialHelpMode(core::GameContext& ctx, bool enabled);
+  void SetTutorialHelpMode(
+      ecs::EntitiesWith<game::components::UIText> texts, bool enabled);
 
   // ------------------------------------------------------------------
   // Getter / Setter
@@ -182,8 +235,9 @@ private:
    * @brief 入力によるマップビューの終了処理をまとめて行います。
    * @param reason ログに出す終了理由(押されたキー名など)
   */
-  void CloseMapViewByInput(core::GameContext &ctx, ecs::Entity skyboxEntity,
-                           const char *reason);
+  MapViewResult CloseMapViewByInput(const Parts &parts,
+                                    game::components::GolfGameState *golfState,
+                                    ecs::Entity skyboxEntity, const char *reason);
 
   Config m_cfg;
 
@@ -270,7 +324,9 @@ private:
   std::array<bool, kFlagFilterCount> m_flagFilterAvailable = {};
 
   /** @brief 旗の存在数・選択状態をトグル表示へ反映します。*/
-  void UpdateFlagFilterToggles(core::GameContext &ctx);
+  void UpdateFlagFilterToggles(
+      ecs::EntitiesWith<game::components::UIText> texts,
+      const game::components::GolfGameState *golfState);
 
   // 着弾点プレビュー(トップビュー専用)
   ecs::Entity m_landingPreviewRangeEntity = UINT32_MAX;  ///< ばらつき範囲円（大きな○）
