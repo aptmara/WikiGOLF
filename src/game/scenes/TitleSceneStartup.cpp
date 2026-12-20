@@ -146,7 +146,7 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
       game::utils::ProceduralFlagOptions options;
       options.animationWeight = 1.0f;
       const auto flag = game::utils::CreateProceduralFlag(
-          ctx, {p.x, y, p.y}, placement.color, options);
+          ctx.world, ctx.resource, {p.x, y, p.y}, placement.color, options);
       for (const auto e : flag.allEntities) m_entityOwner.Track(e);
     }
   }

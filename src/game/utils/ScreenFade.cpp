@@ -23,14 +23,15 @@ ScreenFade::~ScreenFade() {
 /**
  * @brief フェード用の初期化処理を行います。
 */
-void ScreenFade::Initialize(core::GameContext &ctx) {
+void ScreenFade::Initialize(resources::ResourceManager &resource,
+                            const graphics::GraphicsDevice &graphics) {
   static_assert((sizeof(FadeCB) % 16) == 0,
                 "FadeCB must be 16-byte aligned for constant buffers");
 
   // ECSエンティティにすると、シーン側の残存エンティティ掃除などで破棄されて
   // 描画されなくなるため、メッシュ/シェーダーのハンドルを直接保持して手動描画する。
-  m_mesh = ctx.resource.LoadMesh("builtin/quad");
-  m_shader = ctx.resource.LoadShader("TransitionFade",
+  m_mesh = resource.LoadMesh("builtin/quad");
+  m_shader = resource.LoadShader("TransitionFade",
                                      L"Assets/shaders/FullscreenVS.hlsl",
                                      L"Assets/shaders/TransitionPS.hlsl");
 
@@ -41,7 +42,7 @@ void ScreenFade::Initialize(core::GameContext &ctx) {
   desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
   desc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
 
-  HRESULT hr = ctx.graphics.GetDevice()->CreateBuffer(&desc, nullptr,
+  HRESULT hr = graphics.GetDevice()->CreateBuffer(&desc, nullptr,
                                                       m_cbFade.GetAddressOf());
   if (FAILED(hr)) {
     LOG_ERROR("ScreenFade", "Failed to create constant buffer");
@@ -59,7 +60,7 @@ void ScreenFade::Initialize(core::GameContext &ctx) {
   blendDesc.RenderTarget[0].RenderTargetWriteMask =
       D3D11_COLOR_WRITE_ENABLE_ALL;
 
-  hr = ctx.graphics.GetDevice()->CreateBlendState(&blendDesc,
+  hr = graphics.GetDevice()->CreateBlendState(&blendDesc,
                                                   m_blendState.GetAddressOf());
   if (FAILED(hr)) {
     LOG_ERROR("ScreenFade", "Failed to create blend state");
@@ -71,7 +72,7 @@ void ScreenFade::Initialize(core::GameContext &ctx) {
   dsDesc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
   dsDesc.DepthFunc = D3D11_COMPARISON_ALWAYS;
 
-  hr = ctx.graphics.GetDevice()->CreateDepthStencilState(
+  hr = graphics.GetDevice()->CreateDepthStencilState(
       &dsDesc, m_depthState.GetAddressOf());
   if (FAILED(hr)) {
     LOG_ERROR("ScreenFade", "Failed to create depth stencil state");
@@ -85,8 +86,7 @@ void ScreenFade::Initialize(core::GameContext &ctx) {
 /**
  * @brief フェード用の終了処理を行います。
 */
-void ScreenFade::Shutdown(core::GameContext &ctx) {
-  (void)ctx;
+void ScreenFade::Shutdown() {
   m_mesh = {};
   m_shader = {};
   m_cbFade.Reset();
@@ -153,14 +153,15 @@ void ScreenFade::Update(float dt) {
 /**
  * @brief 描画処理を行います。
 */
-void ScreenFade::Render(core::GameContext &ctx) {
+void ScreenFade::Render(resources::ResourceManager &resource,
+                        const graphics::GraphicsDevice &graphics) {
   // 描画の必要性を判定します。
   if (m_progress <= 0.001f && !m_isFading) {
     return;
   }
 
-  auto device = ctx.graphics.GetDevice();
-  auto context = ctx.graphics.GetContext();
+  auto device = graphics.GetDevice();
+  auto context = graphics.GetContext();
 
   // 定数バッファを更新します。
   if (m_cbFade) {
@@ -192,8 +193,8 @@ void ScreenFade::Render(core::GameContext &ctx) {
   }
 
   // 全画面描画のための頂点・ピクセルシェーダーおよびメッシュを取得します。
-  const auto *shader = ctx.resource.GetShader(m_shader);
-  const auto *mesh = ctx.resource.GetMesh(m_mesh);
+  const auto *shader = resource.GetShader(m_shader);
+  const auto *mesh = resource.GetMesh(m_mesh);
 
   if (!shader || !shader->IsValid())
     return;

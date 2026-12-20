@@ -22,6 +22,7 @@
 #include "../components/UIText.h"
 #include "../components/WikiComponents.h"
 #include "../controllers/AimPinController.h"
+#include "../devtools/DebugRaycastState.h"
 #include "../controllers/ClubController.h"
 #include "../controllers/MinimapController.h"
 #include "../controllers/ShotFeedback.h"
@@ -305,7 +306,7 @@ bool WikiGolfScene::GuideTowardsHole(core::GameContext &ctx,
     }
     if (placeAimPin && m_aimPinController) {
       const float distance = m_aimPinController->PlacePin(
-          ctx, m_ballEntity, holeTransform->position);
+          ctx.world, ctx.resource, m_ballEntity, holeTransform->position);
       if (distance >= 0.0f && m_clubController) {
         RefreshAimPinSolution(ctx, true);
         if (m_cameraController) {
@@ -487,8 +488,18 @@ void WikiGolfScene::UpdateAimPinInput(core::GameContext &ctx,
                   ctx, view.mouseX, view.mouseY, view.fieldW, view.fieldD,
                   pinParams.mappedWorldPosition);
       }
-      auto pinResult = m_aimPinController->Update(ctx, pinParams);
-      if (pinResult.pinPlaced) {
+      game::debug::DebugRaycastState *debugRaycast = nullptr;
+#ifdef WIKIGOLF_DEBUG_TOOLS
+      debugRaycast = ctx.world.GetGlobal<game::debug::DebugRaycastState>();
+#endif
+      const auto pinResult = m_aimPinController->Update(
+          ctx.input, game::controllers::AimPinController::Parts(ctx.world),
+          ctx.graphics, pinParams, debugRaycast);
+      const bool pinPlaced =
+          pinResult.pinRequested &&
+          m_aimPinController->PlacePin(ctx.world, ctx.resource, m_ballEntity,
+                                       pinResult.worldPosition) >= 0.0f;
+      if (pinPlaced) {
           RefreshAimPinSolution(ctx, true);
           if (m_cameraController) {
               const auto *aimPin =

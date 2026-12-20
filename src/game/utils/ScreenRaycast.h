@@ -11,8 +11,6 @@
  *       16:9以外のウィンドウやリサイズ後に横方向がずれる。
 */
 
-#include "../../core/GameContext.h"
-#include "../../ecs/World.h"
 #include "../systems/WikiTerrainSystem.h"
 #include "CameraProjection.h"
 #include "GameplayPhysicsConstants.h"
@@ -151,7 +149,8 @@ inline bool MarchRayToHeightField(const DirectX::XMFLOAT3 &origin,
 
 /**
  * @brief 仮想解像度(1280x720)上のスクリーン座標から、地形との交点を求めます。
- * @param ctx ゲームコンテキスト
+ * @param cameras カメラの位置と設定
+ * @param graphics 実描画サイズの取得元
  * @param cameraEntity Camera/Transformを持つカメラEntity
  * @param screenX 仮想解像度でのマウスX座標
  * @param screenY 仮想解像度でのマウスY座標
@@ -164,7 +163,8 @@ inline bool MarchRayToHeightField(const DirectX::XMFLOAT3 &origin,
  *                         レイが計算できた場合のみ書き込まれる）
  * @return 交点が見つかった場合はtrue
 */
-inline bool RaycastScreenToTerrain(core::GameContext &ctx,
+inline bool RaycastScreenToTerrain(CameraParts cameras,
+                                   const graphics::GraphicsDevice &graphics,
                                    ecs::Entity cameraEntity, float screenX,
                                    float screenY,
                                    game::systems::WikiTerrainSystem *terrain,
@@ -180,11 +180,11 @@ inline bool RaycastScreenToTerrain(core::GameContext &ctx,
 
   XMMATRIX view;
   XMMATRIX proj;
-  if (!GetCameraMatrices(ctx, cameraEntity, view, proj)) {
+  if (!GetCameraMatrices(cameras, graphics, cameraEntity, view, proj)) {
     return false;
   }
 
-  const ScreenRay ray = BuildRayFromVirtualScreen(GetViewportMapping(ctx), view,
+  const ScreenRay ray = BuildRayFromVirtualScreen(GetViewportMapping(graphics), view,
                                                   proj, screenX, screenY);
 
   // 以降の失敗パス（地形と交わらない等）でもデバッグ可視化ができるよう、

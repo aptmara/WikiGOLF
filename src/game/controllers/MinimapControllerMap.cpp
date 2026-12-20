@@ -197,8 +197,9 @@ void MinimapController::UpdateMinimap(
     if (m_isMapView && ui) {
       XMMATRIX view;
       XMMATRIX projection;
-      if (game::utils::GetCameraMatrices(ctx, m_cfg.cameraEntity, view,
-                                         projection)) {
+      if (game::utils::GetCameraMatrices(
+              game::utils::CameraParts(ctx.world), ctx.graphics,
+              m_cfg.cameraEntity, view, projection)) {
         constexpr std::array<DirectX::XMFLOAT2, 4> screenCorners = {{
             {0.0f, 0.0f},
             {core::kVirtualScreenWidth, 0.0f},
@@ -207,7 +208,7 @@ void MinimapController::UpdateMinimap(
         }};
         std::array<DirectX::XMFLOAT3, 4> worldCorners{};
         bool allCornersHit = true;
-        const auto viewportMapping = game::utils::GetViewportMapping(ctx);
+        const auto viewportMapping = game::utils::GetViewportMapping(ctx.graphics);
         for (size_t i = 0; i < screenCorners.size(); ++i) {
           const auto ray = game::utils::BuildRayFromVirtualScreen(
               viewportMapping, view, projection, screenCorners[i].x,
@@ -522,7 +523,7 @@ void MinimapController::UpdateMinimap(
     // ときほどカメラが高くなり、画面奥（浅い角度）では地表に届くまでの進行
     // 距離が長くなるため、フィールド全体を覆える余裕を持たせる。
     const bool hasHit = inMap && game::utils::RaycastScreenToTerrain(
-        ctx, m_cfg.cameraEntity, static_cast<float>(mouseX),
+        game::utils::CameraParts(ctx.world), ctx.graphics, m_cfg.cameraEntity, static_cast<float>(mouseX),
         static_cast<float>(mouseY), m_cfg.terrain, 5000.0f, hoverWorld);
 
     if (hasHit && coordTxt && distTxt) {

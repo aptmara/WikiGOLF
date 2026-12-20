@@ -4,16 +4,19 @@
  * @brief 記事の冒頭を紙として画面いっぱいに立て、地面へ倒す3D演出
 */
 
+#include "../../ecs/EntitiesWith.h"
 #include "../../ecs/Entity.h"
 #include "../../ecs/EntityOwner.h"
+#include "../components/MeshRenderer.h"
+#include "../components/Transform.h"
 #include <DirectXMath.h>
 #include <functional>
 #include <vector>
 
 struct ID3D11ShaderResourceView;
 
-namespace core {
-struct GameContext;
+namespace resources {
+class ResourceManager;
 }
 
 namespace game::controllers {
@@ -27,6 +30,10 @@ namespace game::controllers {
 */
 class ArticlePaperEffect {
 public:
+  /** @brief 紙・帯・貼り付けた物体の位置と見た目*/
+  using Parts = ecs::EntitiesWith<game::components::Transform,
+                                  game::components::MeshRenderer>;
+
   /** @brief 記事のタイル1枚です。*/
   struct Tile {
     ID3D11ShaderResourceView *texture = nullptr;
@@ -60,7 +67,8 @@ public:
    * @brief カメラと正対させて紙を立てます。
    * @return タイルがなく紙を作れないときは false を返します。
   */
-  bool Spawn(core::GameContext &ctx, const Setup &setup);
+  bool Spawn(ecs::World &world, resources::ResourceManager &resource,
+             const Setup &setup);
 
   /**
    * @brief 紙の傾きと不透明度、明るさを更新します。
@@ -68,11 +76,11 @@ public:
    * @param opacity 不透明度です。貼り付けた物体にも同じ値を使います。
    * @param brightness 0で Setup::dimColor、1で本来の色です。紙と帯だけに使います。
   */
-  void Update(core::GameContext &ctx, float fallProgress, float opacity,
+  void Update(Parts parts, float fallProgress, float opacity,
               float brightness = 1.0f);
 
   /** @brief 紙と貼り付けた物体を破棄します。*/
-  void Shutdown(core::GameContext &ctx);
+  void Shutdown(ecs::World &world);
 
   /** @brief 紙が立っているか。*/
   bool IsActive() const { return !m_strips.empty(); }
@@ -88,7 +96,8 @@ public:
    * @brief 紙の上に横長の帯を敷きます。記事の文字を隠して図を載せるのに使います。
    * @param color 帯の色です。紙と同じく照明を受けません。
   */
-  void AddBand(core::GameContext &ctx, float virtualTop, float virtualBottom,
+  void AddBand(ecs::World &world, resources::ResourceManager &resource,
+               float virtualTop, float virtualBottom,
                const DirectX::XMFLOAT3 &color, float forward);
 
   /**

@@ -13,10 +13,9 @@
  *          マーカー配置（ワールド→画面）の両方から使う。
 */
 
-#include "../../core/GameContext.h"
 #include "../../core/ScreenConstants.h"
 #include "../../ecs/Entity.h"
-#include "../../ecs/World.h"
+#include "../../ecs/EntitiesWith.h"
 #include "../../graphics/GraphicsDevice.h"
 #include "../components/Camera.h"
 #include "../components/Transform.h"
@@ -126,11 +125,15 @@ inline bool ProjectWorldToVirtualScreen(const ViewportMapping &mapping,
   return true;
 }
 
+/** @brief カメラの位置と設定（読むだけ）*/
+using CameraParts = ecs::EntitiesWith<const game::components::Transform,
+                                      const game::components::Camera>;
+
 /** @brief 現在の実描画サイズから仮想解像度との対応付けを作ります。*/
-inline ViewportMapping GetViewportMapping(core::GameContext &ctx) {
+inline ViewportMapping GetViewportMapping(const graphics::GraphicsDevice &graphics) {
   return ViewportMapping::FromClientSize(
-      static_cast<float>(ctx.graphics.GetWidth()),
-      static_cast<float>(ctx.graphics.GetHeight()));
+      static_cast<float>(graphics.GetWidth()),
+      static_cast<float>(graphics.GetHeight()));
 }
 
 /**
@@ -139,32 +142,35 @@ inline ViewportMapping GetViewportMapping(core::GameContext &ctx) {
  *          サイズから作る（RenderSystemと同じ扱い）。
  * @return カメラEntityがTransform/Cameraを持っていればtrue
 */
-inline bool GetCameraMatrices(core::GameContext &ctx, ecs::Entity cameraEntity,
+inline bool GetCameraMatrices(CameraParts cameras,
+                              const graphics::GraphicsDevice &graphics,
+                              ecs::Entity cameraEntity,
                               DirectX::XMMATRIX &outView,
                               DirectX::XMMATRIX &outProj) {
-  auto *transform = ctx.world.Get<game::components::Transform>(cameraEntity);
-  auto *camera = ctx.world.Get<game::components::Camera>(cameraEntity);
+  const auto *transform = cameras.Get<game::components::Transform>(cameraEntity);
+  const auto *camera = cameras.Get<game::components::Camera>(cameraEntity);
   if (!transform || !camera) {
     return false;
   }
   outView = camera->GetViewMatrix(*transform);
   outProj = DirectX::XMMatrixPerspectiveFovLH(
-      camera->fov, ctx.graphics.GetAspectRatio(), camera->nearZ, camera->farZ);
+      camera->fov, graphics.GetAspectRatio(), camera->nearZ, camera->farZ);
   return true;
 }
 
-/** @brief ワールド座標をUI配置用の仮想解像度座標へ投影します（ctx版）。*/
-inline bool ProjectWorldToVirtualScreen(core::GameContext &ctx,
+/** @brief ワールド座標をUI配置用の仮想解像度座標へ投影します（カメラEntity指定版）。*/
+inline bool ProjectWorldToVirtualScreen(CameraParts cameras,
+                                        const graphics::GraphicsDevice &graphics,
                                         ecs::Entity cameraEntity,
                                         const DirectX::XMFLOAT3 &worldPos,
                                         float &outVirtualX,
                                         float &outVirtualY) {
   DirectX::XMMATRIX view;
   DirectX::XMMATRIX proj;
-  if (!GetCameraMatrices(ctx, cameraEntity, view, proj)) {
+  if (!GetCameraMatrices(cameras, graphics, cameraEntity, view, proj)) {
     return false;
   }
-  return ProjectWorldToVirtualScreen(GetViewportMapping(ctx), view, proj,
+  return ProjectWorldToVirtualScreen(GetViewportMapping(graphics), view, proj,
                                      worldPos, outVirtualX, outVirtualY);
 }
 

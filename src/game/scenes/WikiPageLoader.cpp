@@ -179,7 +179,7 @@ void WikiPageLoader::PlaceBallAtStartTee(
     if (ctx.world.IsAlive(m_startPinEntity)) {
         ctx.world.DestroyEntity(m_startPinEntity);
     }
-    const auto pin = game::utils::CreateStartTeePin(ctx, {0.0f, groundY, groundZ});
+    const auto pin = game::utils::CreateStartTeePin(ctx.world, ctx.resource, {0.0f, groundY, groundZ});
     m_startPinEntity = pin.entity;
 
     ballT->position = {

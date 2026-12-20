@@ -24,6 +24,7 @@
 #include "../components/UIText.h"
 #include "../components/WikiComponents.h"
 #include "../controllers/MinimapController.h"
+#include "../devtools/DebugRaycastState.h"
 #include "../systems/AchievementEvent.h"
 #include "../systems/AchievementEventBus.h"
 #include "../systems/ContentFilter.h"
@@ -79,7 +80,7 @@ void WikiGolfScene::OnEnter(core::GameContext &ctx) {
   m_tutorialGoalGuidanceApplied = false;
   m_tutorialFlagSampleEntities.clear();
 
-  m_screenFade.Initialize(ctx);
+  m_screenFade.Initialize(ctx.resource, ctx.graphics);
   m_screenFade.FadeIn(1.5f, game::utils::FadeType::HexagonWipe,
                       {1.0f, 1.0f, 1.0f}); // 白で明ける
 
@@ -493,6 +494,9 @@ void WikiGolfScene::OnEnter(core::GameContext &ctx) {
   ShotState shotState;
   ctx.world.SetGlobal(shotState);
   ctx.world.SetGlobal(AimPinState{});
+#ifdef WIKIGOLF_DEBUG_TOOLS
+  ctx.world.SetGlobal(game::debug::DebugRaycastState{});
+#endif
 
   LOG_DEBUG("WikiGolf", "Before LoadPage: Cam Alive={}",
             EntityAliveLabel(ctx.world, m_cameraEntity));

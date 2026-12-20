@@ -17,10 +17,6 @@
 #include <string>
 #include <vector>
 
-namespace core {
-struct GameContext;
-}
-
 namespace graphics {
 class TextRenderer;
 }
@@ -60,7 +56,8 @@ public:
    * @brief 紙の上に道のりを作ります。
    * @param paper 立てた直後の紙です。立っていなければ何もしません。
   */
-  void Spawn(core::GameContext &ctx, const Content &content,
+  void Spawn(ecs::World &world, resources::ResourceManager &resource,
+             graphics::TextRenderer *textRenderer, const Content &content,
              ArticlePaperEffect &paper);
 
   /**
@@ -107,7 +104,8 @@ private:
 
   ecs::Entity AddText(ecs::World &world, float x, float y, float width,
                       float height, int layer);
-  void CreateFlag(core::GameContext &ctx, const utils::GoalRouteFlag &route,
+  void CreateFlag(ecs::World &world, resources::ResourceManager &resource,
+                  const utils::GoalRouteFlag &route,
                   ArticlePaperEffect &paper);
   void CreateBall(ecs::World &world, resources::ResourceManager &resource,
                   ArticlePaperEffect &paper);

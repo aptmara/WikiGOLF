@@ -142,7 +142,8 @@ inline bool ProjectWorldToMapViewScreen(core::GameContext &ctx,
                                         ecs::Entity cameraEntity,
                                         const DirectX::XMFLOAT3 &worldPos,
                                         float &outScreenX, float &outScreenY) {
-  return game::utils::ProjectWorldToVirtualScreen(ctx, cameraEntity, worldPos,
+  return game::utils::ProjectWorldToVirtualScreen(
+      game::utils::CameraParts(ctx.world), ctx.graphics, cameraEntity, worldPos,
                                                   outScreenX, outScreenY);
 }
 

@@ -5,6 +5,7 @@
 
 #include "AimPinController.h"
 #include "../../core/Input.h"
+#include "../../resources/ResourceManager.h"
 #include "../../ecs/World.h"
 #include "../components/Transform.h"
 #include "../components/WikiComponents.h"
@@ -13,9 +14,7 @@
 #include <cmath>
 #include <utility>
 
-#ifdef WIKIGOLF_DEBUG_TOOLS
 #include "../devtools/DebugRaycastState.h"
-#endif
 
 namespace game::controllers {
 
@@ -27,7 +26,10 @@ const DirectX::XMFLOAT4 kAimPinFlagColor = {1.0f, 0.2f, 0.9f, 1.0f};
 } // namespace
 
 AimPinController::UpdateResult
-AimPinController::Update(core::GameContext &ctx, const UpdateParams &params) {
+AimPinController::Update(const core::Input &input, Parts parts,
+                         const graphics::GraphicsDevice &graphics,
+                         const UpdateParams &params,
+                         game::debug::DebugRaycastState *debugRaycast) {
   UpdateResult result;
 
   if (!params.allowInput) {
@@ -35,13 +37,13 @@ AimPinController::Update(core::GameContext &ctx, const UpdateParams &params) {
     return result;
   }
 
-  if (ctx.input.GetMouseButtonDown(2)) {
+  if (input.GetMouseButtonDown(2)) {
     m_middleButtonDown = true;
     m_pressX = params.mouseX;
     m_pressY = params.mouseY;
   }
 
-  if (!ctx.input.GetMouseButtonUp(2)) {
+  if (!input.GetMouseButtonUp(2)) {
     return result;
   }
   const bool wasTrackedPress = m_middleButtonDown;
@@ -56,8 +58,8 @@ AimPinController::Update(core::GameContext &ctx, const UpdateParams &params) {
     return result; // マップパンなどのドラッグ操作なのでピンは置かない
   }
 
-  auto *ballTransform =
-      ctx.world.Get<game::components::Transform>(params.ballEntity);
+  const auto *ballTransform =
+      parts.Get<game::components::Transform>(params.ballEntity);
   if (!ballTransform) {
     return result;
   }
@@ -68,21 +70,21 @@ AimPinController::Update(core::GameContext &ctx, const UpdateParams &params) {
   // （三人称は近距離のみ、マップビューはフィールド全体をカバーする等）。
   DirectX::XMFLOAT3 worldPos = params.mappedWorldPosition;
   bool hit = params.hasMappedWorldPosition;
-#ifdef WIKIGOLF_DEBUG_TOOLS
-  // デバッグツールビルドのみ: レイの始点/方向も取得し、デバッグオーバーレイ
+  // デバッグ用: レイの始点/方向も取得し、デバッグオーバーレイ
   // (WikiGOLF デバッグ [F1] > 衝突 タブ)でこのレイを可視化できるように
-  // グローバル状態へ書き込む。可視化自体のON/OFFはオーバーレイ側のチェック
+  // debugRaycast へ書き込む。可視化自体のON/OFFはオーバーレイ側のチェック
   // ボックスで行うため、ここでは常に最新の結果を残すだけでよい。
   DirectX::XMFLOAT3 debugRayOrigin{0.0f, 0.0f, 0.0f};
   DirectX::XMFLOAT3 debugRayDirection{0.0f, 0.0f, 0.0f};
   if (!hit) {
     hit = game::utils::RaycastScreenToTerrain(
-        ctx, params.cameraEntity, static_cast<float>(params.mouseX),
+        parts, graphics, params.cameraEntity, static_cast<float>(params.mouseX),
         static_cast<float>(params.mouseY), params.terrainSystem,
-        params.maxDistance, worldPos, &debugRayOrigin, &debugRayDirection);
+        params.maxDistance, worldPos, debugRaycast ? &debugRayOrigin : nullptr,
+        debugRaycast ? &debugRayDirection : nullptr);
   }
 
-  {
+  if (debugRaycast) {
     game::debug::DebugRaycastState debugState;
     debugState.hasRay = !params.hasMappedWorldPosition;
     debugState.origin = debugRayOrigin;
@@ -90,34 +92,24 @@ AimPinController::Update(core::GameContext &ctx, const UpdateParams &params) {
     debugState.hit = hit;
     debugState.hitPosition = worldPos;
     debugState.maxDistance = params.maxDistance;
-    ctx.world.SetGlobal(std::move(debugState));
+    *debugRaycast = debugState;
   }
-#else
-  if (!hit) {
-    hit = game::utils::RaycastScreenToTerrain(
-        ctx, params.cameraEntity, static_cast<float>(params.mouseX),
-        static_cast<float>(params.mouseY), params.terrainSystem,
-        params.maxDistance, worldPos);
-  }
-#endif
 
   if (!hit) {
     return result;
   }
 
-  if (PlacePin(ctx, params.ballEntity, worldPos) < 0.0f) {
-    return result;
-  }
-
-  result.pinPlaced = true;
+  result.pinRequested = true;
+  result.worldPosition = worldPos;
   return result;
 }
 
-float AimPinController::PlacePin(core::GameContext& ctx,
+float AimPinController::PlacePin(ecs::World &world,
+                                 resources::ResourceManager &resource,
                                  ecs::Entity ballEntity,
                                  const DirectX::XMFLOAT3& worldPos) {
-  auto* ball = ctx.world.Get<game::components::Transform>(ballEntity);
-  auto* pin = ctx.world.GetGlobal<game::components::AimPinState>();
+  auto* ball = world.Get<game::components::Transform>(ballEntity);
+  auto* pin = world.GetGlobal<game::components::AimPinState>();
   if (!ball || !pin) return -1.0f;
 
   const float dx = worldPos.x - ball->position.x;
@@ -132,7 +124,7 @@ float AimPinController::PlacePin(core::GameContext& ctx,
   pin->requiredPowerRatio = 0.0f;
   pin->playsLikeDistance = distance;
   pin->reachable = false;
-  RebuildWorldMarker(ctx, worldPos);
+  RebuildWorldMarker(world, resource, worldPos);
   return distance;
 }
 
@@ -147,9 +139,10 @@ void AimPinController::Shutdown(ecs::World &world) {
   m_markerOwner.DestroyAll(world);
 }
 
-void AimPinController::RebuildWorldMarker(core::GameContext &ctx,
+void AimPinController::RebuildWorldMarker(ecs::World &world,
+                                          resources::ResourceManager &resource,
                                           const DirectX::XMFLOAT3 &worldPos) {
-  m_markerOwner.DestroyAll(ctx.world);
+  m_markerOwner.DestroyAll(world);
 
   game::utils::ProceduralFlagOptions options;
   options.holeEntity = UINT32_MAX; // ホールに紐づかない説明用の旗として生成
@@ -158,7 +151,7 @@ void AimPinController::RebuildWorldMarker(core::GameContext &ctx,
 
   const DirectX::XMFLOAT3 basePosition{worldPos.x, worldPos.y + 0.05f,
                                        worldPos.z};
-  auto result = game::utils::CreateProceduralFlag(ctx, basePosition,
+  auto result = game::utils::CreateProceduralFlag(world, resource, basePosition,
                                                    kAimPinFlagColor, options);
   for (auto entity : result.allEntities) {
     m_markerOwner.Track(entity);

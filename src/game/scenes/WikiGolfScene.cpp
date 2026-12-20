@@ -73,7 +73,7 @@ WikiGolfScene::~WikiGolfScene() = default;
 */
 void WikiGolfScene::Render(core::GameContext &ctx) {
   PROFILE_SCOPE("WikiGolf.SceneOverlay");
-  m_screenFade.Render(ctx);
+  m_screenFade.Render(ctx.resource, ctx.graphics);
 }
 
 void WikiGolfScene::RenderOffscreen(core::GameContext &ctx) {
@@ -501,7 +501,9 @@ void WikiGolfScene::UpdateCelebrationIris(core::GameContext &ctx) {
   if (m_clubController->GetGolferFaceWorldPosition(
           game::controllers::ClubController::ClubReadTransforms(ctx.world),
           face) &&
-      game::utils::GetCameraMatrices(ctx, m_cameraEntity, view, proj)) {
+      game::utils::GetCameraMatrices(
+          game::utils::CameraParts(ctx.world), ctx.graphics, m_cameraEntity,
+          view, proj)) {
     const XMVECTOR viewPos =
         XMVector3TransformCoord(XMLoadFloat3(&face), view);
     const float depth = XMVectorGetZ(viewPos);

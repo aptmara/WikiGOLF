@@ -7,8 +7,12 @@
 #include "../../ecs/Entity.h"
 #include <DirectXMath.h>
 
-namespace core {
-struct GameContext;
+namespace ecs {
+class World;
+}
+
+namespace resources {
+class ResourceManager;
 }
 
 namespace game::utils {
@@ -26,11 +30,13 @@ struct StartTeePinResult {
 /**
  * @brief タイトル画面でパズル地球儀を支えるティーと同じ意匠
  * （白い球体を縦に伸ばして棒状に見立てたもの）のピンを、指定した地面位置に立てます。
- * @param ctx ゲームコンテキスト
+ * @param world エンティティを作るワールド
+ * @param resource メッシュとシェーダーの取得先
  * @param groundPosition ピンの根元（地面）位置
  * @return 生成したピンのEntity
 */
-StartTeePinResult CreateStartTeePin(core::GameContext &ctx,
+StartTeePinResult CreateStartTeePin(ecs::World &world,
+                                    resources::ResourceManager &resource,
                                     const DirectX::XMFLOAT3 &groundPosition);
 
 } // namespace game::utils

@@ -9,8 +9,12 @@
 #include <cstdint>
 #include <vector>
 
-namespace core {
-struct GameContext;
+namespace ecs {
+class World;
+}
+
+namespace resources {
+class ResourceManager;
 }
 
 namespace game::utils {
@@ -52,14 +56,16 @@ struct ProceduralFlagResult {
 
 /**
  * @brief ポール、キャップ、分割旗布、任意の粒子を生成します。
- * @param ctx ゲームコンテキスト
+ * @param world エンティティを作るワールド
+ * @param resource メッシュとシェーダーの取得先
  * @param basePosition 旗の根元位置
  * @param color 旗色
  * @param options 生成設定
  * @return 生成したエンティティ群
 */
 ProceduralFlagResult CreateProceduralFlag(
-    core::GameContext &ctx, const DirectX::XMFLOAT3 &basePosition,
+    ecs::World &world, resources::ResourceManager &resource,
+    const DirectX::XMFLOAT3 &basePosition,
     const DirectX::XMFLOAT4 &color, const ProceduralFlagOptions &options);
 
 } // namespace game::utils

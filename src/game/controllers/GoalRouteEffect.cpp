@@ -5,7 +5,6 @@
 
 #include "GoalRouteEffect.h"
 #include "ArticlePaperEffect.h"
-#include "../../core/GameContext.h"
 #include "../../ecs/World.h"
 #include "../../graphics/Mesh.h"
 #include "../../graphics/TextRenderer.h"
@@ -92,20 +91,22 @@ float EaseOutCubic(float t) {
 
 } // namespace
 
-void GoalRouteEffect::Spawn(core::GameContext &ctx, const Content &content,
-                            ArticlePaperEffect &paper) {
-  Shutdown(ctx.world);
+void GoalRouteEffect::Spawn(ecs::World &world,
+                            resources::ResourceManager &resource,
+                            graphics::TextRenderer *textRenderer,
+                            const Content &content, ArticlePaperEffect &paper) {
+  Shutdown(world);
   if (!paper.IsActive()) {
     return;
   }
   m_active = true;
 
   // 記事の文字を隠して、図版のような欄を敷く
-  paper.AddBand(ctx, utils::kRouteBandTop, utils::kRouteBandBottom, kBandColor,
+  paper.AddBand(world, resource, utils::kRouteBandTop, utils::kRouteBandBottom, kBandColor,
                 kBandForward);
-  paper.AddBand(ctx, utils::kRouteBandTop, utils::kRouteBandTop + kRuleThickness,
+  paper.AddBand(world, resource, utils::kRouteBandTop, utils::kRouteBandTop + kRuleThickness,
                 kRuleColor, kRuleForward);
-  paper.AddBand(ctx, utils::kRouteBandBottom - kRuleThickness,
+  paper.AddBand(world, resource, utils::kRouteBandBottom - kRuleThickness,
                 utils::kRouteBandBottom, kRuleColor, kRuleForward);
 
   // 線（未計算なら点線）
@@ -113,29 +114,29 @@ void GoalRouteEffect::Spawn(core::GameContext &ctx, const Content &content,
   const float lineLength = utils::kRouteEndX - utils::kRouteStartX;
   if (m_dashedLine) {
     for (float start = 0.0f; start < lineLength; start += kDashLength + kDashGap) {
-      m_lineSegments.push_back(AddText(ctx.world, utils::kRouteStartX + start,
+      m_lineSegments.push_back(AddText(world, utils::kRouteStartX + start,
                                        utils::kRouteCupY - kLineThickness * 0.5f,
                                        std::min(kDashLength, lineLength - start),
                                        kLineThickness, kLayerLine));
       m_lineSegmentStarts.push_back(start);
     }
   } else {
-    m_lineSegments.push_back(AddText(ctx.world, utils::kRouteStartX,
+    m_lineSegments.push_back(AddText(world, utils::kRouteStartX,
                                      utils::kRouteCupY - kLineThickness * 0.5f,
                                      0.0f, kLineThickness, kLayerLine));
     m_lineSegmentStarts.push_back(0.0f);
   }
   for (ecs::Entity segment : m_lineSegments) {
-    if (auto *text = ctx.world.Get<components::UIText>(segment)) {
+    if (auto *text = world.Get<components::UIText>(segment)) {
       text->style.bgColor = kLineColor;
     }
   }
 
-  CreateBall(ctx.world, ctx.resource, paper);
+  CreateBall(world, resource, paper);
   for (const utils::GoalRouteFlag &route : utils::BuildGoalRouteFlags(content.hops)) {
-    CreateFlag(ctx, route, paper);
+    CreateFlag(world, resource, route, paper);
   }
-  CreateLabels(ctx.world, ctx.textRenderer, content);
+  CreateLabels(world, textRenderer, content);
 }
 
 void GoalRouteEffect::CreateBall(ecs::World &world,
@@ -176,7 +177,8 @@ void GoalRouteEffect::CreateBall(ecs::World &world,
   paper.Attach(m_ball, m_ballAnchor);
 }
 
-void GoalRouteEffect::CreateFlag(core::GameContext &ctx,
+void GoalRouteEffect::CreateFlag(ecs::World &world,
+                                 resources::ResourceManager &resource,
                                  const utils::GoalRouteFlag &route,
                                  ArticlePaperEffect &paper) {
   RouteFlag flag;
@@ -204,7 +206,7 @@ void GoalRouteEffect::CreateFlag(core::GameContext &ctx,
                   utils::kRoutePixelsPerFlagMeter;
 
   const auto result =
-      utils::CreateProceduralFlag(ctx, {0.0f, 0.0f, 0.0f}, color, options);
+      utils::CreateProceduralFlag(world, resource, {0.0f, 0.0f, 0.0f}, color, options);
   static constexpr PartRole kRoles[] = {PartRole::Pole, PartRole::Cap,
                                         PartRole::Cloth, PartRole::Seam};
   for (std::size_t i = 0; i < result.allEntities.size(); ++i) {
@@ -213,11 +215,11 @@ void GoalRouteEffect::CreateFlag(core::GameContext &ctx,
     FlagPart part;
     part.entity = entity;
     part.role = i < std::size(kRoles) ? kRoles[i] : PartRole::Seam;
-    if (const auto *transform = ctx.world.Get<components::Transform>(entity)) {
+    if (const auto *transform = world.Get<components::Transform>(entity)) {
       part.offset = transform->position;
       part.scale = transform->scale;
     }
-    if (auto *renderer = ctx.world.Get<components::MeshRenderer>(entity)) {
+    if (auto *renderer = world.Get<components::MeshRenderer>(entity)) {
       renderer->isVisible = false;
       // 画面の手前にあるので、遠距離の描画打ち切りを使わない
       renderer->maxDrawDistance = 0.0f;
@@ -225,7 +227,7 @@ void GoalRouteEffect::CreateFlag(core::GameContext &ctx,
       renderer->drawsInFront = true;
     }
     if (part.role == PartRole::Cloth) {
-      if (const auto *holeFlag = ctx.world.Get<components::HoleFlag>(entity)) {
+      if (const auto *holeFlag = world.Get<components::HoleFlag>(entity)) {
         flag.clothAmplitude = holeFlag->amplitude;
       }
     }
@@ -233,26 +235,26 @@ void GoalRouteEffect::CreateFlag(core::GameContext &ctx,
     flag.parts.push_back(part);
   }
 
-  flag.cup = AddText(ctx.world, route.x, utils::kRouteCupY, 0.0f, 0.0f, kLayerCup);
-  if (auto *text = ctx.world.Get<components::UIText>(flag.cup)) {
+  flag.cup = AddText(world, route.x, utils::kRouteCupY, 0.0f, 0.0f, kLayerCup);
+  if (auto *text = world.Get<components::UIText>(flag.cup)) {
     text->style.bgColor = kCupColor;
   }
 
   const std::wstring step = utils::FormatRouteStepLabel(route.step);
   float labelY = utils::kRouteCupY + 22.0f;
   if (!step.empty()) {
-    flag.stepLabel = AddText(ctx.world, route.x - kLabelWidth * 0.5f, labelY,
+    flag.stepLabel = AddText(world, route.x - kLabelWidth * 0.5f, labelY,
                              kLabelWidth, kLabelHeight, kLayerText);
-    if (auto *text = ctx.world.Get<components::UIText>(flag.stepLabel)) {
+    if (auto *text = world.Get<components::UIText>(flag.stepLabel)) {
       text->text = step;
       text->style =
           MakeRouteTextStyle(17.0f, kSubInkColor, graphics::TextAlign::Center);
     }
     labelY += 24.0f;
   }
-  flag.remainingLabel = AddText(ctx.world, route.x - kLabelWidth * 0.5f, labelY,
+  flag.remainingLabel = AddText(world, route.x - kLabelWidth * 0.5f, labelY,
                                 kLabelWidth, kLabelHeight, kLayerText);
-  if (auto *text = ctx.world.Get<components::UIText>(flag.remainingLabel)) {
+  if (auto *text = world.Get<components::UIText>(flag.remainingLabel)) {
     text->text = utils::FormatRouteRemainingLabel(route.remaining);
     text->style = MakeRouteTextStyle(17.0f, RemainingLabelColor(route.remaining),
                                      graphics::TextAlign::Center);

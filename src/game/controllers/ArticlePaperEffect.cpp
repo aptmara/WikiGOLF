@@ -4,7 +4,7 @@
 */
 
 #include "ArticlePaperEffect.h"
-#include "../../core/GameContext.h"
+#include "../../resources/ResourceManager.h"
 #include "../../ecs/World.h"
 #include "../../graphics/Mesh.h"
 #include "../components/MeshRenderer.h"
@@ -30,7 +30,7 @@ constexpr float kPaperOverscan = 1.01f; ///< 画面の縁が見えないよう�
  * @brief 幅1・高さ1で、下辺の中央を原点とする板を作ります。
  * @details 下辺を軸に倒すため、原点を下辺に置きます。
 */
-resources::MeshHandle CreatePaperMesh(core::GameContext &ctx) {
+resources::MeshHandle CreatePaperMesh(resources::ResourceManager &resource) {
   const DirectX::XMFLOAT3 normal = {0.0f, 0.0f, -1.0f};
   const DirectX::XMFLOAT4 white = {1.0f, 1.0f, 1.0f, 1.0f};
   std::vector<graphics::Vertex> vertices = {
@@ -40,18 +40,20 @@ resources::MeshHandle CreatePaperMesh(core::GameContext &ctx) {
       {{0.5f, 0.0f, 0.0f}, normal, {1.0f, 1.0f}, white},
   };
   const std::vector<uint32_t> indices = {0, 1, 2, 0, 2, 3};
-  return ctx.resource.CreateDynamicMesh("ArticlePaper", vertices, indices);
+  return resource.CreateDynamicMesh("ArticlePaper", vertices, indices);
 }
 
-resources::ShaderHandle LoadPaperShader(core::GameContext &ctx) {
-  return ctx.resource.LoadShader("ArticlePaper", L"Assets/shaders/TexturedVS.hlsl",
-                                 L"Assets/shaders/ArticlePaperPS.hlsl");
+resources::ShaderHandle LoadPaperShader(resources::ResourceManager &resource) {
+  return resource.LoadShader("ArticlePaper", L"Assets/shaders/TexturedVS.hlsl",
+                             L"Assets/shaders/ArticlePaperPS.hlsl");
 }
 
 } // namespace
 
-bool ArticlePaperEffect::Spawn(core::GameContext &ctx, const Setup &setup) {
-  Shutdown(ctx);
+bool ArticlePaperEffect::Spawn(ecs::World &world,
+                               resources::ResourceManager &resource,
+                               const Setup &setup) {
+  Shutdown(world);
   if (setup.tiles.empty()) {
     return false;
   }
@@ -102,14 +104,14 @@ bool ArticlePaperEffect::Spawn(core::GameContext &ctx, const Setup &setup) {
   const auto strips =
       utils::BuildArticlePaperStrips(contentWidth, m_paperHeight, tileSizes);
 
-  const auto mesh = CreatePaperMesh(ctx);
-  const auto shader = LoadPaperShader(ctx);
+  const auto mesh = CreatePaperMesh(resource);
+  const auto shader = LoadPaperShader(resource);
   for (const utils::ArticlePaperStrip &strip : strips) {
-    const ecs::Entity entity = m_entityOwner.Create(ctx.world);
-    auto &transform = ctx.world.Add<components::Transform>(entity);
+    const ecs::Entity entity = m_entityOwner.Create(world);
+    auto &transform = world.Add<components::Transform>(entity);
     transform.scale = {m_paperWidth, strip.height, 1.0f};
 
-    auto &renderer = ctx.world.Add<components::MeshRenderer>(entity);
+    auto &renderer = world.Add<components::MeshRenderer>(entity);
     renderer.mesh = mesh;
     renderer.shader = shader;
     if (strip.tileIndex >= 0) {
@@ -125,7 +127,7 @@ bool ArticlePaperEffect::Spawn(core::GameContext &ctx, const Setup &setup) {
   }
 
   // 白い紙が1フレームでも見えないよう、暗い状態で立てる
-  Update(ctx, 0.0f, 1.0f, 0.0f);
+  Update(Parts(world), 0.0f, 1.0f, 0.0f);
   return true;
 }
 
@@ -154,7 +156,9 @@ ArticlePaperEffect::ResolveScreenPoint(float virtualX, float virtualY,
   return anchor;
 }
 
-void ArticlePaperEffect::AddBand(core::GameContext &ctx, float virtualTop,
+void ArticlePaperEffect::AddBand(ecs::World &world,
+                                 resources::ResourceManager &resource,
+                                 float virtualTop,
                                  float virtualBottom,
                                  const DirectX::XMFLOAT3 &color,
                                  float forward) {
@@ -166,14 +170,14 @@ void ArticlePaperEffect::AddBand(core::GameContext &ctx, float virtualTop,
   const Anchor top = ResolveScreenPoint(
       core::kVirtualScreenWidth * 0.5f, virtualTop, forward);
 
-  const ecs::Entity entity = m_entityOwner.Create(ctx.world);
-  auto &transform = ctx.world.Add<components::Transform>(entity);
+  const ecs::Entity entity = m_entityOwner.Create(world);
+  auto &transform = world.Add<components::Transform>(entity);
   // 帯は画面の幅いっぱいに敷く（紙のはみ出し分も含める）
   transform.scale = {m_paperWidth, top.local.y - bottom.local.y, 1.0f};
-  auto &renderer = ctx.world.Add<components::MeshRenderer>(entity);
+  auto &renderer = world.Add<components::MeshRenderer>(entity);
   // Spawn で作ったメッシュを使う（同名で作り直すとキャッシュが置き換わるため）
-  renderer.mesh = ctx.resource.FindMesh("ArticlePaper");
-  renderer.shader = LoadPaperShader(ctx);
+  renderer.mesh = resource.FindMesh("ArticlePaper");
+  renderer.shader = LoadPaperShader(resource);
   renderer.color = {color.x, color.y, color.z, 1.0f};
   renderer.isTransparent = true;
   renderer.blendMode = components::BlendMode::Alpha;
@@ -209,7 +213,7 @@ DirectX::XMFLOAT3 ArticlePaperEffect::ToWorld(const DirectX::XMFLOAT3 &local,
           m_hinge.z + upZ * local.y + towardCameraZ * local.z};
 }
 
-void ArticlePaperEffect::Update(core::GameContext &ctx, float fallProgress,
+void ArticlePaperEffect::Update(Parts parts, float fallProgress,
                                 float opacity, float brightness) {
   const float t = std::clamp(brightness, 0.0f, 1.0f);
   auto mix = [t](float dim, float full) { return dim + (full - dim) * t; };
@@ -220,12 +224,12 @@ void ArticlePaperEffect::Update(core::GameContext &ctx, float fallProgress,
                      DirectX::XMVectorSet(1.0f, 0.0f, 0.0f, 0.0f), angle));
 
   for (const StripEntity &strip : m_strips) {
-    if (auto *transform = ctx.world.Get<components::Transform>(strip.entity)) {
+    if (auto *transform = parts.Get<components::Transform>(strip.entity)) {
       transform->rotation = rotation;
       transform->position = ToWorld(strip.local, angle);
     }
     if (auto *renderer =
-            ctx.world.Get<components::MeshRenderer>(strip.entity)) {
+            parts.Get<components::MeshRenderer>(strip.entity)) {
       renderer->color = {mix(m_dimColor.x, strip.color.x),
                          mix(m_dimColor.y, strip.color.y),
                          mix(m_dimColor.z, strip.color.z), opacity};
@@ -233,23 +237,20 @@ void ArticlePaperEffect::Update(core::GameContext &ctx, float fallProgress,
     }
   }
   for (const AttachedEntity &attached : m_attached) {
-    if (!ctx.world.IsAlive(attached.entity)) {
-      continue;
-    }
     if (auto *transform =
-            ctx.world.Get<components::Transform>(attached.entity)) {
+            parts.Get<components::Transform>(attached.entity)) {
       transform->rotation = rotation;
       transform->position = ToWorld(attached.local, angle);
     }
     if (auto *renderer =
-            ctx.world.Get<components::MeshRenderer>(attached.entity)) {
+            parts.Get<components::MeshRenderer>(attached.entity)) {
       renderer->color.w = opacity;
     }
   }
 }
 
-void ArticlePaperEffect::Shutdown(core::GameContext &ctx) {
-  m_entityOwner.DestroyAll(ctx.world);
+void ArticlePaperEffect::Shutdown(ecs::World &world) {
+  m_entityOwner.DestroyAll(world);
   m_strips.clear();
   m_attached.clear();
   m_distance = 0.0f;

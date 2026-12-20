@@ -311,7 +311,7 @@ void WikiGolfScene::CreateTutorialFlagSamples(core::GameContext &ctx) {
       options.animationWeight = 1.0f;
     }
     auto result = game::utils::CreateProceduralFlag(
-        ctx, {sample.position.x, terrainH + 0.05f, sample.position.z},
+        ctx.world, ctx.resource, {sample.position.x, terrainH + 0.05f, sample.position.z},
         sample.color, options);
     for (auto entity : result.allEntities) {
       m_tutorialFlagSampleEntities.push_back(entity);
@@ -592,7 +592,7 @@ void WikiGolfScene::OnExit(core::GameContext &ctx) {
 
   ClearTutorialFlagSamples(ctx);
 
-  m_screenFade.Shutdown(ctx);
+  m_screenFade.Shutdown();
 
   // 全エンティティの強制クリーンアップ（このシーンで作成されたもの以外も含む）
   std::vector<ecs::Entity> allEntities;

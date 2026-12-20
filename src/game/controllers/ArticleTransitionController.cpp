@@ -313,7 +313,7 @@ void ArticleTransitionController::DestroyEntities(core::GameContext& ctx) {
     RestoreMainCamera(ctx);
     m_goalNoticePanel.Shutdown();
     m_goalRoute.Shutdown(ctx.world);
-    m_articlePaper.Shutdown(ctx);
+    m_articlePaper.Shutdown(ctx.world);
 
     m_entityOwner.DestroyAll(ctx.world);
 
@@ -902,7 +902,7 @@ void ArticleTransitionController::BeginArticleArrival(
     paper.groundHeight = [loader = m_pageLoader](float x, float z) {
         return loader->GetTerrainVisualHeight(x, z);
     };
-    const bool hasPaper = m_articlePaper.Spawn(ctx, paper);
+    const bool hasPaper = m_articlePaper.Spawn(ctx.world, ctx.resource, paper);
 
     if (!hasPaper && !m_arrivalIsRoundStart) {
         FinishCourseIntroduction(ctx);
@@ -937,7 +937,8 @@ void ArticleTransitionController::BeginArticleArrival(
             }
         }
         route.hops = game::utils::CalculateStartToGoalHops(holeHops);
-        m_goalRoute.Spawn(ctx, route, m_articlePaper);
+        m_goalRoute.Spawn(ctx.world, ctx.resource, ctx.textRenderer, route,
+                          m_articlePaper);
         ShowIntroductionSkipButton(ctx);
     }
     m_goalNoticePanel.Initialize(game::ui::UiParts(ctx.world),
@@ -946,7 +947,7 @@ void ArticleTransitionController::BeginArticleArrival(
     m_goalRoute.Update(m_arrivalElapsed, m_arrivalTiming, m_articlePaper,
                        ctx.world.GetGlobal<components::GolfGameState>(),
                        GoalRouteEffect::Parts(ctx.world));
-    m_articlePaper.Update(ctx, 0.0f, 1.0f, 0.0f);
+    m_articlePaper.Update(ArticlePaperEffect::Parts(ctx.world), 0.0f, 1.0f, 0.0f);
     UpdateArrivalFadeIn(ctx);
 
     LOG_INFO("Transition", "Article arrival page='{}' roundStart={} paper={}",
@@ -972,7 +973,7 @@ void ArticleTransitionController::UpdateArticleArrival(
                        ctx.world.GetGlobal<components::GolfGameState>(),
                        GoalRouteEffect::Parts(ctx.world));
     m_articlePaper.Update(
-        ctx,
+        ArticlePaperEffect::Parts(ctx.world),
         game::utils::CalculatePaperFallProgress(m_arrivalElapsed,
                                                 m_arrivalTiming),
         game::utils::CalculatePaperOpacity(m_arrivalElapsed, m_arrivalTiming),
@@ -986,7 +987,7 @@ void ArticleTransitionController::UpdateArticleArrival(
     }
 
     m_goalRoute.Shutdown(ctx.world);
-    m_articlePaper.Shutdown(ctx);
+    m_articlePaper.Shutdown(ctx.world);
     if (!m_arrivalIsRoundStart) {
         FinishCourseIntroduction(ctx);
         return;
@@ -1219,7 +1220,7 @@ void ArticleTransitionController::FinishCourseIntroduction(
     core::GameContext& ctx) {
     m_goalNoticePanel.Shutdown();
     m_goalRoute.Shutdown(ctx.world);
-    m_articlePaper.Shutdown(ctx);
+    m_articlePaper.Shutdown(ctx.world);
     const std::array<ecs::Entity, 6> introductionUi = {
         m_textEntity, m_progressTextEntity, m_captionTextEntity,
         m_introductionPanelEntity, m_introductionDetailEntity,

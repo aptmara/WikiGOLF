@@ -10,11 +10,27 @@
  *          一定距離以上マウスが動いた場合はクリックとみなさずピンを設置しない。
 */
 
-#include "../../core/GameContext.h"
 #include "../../ecs/Entity.h"
 #include "../../ecs/EntityOwner.h"
 #include "../../ecs/World.h"
+#include "../utils/CameraProjection.h"
 #include <DirectXMath.h>
+
+namespace core {
+class Input;
+}
+
+namespace graphics {
+class GraphicsDevice;
+}
+
+namespace resources {
+class ResourceManager;
+}
+
+namespace game::debug {
+struct DebugRaycastState;
+}
 
 namespace game::systems {
 class WikiTerrainSystem;
@@ -46,15 +62,27 @@ public:
   };
 
   struct UpdateResult {
-    bool pinPlaced = false; ///< このフレームで新しくピンを設置したか
+    bool pinRequested = false; ///< このフレームでピンを置く位置が決まったか（置くのは PlacePin）
+    DirectX::XMFLOAT3 worldPosition = {0.0f, 0.0f, 0.0f}; ///< pinRequested のときの位置
   };
 
-  /** @brief 中クリック入力を処理し、必要ならAimPinStateを更新します。*/
-  UpdateResult Update(core::GameContext &ctx, const UpdateParams &params);
+  /** @brief ボールの位置とカメラ（読むだけ）*/
+  using Parts = game::utils::CameraParts;
+
+  /**
+   * @brief 中クリック入力を処理し、ピンを置く位置を決めます。
+   * @details 決まった位置への設置は呼び出し側が PlacePin で行います。
+   * @param parts ボールとカメラの位置・設定
+   * @param debugRaycast レイキャストの結果を書き込む先（なくてもよい。デバッグ用）
+  */
+  UpdateResult Update(const core::Input &input, Parts parts,
+                      const graphics::GraphicsDevice &graphics,
+                      const UpdateParams &params,
+                      game::debug::DebugRaycastState *debugRaycast = nullptr);
 
   /** @brief チュートリアル誘導などで指定ワールド位置へ照準ピンを設置します。*/
-  float PlacePin(core::GameContext& ctx, ecs::Entity ballEntity,
-                 const DirectX::XMFLOAT3& worldPos);
+  float PlacePin(ecs::World &world, resources::ResourceManager &resource,
+                 ecs::Entity ballEntity, const DirectX::XMFLOAT3 &worldPos);
 
   /** @brief エイムピンを無効化し、3D旗マーカーも破棄します（ショット実行時などに呼ぶ）。*/
   void ClearPin(ecs::World &world);
@@ -64,7 +92,8 @@ public:
 
 private:
   /** @brief 3D旗マーカーを指定位置に建て直します（既存があれば先に破棄）。*/
-  void RebuildWorldMarker(core::GameContext &ctx, const DirectX::XMFLOAT3 &worldPos);
+  void RebuildWorldMarker(ecs::World &world, resources::ResourceManager &resource,
+                          const DirectX::XMFLOAT3 &worldPos);
 
   bool m_middleButtonDown = false;
   int m_pressX = 0;

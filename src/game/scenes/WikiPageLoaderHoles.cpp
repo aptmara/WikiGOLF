@@ -89,7 +89,7 @@ void WikiPageLoader::CreateHole(core::GameContext& ctx, float x, float z,
         // 旗竿はカップの底まで差し込む（穴を覗くと竿が底に立って見える）
         options.poleSinkDepth = cupDepth;
         auto flagResult = game::utils::CreateProceduralFlag(
-            ctx, {x, rimY, z}, flagColor, options);
+            ctx.world, ctx.resource, {x, rimY, z}, flagColor, options);
         h.pinRadius = flagResult.poleRadius;
         h.pinHeight = flagResult.poleHeight;
 

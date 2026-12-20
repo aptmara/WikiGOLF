@@ -4,7 +4,7 @@
  * @brief ScreenFade クラスおよび関連定義
 */
 
-#include "../../core/GameContext.h"
+#include "../../graphics/GraphicsDevice.h"
 #include "../../resources/ResourceManager.h"
 #include <DirectXMath.h>
 #include <d3d11.h>
@@ -28,12 +28,13 @@ public:
   /**
    * @brief フェード用の初期化処理を行います。
 */
-  void Initialize(core::GameContext &ctx);
+  void Initialize(resources::ResourceManager &resource,
+                  const graphics::GraphicsDevice &graphics);
 
   /**
    * @brief フェード用の終了処理を行います。
 */
-  void Shutdown(core::GameContext &ctx);
+  void Shutdown();
 
   /**
    * @brief フェードイン（画面が開く、見えるようになる）
@@ -61,7 +62,8 @@ public:
   /**
    * @brief 描画処理を行います。
 */
-  void Render(core::GameContext &ctx);
+  void Render(resources::ResourceManager &resource,
+              const graphics::GraphicsDevice &graphics);
 
   /** @brief ワイプの中心を設定 (0.0~1.0)*/
   void SetCenter(float u, float v);
