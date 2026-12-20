@@ -3,7 +3,7 @@
 #include "../utils/ArticleRoute.h"
 /**
  * @file WikiComponents.h
- * @brief WikiPinball固有のコンポーネント定義
+ * @brief WikiGolf のコンポーネントとゲーム状態の定義
 */
 
 #include "../systems/TerrainGenerator.h"
@@ -79,25 +79,6 @@ struct RippleEffect {
 };
 
 /**
- * @brief ゲーム状態をシステム間で共有するためのグローバルデータ
-*/
-struct WikiGameState {
-  uint32_t scoreEntity = 0;  ///< スコア表示UIエンティティ
-  uint32_t infoEntity = 0;   ///< 情報表示UIエンティティ
-  uint32_t headerEntity = 0; ///< ヘッダー表示UIエンティティ
-  uint32_t introEntity = 0;  ///< 記事概要表示UIエンティティ
-  int score = 0;             ///< 現在のスコア
-  int headingsUnlocked = 0;  ///< アンロック済み見出し数
-  std::string currentPage;   ///< 現在の記事タイトル
-  std::string currentIntro;  ///< 現在の記事概要
-  std::string targetPage;    ///< 目的の記事タイトル
-  std::string pendingLink;   ///< 遷移待ちリンク（↑キーで遷移）
-  int moveCount = 0;         ///< 遷移回数
-  int lives = 3;             ///< 残機
-  bool gameCleared = false;  ///< クリアフラグ
-};
-
-/**
  * @brief WikiGolf初期化用グローバルデータ
  * LoadingSceneで非同期ロードしたデータをWikiGolfSceneへ渡すために使用
 */
@@ -140,24 +121,6 @@ struct WikiGlobalData {
 struct GoalHole {
   bool isOpen = false;    ///< 開放状態
   std::string targetPage; ///< 遷移先のページ名
-};
-
-/**
- * @brief ピンボールのボール識別用タグ
-*/
-struct PinballBall {
-  bool active = true; ///< アクティブ状態
-};
-
-/**
- * @brief フリッパーコンポーネント
-*/
-struct Flipper {
-  enum Side { Left, Right };
-  Side side;                 ///< 左右の識別
-  float maxAngle = 45.0f;    ///< 最大回転角 (度)
-  float currentParam = 0.0f; ///< 現在の動作パラメータ (0.0 - 1.0)
-  float turnSpeed = 10.0f;   ///< 回転速度
 };
 
 /**
