@@ -13,7 +13,7 @@ DirectX::XMFLOAT4 JudgeColor(game::components::ShotJudgement judgement) {
     using game::components::ShotJudgement;
     switch (judgement) {
     case ShotJudgement::Special: return game::ui::kColorSpecial;
-    case ShotJudgement::Great:   return game::ui::kColorSuccess;
+    case ShotJudgement::Great:   return game::ui::kColorJudgeGreat;
     case ShotJudgement::Nice:    return game::ui::kColorAccent;
     default:                     return game::ui::kColorError;
     }

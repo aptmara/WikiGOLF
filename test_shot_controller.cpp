@@ -234,7 +234,7 @@ void TestRules() {
   struct ColorRow { ShotJudgement j; DirectX::XMFLOAT4 color; };
   const ColorRow colors[] = {
       {ShotJudgement::Special, game::ui::kColorSpecial},
-      {ShotJudgement::Great, game::ui::kColorSuccess},
+      {ShotJudgement::Great, game::ui::kColorJudgeGreat},
       {ShotJudgement::Nice, game::ui::kColorAccent},
       {ShotJudgement::Miss, game::ui::kColorError},
       {ShotJudgement::None, game::ui::kColorError},
