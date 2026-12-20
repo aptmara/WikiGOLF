@@ -1,14 +1,14 @@
 #pragma once
 
-namespace core {
-struct GameContext;
+namespace ecs {
+class World;
 }
 
 namespace game::debug {
 
 struct DebugColliderSettings;
 
-void DrawCupInInspector(core::GameContext &ctx,
+void DrawCupInInspector(ecs::World &world,
                         DebugColliderSettings &colliderSettings);
 
 } // namespace game::debug

@@ -1,18 +1,19 @@
 #pragma once
 
 #include "DebugFreeCameraMotion.h"
+#include "../../ecs/EntitiesWith.h"
 #include "../../ecs/Entity.h"
-
-namespace core {
-struct GameContext;
-}
+#include "../components/Camera.h"
+#include "../components/Transform.h"
 
 namespace game::debug {
 
 class DebugFreeCamera {
 public:
   void DrawControls();
-  void Apply(core::GameContext &ctx, float realDeltaSeconds);
+  void Apply(ecs::EntitiesWith<game::components::Camera,
+                         game::components::Transform> cameras,
+             float realDeltaSeconds);
 
 private:
   bool m_enabled = false;

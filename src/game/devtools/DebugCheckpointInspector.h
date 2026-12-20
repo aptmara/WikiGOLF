@@ -3,15 +3,15 @@
 #include "DebugGameplayCheckpoint.h"
 #include <string>
 
-namespace core {
-struct GameContext;
+namespace ecs {
+class World;
 }
 
 namespace game::debug {
 
 class DebugCheckpointInspector {
 public:
-  void Draw(core::GameContext &ctx);
+  void Draw(ecs::World &world);
 
 private:
   DebugGameplayCheckpoint m_checkpoint;

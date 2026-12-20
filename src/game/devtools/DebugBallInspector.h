@@ -4,15 +4,15 @@
 #include <DirectXMath.h>
 #include <string>
 
-namespace core {
-struct GameContext;
+namespace ecs {
+class World;
 }
 
 namespace game::debug {
 
 class DebugBallInspector {
 public:
-  void Draw(core::GameContext &ctx);
+  void Draw(ecs::World &world);
 
 private:
   DirectX::XMFLOAT3 m_target{};

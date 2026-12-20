@@ -5,17 +5,17 @@
 
 namespace game::debug {
 
-void DebugCheckpointInspector::Draw(core::GameContext &ctx) {
+void DebugCheckpointInspector::Draw(ecs::World &world) {
   ImGui::Text("ボール・GolfGameState・ShotStateをメモリへ1件保存します。");
   if (ImGui::Button("現在状態を保存")) {
-    m_result = m_checkpoint.Save(ctx.world)
+    m_result = m_checkpoint.Save(world)
                    ? "状態を保存しました。"
                    : "必要なゲーム状態がないため保存できません。";
   }
   ImGui::SameLine();
   ImGui::BeginDisabled(!m_checkpoint.HasSnapshot());
   if (ImGui::Button("保存状態を復元")) {
-    m_result = m_checkpoint.Restore(ctx.world)
+    m_result = m_checkpoint.Restore(world)
                    ? "保存状態を復元しました。"
                    : "保存時と同じボールがないため復元しませんでした。";
   }

@@ -30,9 +30,9 @@ struct ProjectionContext {
   ImVec2 displaySize;
 };
 
-bool FindProjection(core::GameContext &ctx, ProjectionContext &projection) {
+bool FindProjection(ecs::World &world, ProjectionContext &projection) {
   bool found = false;
-  ctx.world.Query<Camera, Transform>().Each(
+  world.Query<Camera, Transform>().Each(
       [&](ecs::Entity, Camera &camera, Transform &transform) {
         if (found && !camera.isMainCamera) {
           return;
@@ -139,7 +139,7 @@ ImU32 TerrainMaterialColor(uint8_t material) {
 
 } // namespace
 
-void DebugColliderRenderer::Draw(core::GameContext &ctx,
+void DebugColliderRenderer::Draw(ecs::World &world,
                                  const DebugColliderSettings &settings) {
   if (settings.trailClearGeneration != m_seenTrailClearGeneration) {
     m_ballTrail.Clear();
@@ -150,12 +150,12 @@ void DebugColliderRenderer::Draw(core::GameContext &ctx,
   }
 
   ProjectionContext projection;
-  if (!FindProjection(ctx, projection)) {
+  if (!FindProjection(world, projection)) {
     return;
   }
 
   std::unordered_set<ecs::Entity> collidingEntities;
-  if (const auto *events = ctx.world.GetGlobal<CollisionEvents>()) {
+  if (const auto *events = world.GetGlobal<CollisionEvents>()) {
     for (const auto &event : events->events) {
       collidingEntities.insert(event.entityA);
       collidingEntities.insert(event.entityB);
@@ -163,9 +163,9 @@ void DebugColliderRenderer::Draw(core::GameContext &ctx,
   }
 
   ImDrawList &drawList = *ImGui::GetBackgroundDrawList();
-  ctx.world.Query<Collider, Transform>().Each(
+  world.Query<Collider, Transform>().Each(
       [&](ecs::Entity entity, Collider &collider, Transform &transform) {
-        const bool isHole = ctx.world.Has<GolfHole>(entity);
+        const bool isHole = world.Has<GolfHole>(entity);
         if (isHole && !settings.holes) {
           return;
         }
@@ -218,7 +218,7 @@ void DebugColliderRenderer::Draw(core::GameContext &ctx,
       });
 
   if (settings.terrain) {
-    ctx.world.Query<TerrainCollider, Transform>().Each(
+    world.Query<TerrainCollider, Transform>().Each(
         [&](ecs::Entity entity, TerrainCollider &terrain,
             Transform &transform) {
           if (!terrain.data) {
@@ -244,7 +244,7 @@ void DebugColliderRenderer::Draw(core::GameContext &ctx,
   }
 
   if (settings.terrainMaterials) {
-    ctx.world.Query<TerrainCollider, Transform>().Each(
+    world.Query<TerrainCollider, Transform>().Each(
         [&](ecs::Entity, TerrainCollider &terrain, Transform &transform) {
           if (!terrain.data) {
             return;
@@ -270,18 +270,18 @@ void DebugColliderRenderer::Draw(core::GameContext &ctx,
         });
   }
 
-  if (const auto *events = ctx.world.GetGlobal<CollisionEvents>()) {
+  if (const auto *events = world.GetGlobal<CollisionEvents>()) {
     for (const auto &event : events->events) {
       DrawContact(drawList, event, projection, settings);
     }
   }
 
   if (settings.velocityVector) {
-    const auto *state = ctx.world.GetGlobal<GolfGameState>();
+    const auto *state = world.GetGlobal<GolfGameState>();
     if (state) {
       const ecs::Entity ball = static_cast<ecs::Entity>(state->ballEntity);
-      const auto *transform = ctx.world.Get<Transform>(ball);
-      const auto *body = ctx.world.Get<RigidBody>(ball);
+      const auto *transform = world.Get<Transform>(ball);
+      const auto *body = world.Get<RigidBody>(ball);
       if (transform && body) {
         std::vector<DebugLine3D> velocityLines;
         AppendVectorArrow(velocityLines, transform->position, body->velocity,
@@ -293,10 +293,10 @@ void DebugColliderRenderer::Draw(core::GameContext &ctx,
   }
 
   if (settings.ballTrail) {
-    const auto *state = ctx.world.GetGlobal<GolfGameState>();
+    const auto *state = world.GetGlobal<GolfGameState>();
     if (state) {
       const ecs::Entity ball = static_cast<ecs::Entity>(state->ballEntity);
-      const auto *transform = ctx.world.Get<Transform>(ball);
+      const auto *transform = world.Get<Transform>(ball);
       if (transform) {
         m_ballTrail.Update(ball, transform->position,
                            settings.trailSampleInterval,
@@ -322,7 +322,7 @@ void DebugColliderRenderer::Draw(core::GameContext &ctx,
   }
 
   if (settings.cupInGuide) {
-    const DebugCupInStatus status = CaptureCupInStatus(ctx.world);
+    const DebugCupInStatus status = CaptureCupInStatus(world);
     if (status.available) {
       std::vector<DebugLine3D> guideLines;
       const float cupDepth = game::physics::kGolfCupDepth;
@@ -340,7 +340,7 @@ void DebugColliderRenderer::Draw(core::GameContext &ctx,
   }
 
   if (settings.raycast) {
-    if (const auto *ray = ctx.world.GetGlobal<DebugRaycastState>()) {
+    if (const auto *ray = world.GetGlobal<DebugRaycastState>()) {
       if (ray->hasRay) {
         // ヒットしなかった場合、maxDistance(最大3000)をそのまま使うと
         // 見づらいほど線が伸びてしまうため、可視化用に上限を設ける。

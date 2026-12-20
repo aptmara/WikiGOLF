@@ -1,11 +1,11 @@
 #pragma once
 
-namespace core {
-struct GameContext;
+namespace ecs {
+class World;
 }
 
 namespace game::debug {
 
-void DrawGameplayInspector(core::GameContext &ctx);
+void DrawGameplayInspector(ecs::World &world);
 
 } // namespace game::debug

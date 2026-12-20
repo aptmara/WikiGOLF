@@ -16,14 +16,14 @@ void DrawVector3(const char *label, const DirectX::XMFLOAT3 &value) {
 
 } // namespace
 
-void DebugEntityInspector::Draw(core::GameContext &ctx,
+void DebugEntityInspector::Draw(ecs::World &world,
                                 DebugColliderSettings &colliderSettings) {
   ImGui::SetNextItemWidth(180.0f);
   ImGui::InputScalar("Entity ID", ImGuiDataType_U32, &m_entity);
   ImGui::SameLine();
   if (ImGui::Button("ボールを選択")) {
     if (const auto *state =
-            ctx.world.GetGlobal<game::components::GolfGameState>()) {
+            world.GetGlobal<game::components::GolfGameState>()) {
       m_entity = state->ballEntity;
     }
   }
@@ -33,7 +33,7 @@ void DebugEntityInspector::Draw(core::GameContext &ctx,
   }
 
   const DebugEntitySnapshot data =
-      CaptureDebugEntitySnapshot(ctx.world, m_entity);
+      CaptureDebugEntitySnapshot(world, m_entity);
   if (!data.alive) {
     ImGui::TextDisabled("Entity #%u は現在生存していません。", m_entity);
     return;

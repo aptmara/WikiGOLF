@@ -2,8 +2,8 @@
 
 #include "DebugBallTrailHistory.h"
 
-namespace core {
-struct GameContext;
+namespace ecs {
+class World;
 }
 
 namespace game::debug {
@@ -30,7 +30,7 @@ struct DebugColliderSettings {
 
 class DebugColliderRenderer {
 public:
-  void Draw(core::GameContext &ctx, const DebugColliderSettings &settings);
+  void Draw(ecs::World &world, const DebugColliderSettings &settings);
 
 private:
   DebugBallTrailHistory m_ballTrail;

@@ -73,7 +73,7 @@ void DebugOverlay::Draw(core::GameContext &ctx, DebugTimeController &time) {
       ctx.world.GetGlobal<game::components::CollisionEvents>();
   const bool collisionCaptured =
       m_collisionHistory.Update(collisionEvents, ctx.dt > 0.0f);
-  m_ballTelemetryInspector.Update(ctx, ctx.dt > 0.0f);
+  m_ballTelemetryInspector.Update(ctx.world, ctx.dt > 0.0f);
   if (collisionCaptured && collisionEvents) {
     for (const auto &event : collisionEvents->events) {
       const ecs::Entity entityA = static_cast<ecs::Entity>(event.entityA);
@@ -97,15 +97,15 @@ void DebugOverlay::Draw(core::GameContext &ctx, DebugTimeController &time) {
     }
     DebugTitleInspector::DrawTab(ctx);
     if (ImGui::BeginTabItem("ゲーム状態")) {
-      DrawGameplayInspector(ctx);
+      DrawGameplayInspector(ctx.world);
       ImGui::EndTabItem();
     }
     if (ImGui::BeginTabItem("ホール判定")) {
-      DrawCupInInspector(ctx, m_colliderSettings);
+      DrawCupInInspector(ctx.world, m_colliderSettings);
       ImGui::EndTabItem();
     }
     if (ImGui::BeginTabItem("ボール操作")) {
-      m_ballInspector.Draw(ctx);
+      m_ballInspector.Draw(ctx.world);
       ImGui::EndTabItem();
     }
     if (ImGui::BeginTabItem("ボールグラフ")) {
@@ -117,11 +117,11 @@ void DebugOverlay::Draw(core::GameContext &ctx, DebugTimeController &time) {
       ImGui::EndTabItem();
     }
     if (ImGui::BeginTabItem("Entity")) {
-      m_entityInspector.Draw(ctx, m_colliderSettings);
+      m_entityInspector.Draw(ctx.world, m_colliderSettings);
       ImGui::EndTabItem();
     }
     if (ImGui::BeginTabItem("スナップショット")) {
-      m_checkpointInspector.Draw(ctx);
+      m_checkpointInspector.Draw(ctx.world);
       ImGui::EndTabItem();
     }
     if (ImGui::BeginTabItem("ログ")) {
@@ -133,7 +133,7 @@ void DebugOverlay::Draw(core::GameContext &ctx, DebugTimeController &time) {
       ImGui::EndTabItem();
     }
     if (ImGui::BeginTabItem("衝突")) {
-      DrawColliders(ctx, time);
+      DrawColliders(ctx.world, time);
       ImGui::EndTabItem();
     }
     if (ImGui::BeginTabItem("シーン")) {
@@ -143,6 +143,14 @@ void DebugOverlay::Draw(core::GameContext &ctx, DebugTimeController &time) {
     ImGui::EndTabBar();
   }
   ImGui::End();
+}
+
+void DebugOverlay::ApplyFreeCamera(core::GameContext &ctx,
+                                   float realDeltaSeconds) {
+  m_freeCamera.Apply(
+      ecs::EntitiesWith<game::components::Camera, game::components::Transform>(
+          ctx.world),
+      realDeltaSeconds);
 }
 
 void DebugOverlay::DrawSceneSelector(core::GameContext &ctx,
@@ -187,14 +195,14 @@ void DebugOverlay::DrawSceneSelector(core::GameContext &ctx,
   }
 }
 
-void DebugOverlay::DrawColliders(core::GameContext &ctx,
+void DebugOverlay::DrawColliders(ecs::World &world,
                                  DebugTimeController &time) {
   if (ImGui::Checkbox("地形メッシュを隠して当たり判定のみ表示",
                       &m_hideTerrainMeshes) && m_hideTerrainMeshes) {
     m_colliderSettings.enabled = true;
     m_colliderSettings.terrain = true;
   }
-  ctx.world.SetGlobal(DebugRenderState{m_hideTerrainMeshes});
+  world.SetGlobal(DebugRenderState{m_hideTerrainMeshes});
   ImGui::Checkbox("コライダーを表示", &m_colliderSettings.enabled);
   ImGui::Checkbox("球", &m_colliderSettings.spheres);
   ImGui::SameLine();
@@ -263,7 +271,7 @@ void DebugOverlay::DrawColliders(core::GameContext &ctx,
   }
 
   const auto *events =
-      ctx.world.GetGlobal<game::components::CollisionEvents>();
+      world.GetGlobal<game::components::CollisionEvents>();
   ImGui::SeparatorText("現在フレームの衝突イベント");
   if (!events) {
     ImGui::TextDisabled("衝突イベントリソースはありません。");

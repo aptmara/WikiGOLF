@@ -2,8 +2,8 @@
 
 #include <cstdint>
 
-namespace core {
-struct GameContext;
+namespace ecs {
+class World;
 }
 
 namespace game::debug {
@@ -12,7 +12,7 @@ struct DebugColliderSettings;
 
 class DebugEntityInspector {
 public:
-  void Draw(core::GameContext &ctx, DebugColliderSettings &colliderSettings);
+  void Draw(ecs::World &world, DebugColliderSettings &colliderSettings);
 
 private:
   uint32_t m_entity = 0;

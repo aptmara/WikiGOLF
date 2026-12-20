@@ -1,6 +1,5 @@
 #include "DebugFreeCamera.h"
 
-#include "../../core/GameContext.h"
 #include "../../ecs/World.h"
 #include "../components/Camera.h"
 #include "../components/Transform.h"
@@ -34,7 +33,9 @@ void DebugFreeCamera::DrawControls() {
   ImGui::TextDisabled("ゲームカメラ更新後、描画直前だけ姿勢を上書きします。");
 }
 
-void DebugFreeCamera::Apply(core::GameContext &ctx, float realDeltaSeconds) {
+void DebugFreeCamera::Apply(ecs::EntitiesWith<game::components::Camera,
+                                      game::components::Transform> cameras,
+                            float realDeltaSeconds) {
   if (ImGui::IsKeyPressed(ImGuiKey_F2, false)) {
     m_enabled = !m_enabled;
   }
@@ -44,14 +45,14 @@ void DebugFreeCamera::Apply(core::GameContext &ctx, float realDeltaSeconds) {
   }
 
   ecs::Entity cameraEntity = ecs::NULL_ENTITY;
-  ctx.world.Query<game::components::Camera, game::components::Transform>().Each(
+  cameras.Each(
       [&](ecs::Entity entity, game::components::Camera &camera,
           game::components::Transform &) {
         if (cameraEntity == ecs::NULL_ENTITY || camera.isMainCamera) {
           cameraEntity = entity;
         }
       });
-  auto *transform = ctx.world.Get<game::components::Transform>(cameraEntity);
+  auto *transform = cameras.Get<game::components::Transform>(cameraEntity);
   if (!transform) {
     m_cameraEntity = ecs::NULL_ENTITY;
     return;

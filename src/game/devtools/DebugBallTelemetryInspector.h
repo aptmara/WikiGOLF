@@ -2,15 +2,15 @@
 
 #include "DebugBallTelemetryHistory.h"
 
-namespace core {
-struct GameContext;
+namespace ecs {
+class World;
 }
 
 namespace game::debug {
 
 class DebugBallTelemetryInspector {
 public:
-  void Update(core::GameContext &ctx, bool simulationAdvanced);
+  void Update(ecs::World &world, bool simulationAdvanced);
   void Draw();
 
 private:

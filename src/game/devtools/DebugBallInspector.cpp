@@ -22,13 +22,13 @@ const char *ResultText(DebugBallTeleportResult result) {
 
 } // namespace
 
-void DebugBallInspector::Draw(core::GameContext &ctx) {
+void DebugBallInspector::Draw(ecs::World &world) {
   if (!m_hasTarget) {
-    m_hasTarget = CaptureDebugBallPosition(ctx.world, m_target);
+    m_hasTarget = CaptureDebugBallPosition(world, m_target);
   }
   ImGui::SeparatorText("ボール位置");
   if (ImGui::Button("現在位置を読み込む")) {
-    m_hasTarget = CaptureDebugBallPosition(ctx.world, m_target);
+    m_hasTarget = CaptureDebugBallPosition(world, m_target);
     if (!m_hasTarget) {
       m_result = "有効なボール位置を取得できません。";
     }
@@ -38,7 +38,7 @@ void DebugBallInspector::Draw(core::GameContext &ctx) {
   ImGui::Checkbox("移動時に速度・加速度・角速度をゼロにする",
                   &m_resetMotion);
   if (ImGui::Button("この位置へ移動")) {
-    const auto result = TeleportDebugBall(ctx.world, m_target, m_resetMotion);
+    const auto result = TeleportDebugBall(world, m_target, m_resetMotion);
     m_result = ResultText(result);
   }
   ImGui::EndDisabled();
@@ -46,10 +46,10 @@ void DebugBallInspector::Draw(core::GameContext &ctx) {
 
   ImGui::SeparatorText("物理パラメーター");
   if (!m_hasPhysics) {
-    m_hasPhysics = CaptureDebugBallPhysics(ctx.world, m_physics);
+    m_hasPhysics = CaptureDebugBallPhysics(world, m_physics);
   }
   if (ImGui::Button("物理値を再読込")) {
-    m_hasPhysics = CaptureDebugBallPhysics(ctx.world, m_physics);
+    m_hasPhysics = CaptureDebugBallPhysics(world, m_physics);
     m_result = m_hasPhysics ? "現在の物理値を読み込みました。"
                             : "有効なRigidBodyを取得できません。";
   }
@@ -60,7 +60,7 @@ void DebugBallInspector::Draw(core::GameContext &ctx) {
   ImGui::DragFloat("反発", &m_physics.restitution, 0.01f);
   ImGui::DragFloat("スピン減衰", &m_physics.spinDecay, 0.01f);
   if (ImGui::Button("物理値を適用")) {
-    const bool applied = ApplyDebugBallPhysics(ctx.world, m_physics);
+    const bool applied = ApplyDebugBallPhysics(world, m_physics);
     m_result = applied ? "物理値を適用しました。"
                        : "有効なRigidBodyへ適用できませんでした。";
   }
@@ -70,7 +70,7 @@ void DebugBallInspector::Draw(core::GameContext &ctx) {
   ImGui::SeparatorText("Impulse");
   ImGui::DragFloat3("力積 XYZ", &m_impulse.x, 0.1f);
   if (ImGui::Button("Impulseを適用")) {
-    const auto impulseResult = ApplyDebugBallImpulse(ctx.world, m_impulse);
+    const auto impulseResult = ApplyDebugBallImpulse(world, m_impulse);
     if (impulseResult == DebugBallImpulseResult::Success) {
       m_result = "Impulseを適用しました。";
     } else if (impulseResult == DebugBallImpulseResult::ZeroMass) {

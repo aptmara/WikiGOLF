@@ -24,7 +24,7 @@ float SafeRatio(float value, float limit) {
 
 } // namespace
 
-void DrawCupInInspector(core::GameContext &ctx,
+void DrawCupInInspector(ecs::World &world,
                         DebugColliderSettings &colliderSettings) {
   if (ImGui::Checkbox("判定範囲をワールド表示",
                       &colliderSettings.cupInGuide) &&
@@ -33,7 +33,7 @@ void DrawCupInInspector(core::GameContext &ctx,
     colliderSettings.holes = true;
   }
 
-  const DebugCupInStatus status = CaptureCupInStatus(ctx.world);
+  const DebugCupInStatus status = CaptureCupInStatus(world);
   if (!status.available) {
     ImGui::TextDisabled("判定可能なボールまたはホールがありません。");
     return;

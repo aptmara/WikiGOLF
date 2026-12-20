@@ -17,9 +17,9 @@ void DrawVector3(const char *label, const DirectX::XMFLOAT3 &value) {
 
 } // namespace
 
-void DrawGameplayInspector(core::GameContext &ctx) {
-  const DebugGameplaySnapshot data = CaptureGameplaySnapshot(ctx.world);
-  const DebugSlopeStatus slope = CaptureSlopeStatus(ctx.world);
+void DrawGameplayInspector(ecs::World &world) {
+  const DebugGameplaySnapshot data = CaptureGameplaySnapshot(world);
+  const DebugSlopeStatus slope = CaptureSlopeStatus(world);
   ImGui::SeparatorText("ゴルフゲーム状態");
   if (!data.golf.available) {
     ImGui::TextDisabled("GolfGameStateはありません。");

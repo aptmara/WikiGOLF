@@ -30,9 +30,9 @@ void Plot(const char *label, const std::vector<float> &values,
 
 } // namespace
 
-void DebugBallTelemetryInspector::Update(core::GameContext &ctx,
+void DebugBallTelemetryInspector::Update(ecs::World &world,
                                          bool simulationAdvanced) {
-  m_history.Update(ctx.world, simulationAdvanced);
+  m_history.Update(world, simulationAdvanced);
 }
 
 void DebugBallTelemetryInspector::Draw() {
