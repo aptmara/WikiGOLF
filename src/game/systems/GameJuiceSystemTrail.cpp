@@ -7,7 +7,6 @@
 #include "GameJuiceVisualRules.h"
 #include "ParticleShapes.h"
 #include "../utils/GameplayPhysicsConstants.h"
-#include "../../core/GameContext.h"
 #include "../../core/Logger.h"
 #include "../../ecs/World.h"
 #include "../components/Camera.h"
@@ -29,7 +28,8 @@ using namespace DirectX;
 using namespace game::components;
 using namespace juice_detail;
 
-void GameJuiceSystem::CreateTrailEntities(core::GameContext &ctx) {
+void GameJuiceSystem::CreateTrailEntities(ecs::World &world,
+                                         resources::ResourceManager &resource) {
   m_trailEntities.clear();
   m_trailCoreEntities.clear();
   m_trailPositions.clear();
@@ -38,16 +38,16 @@ void GameJuiceSystem::CreateTrailEntities(core::GameContext &ctx) {
   m_trailBaseColors.resize(kTrailCount);
 
   for (int i = 0; i < kTrailCount; ++i) {
-    auto e = m_entityOwner.Create(ctx.world);
+    auto e = m_entityOwner.Create(world);
 
-    auto &t = ctx.world.Add<Transform>(e);
+    auto &t = world.Add<Transform>(e);
     t.position = {0, -100, 0};     // 画面外
     t.scale = {0.08f, 0.08f, 0.08f};
 
-    auto &mr = ctx.world.Add<MeshRenderer>(e);
-    mr.mesh = ctx.resource.LoadMesh("builtin/quad");
-    mr.shader = ctx.resource.LoadShader("Trail", L"Assets/shaders/TrailVS.hlsl",
-                                        L"Assets/shaders/ParticlePS.hlsl");
+    auto &mr = world.Add<MeshRenderer>(e);
+    mr.mesh = resource.LoadMesh("builtin/quad");
+    mr.shader = resource.LoadShader("Trail", L"Assets/shaders/TrailVS.hlsl",
+                                    L"Assets/shaders/ParticlePS.hlsl");
     mr.isTransparent = true;
     mr.blendMode = BlendMode::Add;
     mr.customFlags = {game::particle::shape::kTrail, game::particle::variant::kDefault, 0.0f, 0.0f};
@@ -69,12 +69,12 @@ void GameJuiceSystem::CreateTrailEntities(core::GameContext &ctx) {
 
     m_trailEntities.push_back(e);
 
-    auto coreEntity = m_entityOwner.Create(ctx.world);
-    auto &coreTransform = ctx.world.Add<Transform>(coreEntity);
+    auto coreEntity = m_entityOwner.Create(world);
+    auto &coreTransform = world.Add<Transform>(coreEntity);
     coreTransform.position = {0, -100, 0};
     coreTransform.scale = {0.03f, 0.03f, 0.03f};
 
-    auto &coreRenderer = ctx.world.Add<MeshRenderer>(coreEntity);
+    auto &coreRenderer = world.Add<MeshRenderer>(coreEntity);
     coreRenderer.mesh = mr.mesh;
     coreRenderer.shader = mr.shader;
     coreRenderer.customFlags = mr.customFlags;
@@ -103,28 +103,25 @@ void GameJuiceSystem::TriggerCupApproachTrail(float duration) {
   m_cupApproachTrailTimer = std::max(m_cupApproachTrailTimer, duration);
 }
 
-void GameJuiceSystem::UpdateTrail(core::GameContext &ctx,
-                                  ecs::Entity targetEntity) {
-  if (!ctx.world.IsAlive(targetEntity))
-    return;
-
-  auto *targetT = ctx.world.Get<Transform>(targetEntity);
+void GameJuiceSystem::UpdateTrail(float dt, ecs::Entity targetEntity,
+                                  JuiceParticles particles, JuiceBall ball,
+                                  const GolfGameState *gameState) {
+  auto *targetT = ball.Get<Transform>(targetEntity);
   if (!targetT)
     return;
 
   const float effectDt =
-      std::min(ctx.dt, game::physics::kMaxSimulationDeltaTime);
+      std::min(dt, game::physics::kMaxSimulationDeltaTime);
   const bool cupApproachTrail = m_cupApproachTrailTimer > 0.0f;
   m_cupApproachTrailTimer =
-      std::max(0.0f, m_cupApproachTrailTimer - ctx.dt);
+      std::max(0.0f, m_cupApproachTrailTimer - dt);
   if (!m_hasLastTrailTargetPosition) {
     m_lastTrailTargetPosition = targetT->position;
     m_hasLastTrailTargetPosition = true;
   }
 
   // 飛行中だけ、全ショット共通のトレイルを表示する。
-  auto *rb = ctx.world.Get<components::RigidBody>(targetEntity);
-  auto *gameState = ctx.world.GetGlobal<components::GolfGameState>();
+  auto *rb = ball.Get<components::RigidBody>(targetEntity);
   bool isMoving = false;
   if (rb) {
     float speed = std::sqrt(rb->velocity.x * rb->velocity.x +
@@ -146,7 +143,7 @@ void GameJuiceSystem::UpdateTrail(core::GameContext &ctx,
       m_trailWriteIndex = 0;
     }
     for (auto e : m_trailEntities) {
-      auto *mr = ctx.world.Get<MeshRenderer>(e);
+      auto *mr = particles.Get<MeshRenderer>(e);
       if (mr) {
         mr->color.w *= std::exp(-12.0f * effectDt);
         if (mr->color.w < 0.02f) {
@@ -155,7 +152,7 @@ void GameJuiceSystem::UpdateTrail(core::GameContext &ctx,
       }
     }
     for (auto e : m_trailCoreEntities) {
-      auto *mr = ctx.world.Get<MeshRenderer>(e);
+      auto *mr = particles.Get<MeshRenderer>(e);
       if (mr) {
         mr->color.w *= std::exp(-17.0f * effectDt);
         if (mr->color.w < 0.02f) {
@@ -234,10 +231,10 @@ void GameJuiceSystem::UpdateTrail(core::GameContext &ctx,
     const DirectX::XMFLOAT3 olderPos = m_trailPositions[olderHistoryIndex];
 
     auto e = m_trailEntities[i];
-    auto *t = ctx.world.Get<Transform>(e);
-    auto *mr = ctx.world.Get<MeshRenderer>(e);
-    auto *coreT = ctx.world.Get<Transform>(m_trailCoreEntities[i]);
-    auto *coreMr = ctx.world.Get<MeshRenderer>(m_trailCoreEntities[i]);
+    auto *t = particles.Get<Transform>(e);
+    auto *mr = particles.Get<MeshRenderer>(e);
+    auto *coreT = particles.Get<Transform>(m_trailCoreEntities[i]);
+    auto *coreMr = particles.Get<MeshRenderer>(m_trailCoreEntities[i]);
 
     if (t && mr && coreT && coreMr) {
       // 現在位置を最大・不透明にし、古い履歴ほど小さく透明にする。

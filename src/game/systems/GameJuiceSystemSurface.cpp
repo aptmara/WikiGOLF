@@ -7,7 +7,6 @@
 #include "GameJuiceVisualRules.h"
 #include "ParticleShapes.h"
 #include "../utils/GameplayPhysicsConstants.h"
-#include "../../core/GameContext.h"
 #include "../../core/Logger.h"
 #include "../../ecs/World.h"
 #include "../components/Camera.h"
@@ -29,21 +28,22 @@ using namespace DirectX;
 using namespace game::components;
 using namespace juice_detail;
 
-void GameJuiceSystem::CreateSurfaceEffectEntities(core::GameContext &ctx) {
-  const auto craterMesh = ctx.resource.LoadMesh("builtin/sand_crater");
-  const auto basicShader = ctx.resource.LoadShader(
+void GameJuiceSystem::CreateSurfaceEffectEntities(
+    ecs::World &world, resources::ResourceManager &resource) {
+  const auto craterMesh = resource.LoadMesh("builtin/sand_crater");
+  const auto basicShader = resource.LoadShader(
       "Basic", L"Assets/shaders/BasicVS.hlsl",
       L"Assets/shaders/BasicPS.hlsl");
 
   m_surfaceMarks.clear();
   m_surfaceMarks.resize(kSurfaceMarkCount);
   for (SurfaceMark &imprint : m_surfaceMarks) {
-    imprint.entity = m_entityOwner.Create(ctx.world);
-    auto &transform = ctx.world.Add<Transform>(imprint.entity);
+    imprint.entity = m_entityOwner.Create(world);
+    auto &transform = world.Add<Transform>(imprint.entity);
     transform.position = {0.0f, -100.0f, 0.0f};
     transform.scale = {0.1f, 0.1f, 0.1f};
 
-    auto &renderer = ctx.world.Add<MeshRenderer>(imprint.entity);
+    auto &renderer = world.Add<MeshRenderer>(imprint.entity);
     renderer.mesh = craterMesh;
     renderer.shader = basicShader;
     renderer.color = {1.0f, 0.9f, 0.66f, 0.0f};
@@ -55,12 +55,12 @@ void GameJuiceSystem::CreateSurfaceEffectEntities(core::GameContext &ctx) {
   }
   m_surfaceMarkWriteIndex = 0;
 
-  m_surfaceCollarEntity = m_entityOwner.Create(ctx.world);
-  auto &collarTransform = ctx.world.Add<Transform>(m_surfaceCollarEntity);
+  m_surfaceCollarEntity = m_entityOwner.Create(world);
+  auto &collarTransform = world.Add<Transform>(m_surfaceCollarEntity);
   collarTransform.position = {0.0f, -100.0f, 0.0f};
   collarTransform.scale = {0.085f, 0.42f, 0.085f};
 
-  auto &collarRenderer = ctx.world.Add<MeshRenderer>(m_surfaceCollarEntity);
+  auto &collarRenderer = world.Add<MeshRenderer>(m_surfaceCollarEntity);
   collarRenderer.mesh = craterMesh;
   collarRenderer.shader = basicShader;
   collarRenderer.color = {1.05f, 0.91f, 0.62f, 0.42f};
@@ -71,7 +71,8 @@ void GameJuiceSystem::CreateSurfaceEffectEntities(core::GameContext &ctx) {
   collarRenderer.boundsScale = 1.8f;
 }
 
-void GameJuiceSystem::SpawnSurfaceMark(core::GameContext &ctx,
+void GameJuiceSystem::SpawnSurfaceMark(JuiceParticles particles,
+                                       JuiceTerrains terrains,
                                        const XMFLOAT3 &position,
                                        TerrainMaterial material, float scale,
                                        float lifetime, const XMFLOAT4 &color) {
@@ -90,26 +91,22 @@ void GameJuiceSystem::SpawnSurfaceMark(core::GameContext &ctx,
                             material == TerrainMaterial::Water ||
                             material == TerrainMaterial::Lava;
 
-  if (auto *transform = ctx.world.Get<Transform>(imprint.entity)) {
-    const auto surface = SampleEffectSurface(FindEffectTerrain(ctx), position);
+  if (auto *transform = particles.Get<Transform>(imprint.entity)) {
+    const auto surface = SampleEffectSurface(FindEffectTerrain(terrains), position);
     PlaceOnEffectSurface(*transform, surface, 0.003f, Rand01() * XM_2PI);
     transform->scale = {imprint.startScale, isEnergyMark ? 0.012f : 0.55f,
                         imprint.startScale * (0.82f + Rand01() * 0.24f)};
 
   }
-  if (auto *renderer = ctx.world.Get<MeshRenderer>(imprint.entity)) {
+  if (auto *renderer = particles.Get<MeshRenderer>(imprint.entity)) {
     if (isEnergyMark) {
-      renderer->mesh = ctx.resource.LoadMesh("builtin/cylinder");
-      renderer->shader = ctx.resource.LoadShader(
-          "Particle", L"Assets/shaders/ParticleVS.hlsl",
-          L"Assets/shaders/ParticlePS.hlsl");
+      renderer->mesh = m_assets.cylinder;
+      renderer->shader = m_assets.particle;
       renderer->blendMode = BlendMode::Add;
       renderer->customFlags = {game::particle::shape::kGroundRing, 0.68f, 0.0f, 0.0f};
     } else {
-      renderer->mesh = ctx.resource.LoadMesh("builtin/sand_crater");
-      renderer->shader = ctx.resource.LoadShader(
-          "Basic", L"Assets/shaders/BasicVS.hlsl",
-          L"Assets/shaders/BasicPS.hlsl");
+      renderer->mesh = m_assets.sandCrater;
+      renderer->shader = m_assets.basic;
       renderer->blendMode = BlendMode::Alpha;
       renderer->customFlags = {game::particle::shape::kNone, game::particle::variant::kDefault, 0.0f, 0.0f};
     }
@@ -119,17 +116,18 @@ void GameJuiceSystem::SpawnSurfaceMark(core::GameContext &ctx,
   }
 }
 
-void GameJuiceSystem::UpdateSurfaceEffects(core::GameContext &ctx,
-                                           ecs::Entity targetEntity) {
+void GameJuiceSystem::UpdateSurfaceEffects(
+    float dt, ecs::Entity targetEntity, JuiceParticles particles,
+    JuiceBall ball, JuiceTerrains terrains, const GolfGameState *state) {
   const float effectDt =
-      std::min(ctx.dt, game::physics::kMaxSimulationDeltaTime);
+      std::min(dt, game::physics::kMaxSimulationDeltaTime);
   for (SurfaceMark &imprint : m_surfaceMarks) {
     if (imprint.lifetime <= 0.0f) {
       continue;
     }
     imprint.lifetime = std::max(0.0f, imprint.lifetime - effectDt);
     const float lifeRatio = imprint.lifetime / imprint.maxLifetime;
-    if (auto *renderer = ctx.world.Get<MeshRenderer>(imprint.entity)) {
+    if (auto *renderer = particles.Get<MeshRenderer>(imprint.entity)) {
       const float fade = std::pow(std::clamp(lifeRatio, 0.0f, 1.0f), 1.8f);
       renderer->color = imprint.baseColor;
       renderer->color.w = imprint.baseColor.w * fade;
@@ -139,12 +137,11 @@ void GameJuiceSystem::UpdateSurfaceEffects(core::GameContext &ctx,
     }
   }
 
-  auto *state = ctx.world.GetGlobal<GolfGameState>();
-  auto *ballTransform = ctx.world.Get<Transform>(targetEntity);
-  auto *ballBody = ctx.world.Get<RigidBody>(targetEntity);
-  auto *ballCollider = ctx.world.Get<Collider>(targetEntity);
-  auto *collarRenderer = ctx.world.Get<MeshRenderer>(m_surfaceCollarEntity);
-  auto *collarTransform = ctx.world.Get<Transform>(m_surfaceCollarEntity);
+  auto *ballTransform = ball.Get<Transform>(targetEntity);
+  auto *ballBody = ball.Get<RigidBody>(targetEntity);
+  auto *ballCollider = ball.Get<Collider>(targetEntity);
+  auto *collarRenderer = particles.Get<MeshRenderer>(m_surfaceCollarEntity);
+  auto *collarTransform = particles.Get<Transform>(m_surfaceCollarEntity);
   const bool hasSurface = state && ballTransform && ballCollider &&
                           state->isBallGrounded &&
                           state->currentMaterial != TerrainMaterial::None;
@@ -215,22 +212,18 @@ void GameJuiceSystem::UpdateSurfaceEffects(core::GameContext &ctx,
       break;
     }
 
-    const auto surface = SampleEffectSurface(FindEffectTerrain(ctx),
+    const auto surface = SampleEffectSurface(FindEffectTerrain(terrains),
         {ballTransform->position.x, surfaceHeight, ballTransform->position.z});
     PlaceOnEffectSurface(*collarTransform, surface, 0.004f);
     collarTransform->scale = {collarScale, collarThickness, collarScale};
     if (useEnergyRing) {
-      collarRenderer->mesh = ctx.resource.LoadMesh("builtin/cylinder");
-      collarRenderer->shader = ctx.resource.LoadShader(
-          "Particle", L"Assets/shaders/ParticleVS.hlsl",
-          L"Assets/shaders/ParticlePS.hlsl");
+      collarRenderer->mesh = m_assets.cylinder;
+      collarRenderer->shader = m_assets.particle;
       collarRenderer->blendMode = BlendMode::Add;
       collarRenderer->customFlags = {game::particle::shape::kGroundRing, 0.35f, 0.0f, 0.0f};
     } else {
-      collarRenderer->mesh = ctx.resource.LoadMesh("builtin/sand_crater");
-      collarRenderer->shader = ctx.resource.LoadShader(
-          "Basic", L"Assets/shaders/BasicVS.hlsl",
-          L"Assets/shaders/BasicPS.hlsl");
+      collarRenderer->mesh = m_assets.sandCrater;
+      collarRenderer->shader = m_assets.basic;
       collarRenderer->blendMode = BlendMode::Alpha;
       collarRenderer->customFlags = {game::particle::shape::kNone, game::particle::variant::kDefault, 0.0f, 0.0f};
     }
@@ -290,7 +283,7 @@ void GameJuiceSystem::UpdateSurfaceEffects(core::GameContext &ctx,
     if (m_surfaceTrackTimer >= interval) {
       m_surfaceTrackTimer = std::fmod(m_surfaceTrackTimer, interval);
       SpawnSurfaceMark(
-          ctx,
+          particles, terrains,
           {ballTransform->position.x, surfaceHeight, ballTransform->position.z},
           material, markScale, markLifetime, markColor);
     }
@@ -299,20 +292,21 @@ void GameJuiceSystem::UpdateSurfaceEffects(core::GameContext &ctx,
   }
 }
 
-void GameJuiceSystem::CreateRippleEntities(core::GameContext &ctx) {
+void GameJuiceSystem::CreateRippleEntities(
+    ecs::World &world, resources::ResourceManager &resource) {
   m_ripples.clear();
   m_ripples.resize(kRippleCount);
 
   for (int i = 0; i < kRippleCount; ++i) {
-    auto e = m_entityOwner.Create(ctx.world);
-    auto &t = ctx.world.Add<Transform>(e);
+    auto e = m_entityOwner.Create(world);
+    auto &t = world.Add<Transform>(e);
     t.position = {0, -100, 0};
     t.scale = {0.5f, 0.02f, 0.5f};
 
-    auto &mr = ctx.world.Add<MeshRenderer>(e);
-    mr.mesh = ctx.resource.LoadMesh("builtin/cylinder");
-    mr.shader = ctx.resource.LoadShader("Particle", L"Assets/shaders/ParticleVS.hlsl",
-                                        L"Assets/shaders/ParticlePS.hlsl");
+    auto &mr = world.Add<MeshRenderer>(e);
+    mr.mesh = resource.LoadMesh("builtin/cylinder");
+    mr.shader = resource.LoadShader("Particle", L"Assets/shaders/ParticleVS.hlsl",
+                                    L"Assets/shaders/ParticlePS.hlsl");
     mr.isVisible = false;
     mr.isTransparent = true;
     mr.blendMode = BlendMode::Add;

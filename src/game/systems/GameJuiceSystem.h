@@ -8,16 +8,46 @@
 */
 
 #include "../../ecs/Entity.h"
+#include "../../ecs/EntitiesWith.h"
 #include "../../ecs/EntityOwner.h"
+#include "../../resources/ResourceManager.h"
+#include "../components/Camera.h"
+#include "../components/MeshRenderer.h"
+#include "../components/PhysicsComponents.h"
+#include "../components/Transform.h"
 #include "../components/WikiComponents.h"
 #include <DirectXMath.h>
+#include <string_view>
 #include <vector>
 
-namespace core {
-struct GameContext;
-}
-
 namespace game::systems {
+
+/** @brief カメラの位置と視野角（シェイクと FOV の適用先） */
+using JuiceCameras =
+    ecs::EntitiesWith<game::components::Transform, game::components::Camera>;
+/** @brief 演出の粒・跡・リップルの位置と見た目 */
+using JuiceParticles = ecs::EntitiesWith<game::components::Transform,
+                                         game::components::MeshRenderer>;
+/** @brief 演出が追うボール（読むだけ） */
+using JuiceBall = ecs::EntitiesWith<const game::components::Transform,
+                                    const game::components::RigidBody,
+                                    const game::components::Collider>;
+/** @brief 粒を置く地形（読むだけ） */
+using JuiceTerrains = ecs::EntitiesWith<const game::components::TerrainCollider>;
+
+/** @brief 演出が実行時に使うメッシュとシェーダー（Initialize で読み込む） */
+struct JuiceAssets {
+  resources::MeshHandle quad;
+  resources::MeshHandle cube;
+  resources::MeshHandle rock;
+  resources::MeshHandle cylinder;
+  resources::MeshHandle sandCrater;
+  resources::ShaderHandle particle; ///< 霧・粉・煙や板状の粒（Particle）
+  resources::ShaderHandle basic;    ///< 立体の欠片や接地跡（Basic）
+
+  /** @brief 粒の設定表にあるメッシュ名からハンドルを引く。読み込んでいない名前なら無効ハンドル */
+  resources::MeshHandle MeshByName(std::string_view name) const;
+};
 
 /** @brief 環境粒子（転がり・着地の砂煙や欠片）の種類 */
 enum class EnvironmentParticleKind {
@@ -68,24 +98,31 @@ public:
 
   /**
    * @brief 初期化（エンティティプール作成）
-   * @param ctx ゲームコンテキスト
+   * @param world 演出用のエンティティを作る World
+   * @param resource メッシュとシェーダーの読み込み先
 */
-  void Initialize(core::GameContext &ctx);
+  void Initialize(ecs::World &world, resources::ResourceManager &resource);
 
   /**
    * @brief 演出用に生成したEntityをすべて破棄します。
-   * @param ctx ゲーム全体の共有コンテキストです。
+   * @param world Initialize で渡した World
 */
-  void Shutdown(core::GameContext &ctx);
+  void Shutdown(ecs::World &world);
 
   /**
    * @brief 毎フレーム更新
-   * @param ctx ゲームコンテキスト
+   * @param dt 経過時間[秒]
    * @param cameraEntity カメラエンティティ（シェイク・FOV適用対象）
    * @param targetEntity トレイル追跡対象エンティティ（ボールなど）
+   * @param cameras カメラの Transform / Camera
+   * @param particles 演出用エンティティの Transform / MeshRenderer
+   * @param ball ボールの Transform / RigidBody / Collider
+   * @param terrains 粒を置く地形
+   * @param state ゲーム状態（なくてもよい）
 */
-  void Update(core::GameContext &ctx, ecs::Entity cameraEntity,
-              ecs::Entity targetEntity);
+  void Update(float dt, ecs::Entity cameraEntity, ecs::Entity targetEntity,
+              JuiceCameras cameras, JuiceParticles particles, JuiceBall ball,
+              JuiceTerrains terrains, const components::GolfGameState *state);
 
   // === カメラシェイク ===
 
@@ -170,7 +207,7 @@ public:
    * @details Update の頭で自動的に呼ばれる。そのフレームに Update を呼ばずに抜ける場合
    *          （カップイン直後など）だけ、シーンが直接呼ぶ。
    */
-  void SpawnPendingEffects(core::GameContext &ctx);
+  void SpawnPendingEffects(JuiceParticles particles, JuiceTerrains terrains);
 
   // === トレイル ===
 
@@ -291,42 +328,49 @@ private:
   };
   std::vector<PendingEffect> m_pendingEffects;
 
-  void SpawnImpactEffect(core::GameContext &ctx,
+  /** @brief 実行時に使うメッシュとシェーダー（Initialize で読み込む） */
+  JuiceAssets m_assets;
+
+  void SpawnImpactEffect(JuiceParticles particles,
                          const DirectX::XMFLOAT3 &position, float power,
                          JudgeType judge);
-  void SpawnMaterialEffect(core::GameContext &ctx,
+  void SpawnMaterialEffect(JuiceParticles particles, JuiceTerrains terrains,
                            const DirectX::XMFLOAT3 &position,
                            game::components::TerrainMaterial material,
                            float strength);
-  void SpawnRippleEffect(core::GameContext &ctx,
+  void SpawnRippleEffect(JuiceParticles particles, JuiceTerrains terrains,
                          const DirectX::XMFLOAT3 &position, float baseRadius,
                          float strength,
                          game::components::TerrainMaterial material);
-  void SpawnConfetti(core::GameContext &ctx,
+  void SpawnConfetti(JuiceParticles particles,
                      const DirectX::XMFLOAT3 &position, float burstPower);
 
   /** @brief カメラシェイクを更新します。 */
-  void UpdateCameraShake(core::GameContext &ctx, ecs::Entity cameraEntity);
+  void UpdateCameraShake(float dt, ecs::Entity cameraEntity,
+                         JuiceCameras cameras);
 
   /** @brief 視野角（FOV）アニメーションを更新します。 */
-  void UpdateFov(core::GameContext &ctx, ecs::Entity cameraEntity);
+  void UpdateFov(float dt, ecs::Entity cameraEntity, JuiceCameras cameras);
 
   /** @brief 弾道軌跡（トレイル）を更新します。 */
-  void UpdateTrail(core::GameContext &ctx, ecs::Entity targetEntity);
+  void UpdateTrail(float dt, ecs::Entity targetEntity, JuiceParticles particles,
+                   JuiceBall ball, const components::GolfGameState *state);
 
   /** @brief 着弾パーティクルを更新します。 */
-  void UpdateImpactParticles(core::GameContext &ctx);
+  void UpdateImpactParticles(float dt, JuiceParticles particles);
 
   /** @brief 環境パーティクルを更新します。 */
-  void UpdateEnvironmentParticles(core::GameContext &ctx,
-                                  ecs::Entity targetEntity);
+  void UpdateEnvironmentParticles(float dt, JuiceParticles particles,
+                                  JuiceTerrains terrains);
 
   /** @brief マテリアル別の接地面エフェクトを更新します。 */
-  void UpdateSurfaceEffects(core::GameContext &ctx,
-                            ecs::Entity targetEntity);
+  void UpdateSurfaceEffects(float dt, ecs::Entity targetEntity,
+                            JuiceParticles particles, JuiceBall ball,
+                            JuiceTerrains terrains,
+                            const components::GolfGameState *state);
 
   /** @brief 水面波紋（リップル）を更新します。 */
-  void UpdateRipples(core::GameContext &ctx);
+  void UpdateRipples(float dt, JuiceParticles particles);
 
   /**
    * @brief FOVパンチ効果を減衰更新します。
@@ -336,38 +380,59 @@ private:
   float UpdateFovPunch(float dt);
 
   /** @brief 環境パーティクルを発生させます。 */
-  void EmitEnvironmentParticles(core::GameContext &ctx,
-                                ecs::Entity targetEntity);
+  void EmitEnvironmentParticles(float dt, ecs::Entity targetEntity,
+                                JuiceParticles particles, JuiceBall ball,
+                                const components::GolfGameState *state);
 
   /** @brief トレイル用エンティティ群を生成します。 */
-  void CreateTrailEntities(core::GameContext &ctx);
+  void CreateTrailEntities(ecs::World &world,
+                           resources::ResourceManager &resource);
 
   /** @brief 着弾パーティクル用エンティティ群を生成します。 */
-  void CreateImpactParticleEntities(core::GameContext &ctx);
+  void CreateImpactParticleEntities(ecs::World &world,
+                                   resources::ResourceManager &resource);
 
   /** @brief 環境パーティクル用エンティティ群を生成します。 */
-  void CreateEnvironmentParticleEntities(core::GameContext &ctx);
+  void CreateEnvironmentParticleEntities(ecs::World &world,
+                                       resources::ResourceManager &resource);
 
   /** @brief 接地面エフェクト用エンティティ群を生成します。 */
-  void CreateSurfaceEffectEntities(core::GameContext &ctx);
+  void CreateSurfaceEffectEntities(ecs::World &world,
+                                  resources::ResourceManager &resource);
 
   /**
    * @brief マテリアルに応じた接地跡を配置します。
-   * @param ctx ゲームコンテキスト
+   * @param particles 演出用エンティティの Transform / MeshRenderer
+   * @param terrains 跡を置く地形
    * @param position 配置座標
    * @param scale スケール
    * @param lifetime 生存時間[秒]
    * @param color カラー値
    */
-  void SpawnSurfaceMark(core::GameContext &ctx,
+  void SpawnSurfaceMark(JuiceParticles particles, JuiceTerrains terrains,
                         const DirectX::XMFLOAT3 &position,
                         game::components::TerrainMaterial material,
                         float scale, float lifetime,
                         const DirectX::XMFLOAT4 &color);
 
   /** @brief リップル用エンティティ群を生成します。 */
-  void CreateRippleEntities(core::GameContext &ctx);
+  void CreateRippleEntities(ecs::World &world,
+                           resources::ResourceManager &resource);
   ecs::EntityOwner m_entityOwner;
 };
+
+/**
+ * @brief GameJuiceSystem::Update を ecs::RunSystem から呼ぶための関数
+ * @details 先頭の juice と dt と 2 つのエンティティは呼ぶ側が渡し、残りは world から渡る。
+*/
+void UpdateEffects(GameJuiceSystem &juice, float dt, ecs::Entity cameraEntity,
+                   ecs::Entity targetEntity, JuiceCameras cameras,
+                   JuiceParticles particles, JuiceBall ball,
+                   JuiceTerrains terrains,
+                   const components::GolfGameState *state);
+
+/** @brief GameJuiceSystem::SpawnPendingEffects を ecs::RunSystem から呼ぶための関数 */
+void SpawnPendingEffects(GameJuiceSystem &juice, JuiceParticles particles,
+                         JuiceTerrains terrains);
 
 } // namespace game::systems

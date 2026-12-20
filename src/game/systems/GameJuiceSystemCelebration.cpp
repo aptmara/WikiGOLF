@@ -7,7 +7,6 @@
 #include "GameJuiceVisualRules.h"
 #include "ParticleShapes.h"
 #include "../utils/GameplayPhysicsConstants.h"
-#include "../../core/GameContext.h"
 #include "../../core/Logger.h"
 #include "../../ecs/World.h"
 #include "../components/Camera.h"
@@ -38,7 +37,7 @@ void GameJuiceSystem::TriggerConfetti(const DirectX::XMFLOAT3 &position,
   m_pendingEffects.push_back(pending);
 }
 
-void GameJuiceSystem::SpawnConfetti(core::GameContext &ctx,
+void GameJuiceSystem::SpawnConfetti(JuiceParticles particles,
                                     const DirectX::XMFLOAT3 &position,
                                     float burstPower) {
   const int startIndex = kImpactBurstCount;
@@ -46,8 +45,8 @@ void GameJuiceSystem::SpawnConfetti(core::GameContext &ctx,
 
   for (int i = 0; i < count; ++i) {
     auto &p = m_impactParticles[startIndex + i];
-    auto *t = ctx.world.Get<Transform>(p.entity);
-    auto *mr = ctx.world.Get<MeshRenderer>(p.entity);
+    auto *t = particles.Get<Transform>(p.entity);
+    auto *mr = particles.Get<MeshRenderer>(p.entity);
     if (!t || !mr)
       continue;
 
@@ -75,7 +74,7 @@ void GameJuiceSystem::SpawnConfetti(core::GameContext &ctx,
     const int layer = i % 6;
     if (layer == 0) {
       p.kind = ImpactParticleKind::Glint;
-      mr->mesh = ctx.resource.LoadMesh("builtin/quad");
+      mr->mesh = m_assets.quad;
       mr->blendMode = BlendMode::Add;
       mr->customFlags = {game::particle::shape::kNone, game::particle::variant::kCrossStar, 0.0f, 0.0f};
       p.maxLifetime = 0.45f + Rand01() * 0.18f;
@@ -86,7 +85,7 @@ void GameJuiceSystem::SpawnConfetti(core::GameContext &ctx,
       p.velocity.y *= 0.25f;
     } else if (layer == 1 || layer == 2) {
       p.kind = ImpactParticleKind::Star;
-      mr->mesh = ctx.resource.LoadMesh("builtin/quad");
+      mr->mesh = m_assets.quad;
       mr->blendMode = BlendMode::Add;
       mr->customFlags = {game::particle::shape::kNone, game::particle::variant::kCrossStar, 0.0f, 0.0f};
       p.maxLifetime = 1.05f + Rand01() * 0.75f;
@@ -98,7 +97,7 @@ void GameJuiceSystem::SpawnConfetti(core::GameContext &ctx,
       p.velocity.y *= 0.78f;
     } else if (layer == 3 || layer == 4) {
       p.kind = ImpactParticleKind::Sparkle;
-      mr->mesh = ctx.resource.LoadMesh("builtin/quad");
+      mr->mesh = m_assets.quad;
       mr->blendMode = BlendMode::Add;
       mr->customFlags = {game::particle::shape::kNone, game::particle::variant::kCrossStar, 0.0f, 0.0f};
       p.maxLifetime = 0.65f + Rand01() * 0.55f;
@@ -109,7 +108,7 @@ void GameJuiceSystem::SpawnConfetti(core::GameContext &ctx,
       p.velocity.y *= 1.05f;
     } else {
       p.kind = ImpactParticleKind::Confetti;
-      mr->mesh = ctx.resource.LoadMesh("builtin/cube");
+      mr->mesh = m_assets.cube;
       mr->blendMode = BlendMode::Alpha;
       mr->customFlags = {game::particle::shape::kNone, game::particle::variant::kDefault, 0.0f, 0.0f};
       p.maxLifetime = 1.1f + Rand01() * 0.55f;
@@ -137,7 +136,8 @@ void GameJuiceSystem::TriggerRippleEffect(const DirectX::XMFLOAT3 &position,
   m_pendingEffects.push_back(pending);
 }
 
-void GameJuiceSystem::SpawnRippleEffect(core::GameContext &ctx,
+void GameJuiceSystem::SpawnRippleEffect(JuiceParticles particles,
+                                        JuiceTerrains terrains,
                                         const DirectX::XMFLOAT3 &position,
                                         float baseRadius, float strength,
                                         TerrainMaterial material) {
@@ -206,13 +206,13 @@ void GameJuiceSystem::SpawnRippleEffect(core::GameContext &ctx,
     r.baseColor = color;
     r.baseColor.w *= 1.0f - layerRatio * 0.34f;
 
-    if (auto *t = ctx.world.Get<Transform>(r.entity)) {
-      const auto surface = SampleEffectSurface(FindEffectTerrain(ctx), position);
+    if (auto *t = particles.Get<Transform>(r.entity)) {
+      const auto surface = SampleEffectSurface(FindEffectTerrain(terrains), position);
       PlaceOnEffectSurface(*t, surface, 0.004f + static_cast<float>(i) * 0.0015f);
       t->scale = {r.startScale, r.thickness, r.startScale};
     }
 
-    if (auto *mr = ctx.world.Get<MeshRenderer>(r.entity)) {
+    if (auto *mr = particles.Get<MeshRenderer>(r.entity)) {
       mr->isVisible = true;
       mr->color = r.baseColor;
       mr->customFlags = {game::particle::shape::kGroundRing, layerRatio, 0.0f, 0.0f};
@@ -220,9 +220,9 @@ void GameJuiceSystem::SpawnRippleEffect(core::GameContext &ctx,
   }
 }
 
-void GameJuiceSystem::UpdateRipples(core::GameContext &ctx) {
+void GameJuiceSystem::UpdateRipples(float dt, JuiceParticles particles) {
   const float effectDt =
-      std::min(ctx.dt, game::physics::kMaxSimulationDeltaTime);
+      std::min(dt, game::physics::kMaxSimulationDeltaTime);
   for (auto &r : m_ripples) {
     if (r.lifetime <= 0.0f)
       continue;
@@ -231,8 +231,8 @@ void GameJuiceSystem::UpdateRipples(core::GameContext &ctx) {
     float progress = 1.0f - (r.lifetime / r.maxLifetime);
     float ease = std::pow(progress, 0.85f);
 
-    auto *t = ctx.world.Get<Transform>(r.entity);
-    auto *mr = ctx.world.Get<MeshRenderer>(r.entity);
+    auto *t = particles.Get<Transform>(r.entity);
+    auto *mr = particles.Get<MeshRenderer>(r.entity);
     if (t && mr) {
       float scaleMul = 1.0f + ease * r.expansion;
       t->scale = {r.startScale * scaleMul, r.thickness,

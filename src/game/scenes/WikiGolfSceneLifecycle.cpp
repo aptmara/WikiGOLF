@@ -583,7 +583,7 @@ void WikiGolfScene::OnExit(core::GameContext &ctx) {
   }
 
   if (m_gameJuice) {
-    m_gameJuice->Shutdown(ctx);
+    m_gameJuice->Shutdown(ctx.world);
   }
 
   m_fastForwardIndicator.Shutdown();

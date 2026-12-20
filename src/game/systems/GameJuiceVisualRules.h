@@ -6,7 +6,6 @@
 
 #include "GameJuiceSystem.h"
 #include "GameJuiceSurfaceRules.h"
-#include "../../core/GameContext.h"
 #include "../../ecs/World.h"
 #include "../components/Transform.h"
 #include <DirectXMath.h>
@@ -15,10 +14,10 @@
 
 namespace game::systems::juice_detail {
 
-inline const TerrainData *FindEffectTerrain(core::GameContext &ctx) {
+inline const TerrainData *FindEffectTerrain(JuiceTerrains terrains) {
   const TerrainData *terrain = nullptr;
-  ctx.world.Query<game::components::TerrainCollider>().Each(
-      [&](ecs::Entity, game::components::TerrainCollider &collider) {
+  terrains.Each(
+      [&](ecs::Entity, const game::components::TerrainCollider &collider) {
         if (collider.data) {
           terrain = collider.data.get();
         }

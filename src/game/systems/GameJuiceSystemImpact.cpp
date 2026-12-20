@@ -7,7 +7,6 @@
 #include "GameJuiceVisualRules.h"
 #include "ParticleShapes.h"
 #include "../utils/GameplayPhysicsConstants.h"
-#include "../../core/GameContext.h"
 #include "../../core/Logger.h"
 #include "../../ecs/World.h"
 #include "../components/Camera.h"
@@ -29,21 +28,22 @@ using namespace DirectX;
 using namespace game::components;
 using namespace juice_detail;
 
-void GameJuiceSystem::CreateImpactParticleEntities(core::GameContext &ctx) {
+void GameJuiceSystem::CreateImpactParticleEntities(
+    ecs::World &world, resources::ResourceManager &resource) {
   m_impactParticles.clear();
   m_impactParticles.reserve(kImpactParticleCount);
 
   for (int i = 0; i < kImpactParticleCount; ++i) {
-    auto e = m_entityOwner.Create(ctx.world);
+    auto e = m_entityOwner.Create(world);
 
-    auto &t = ctx.world.Add<Transform>(e);
+    auto &t = world.Add<Transform>(e);
     t.position = {0, -100, 0}; // 画面外
     t.scale = {0.1f, 0.1f, 0.1f};
 
-    auto &mr = ctx.world.Add<MeshRenderer>(e);
-    mr.mesh = ctx.resource.LoadMesh("builtin/quad");
-    mr.shader = ctx.resource.LoadShader("Particle", L"Assets/shaders/ParticleVS.hlsl",
-                                        L"Assets/shaders/ParticlePS.hlsl");
+    auto &mr = world.Add<MeshRenderer>(e);
+    mr.mesh = resource.LoadMesh("builtin/quad");
+    mr.shader = resource.LoadShader("Particle", L"Assets/shaders/ParticleVS.hlsl",
+                                    L"Assets/shaders/ParticlePS.hlsl");
     mr.color = {1.0f, 0.8f, 0.2f, 1.0f}; // 黄金色
     mr.isVisible = false;
     mr.isTransparent = true;
@@ -80,7 +80,7 @@ void GameJuiceSystem::TriggerImpactEffect(const DirectX::XMFLOAT3 &position,
   m_pendingEffects.push_back(pending);
 }
 
-void GameJuiceSystem::SpawnImpactEffect(core::GameContext &ctx,
+void GameJuiceSystem::SpawnImpactEffect(JuiceParticles particles,
                                         const DirectX::XMFLOAT3 &position,
                                         float power, JudgeType judge) {
   // 判定によって派手さを調整
@@ -153,7 +153,7 @@ void GameJuiceSystem::SpawnImpactEffect(core::GameContext &ctx,
     p.maxLifetime = p.lifetime;
 
     // 初期位置設定
-    auto *t = ctx.world.Get<Transform>(p.entity);
+    auto *t = particles.Get<Transform>(p.entity);
     if (t) {
       t->position = position;
       t->position.x += RandCentered() * 0.3f;
@@ -167,10 +167,10 @@ void GameJuiceSystem::SpawnImpactEffect(core::GameContext &ctx,
       p.baseScale = scale;
     }
 
-    auto *mr = ctx.world.Get<MeshRenderer>(p.entity);
+    auto *mr = particles.Get<MeshRenderer>(p.entity);
     if (mr) {
       mr->isVisible = true;
-      mr->mesh = ctx.resource.LoadMesh("builtin/quad");
+      mr->mesh = m_assets.quad;
       mr->blendMode = BlendMode::Alpha;
       mr->customFlags = {game::particle::shape::kNone, game::particle::variant::kDefault, 0.0f, 0.0f};
       p.kind = ImpactParticleKind::Burst;
@@ -234,10 +234,11 @@ void GameJuiceSystem::SpawnImpactEffect(core::GameContext &ctx,
   }
 }
 
-void GameJuiceSystem::UpdateImpactParticles(core::GameContext &ctx) {
+void GameJuiceSystem::UpdateImpactParticles(float dt,
+                                            JuiceParticles particles) {
   const float gravity = 15.0f;
   const float effectDt =
-      std::min(ctx.dt, game::physics::kMaxSimulationDeltaTime);
+      std::min(dt, game::physics::kMaxSimulationDeltaTime);
 
   for (auto &p : m_impactParticles) {
     if (p.lifetime <= 0.0f)
@@ -276,8 +277,8 @@ void GameJuiceSystem::UpdateImpactParticles(core::GameContext &ctx) {
     p.velocity.x *= frameDrag; // 空気抵抗
     p.velocity.z *= frameDrag;
 
-    auto *t = ctx.world.Get<Transform>(p.entity);
-    auto *mr = ctx.world.Get<MeshRenderer>(p.entity);
+    auto *t = particles.Get<Transform>(p.entity);
+    auto *mr = particles.Get<MeshRenderer>(p.entity);
 
     if (t) {
       t->position.x += p.velocity.x * effectDt;

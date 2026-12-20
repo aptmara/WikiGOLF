@@ -965,7 +965,10 @@ void WikiGolfScene::OnUpdate(core::GameContext &ctx) {
   // カップイン判定を地形判定の前に行う（遷移時は以降の処理をスキップ）
   if (CheckCupIn(ctx)) {
     // このフレームは演出の Update まで進まないので、着地とカップインの粒子をここで出す
-    if (m_gameJuice) m_gameJuice->SpawnPendingEffects(ctx);
+    if (m_gameJuice) {
+      ecs::RunSystem(ctx.world, game::systems::SpawnPendingEffects,
+                     *m_gameJuice);
+    }
     return;
   }
 

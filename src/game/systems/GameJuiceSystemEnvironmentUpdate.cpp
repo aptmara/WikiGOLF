@@ -6,7 +6,6 @@
 #include "GameJuiceSystem.h"
 #include "GameJuiceVisualRules.h"
 #include "../utils/GameplayPhysicsConstants.h"
-#include "../../core/GameContext.h"
 #include "../../core/Logger.h"
 #include "../../ecs/World.h"
 #include "../components/Camera.h"
@@ -33,11 +32,12 @@ namespace {
 constexpr float kParticleGravity = 9.8f;
 } // namespace
 
-void GameJuiceSystem::UpdateEnvironmentParticles(core::GameContext &ctx,
-                                                 ecs::Entity targetEntity) {
-  const auto *terrain = FindEffectTerrain(ctx);
+void GameJuiceSystem::UpdateEnvironmentParticles(float dt,
+                                                 JuiceParticles particles,
+                                                 JuiceTerrains terrains) {
+  const auto *terrain = FindEffectTerrain(terrains);
   const float effectDt =
-      std::min(ctx.dt, game::physics::kMaxSimulationDeltaTime);
+      std::min(dt, game::physics::kMaxSimulationDeltaTime);
 
   for (auto &p : m_envParticles) {
     if (p.lifetime <= 0.0f)
@@ -45,8 +45,8 @@ void GameJuiceSystem::UpdateEnvironmentParticles(core::GameContext &ctx,
 
     p.lifetime -= effectDt;
 
-    auto *t = ctx.world.Get<Transform>(p.entity);
-    auto *mr = ctx.world.Get<MeshRenderer>(p.entity);
+    auto *t = particles.Get<Transform>(p.entity);
+    auto *mr = particles.Get<MeshRenderer>(p.entity);
 
     if (t) {
       const bool isSoftCloud =

@@ -12,6 +12,7 @@
 #include "../../core/Logger.h"
 #include "../../core/SceneManager.h"
 #include "../../core/StringUtils.h"
+#include "../../ecs/RunSystem.h"
 #include "../../ecs/World.h"
 #include "../../graphics/GraphicsDevice.h"
 #include "../../graphics/TextRenderer.h"
@@ -349,7 +350,10 @@ bool WikiGolfScene::CheckCupIn(core::GameContext &ctx) {
               true);
         }
         // 粒子は今のページの地形に合わせて置くので、遷移を始める前に出す
-        if (m_gameJuice) m_gameJuice->SpawnPendingEffects(ctx);
+        if (m_gameJuice) {
+          ecs::RunSystem(ctx.world, game::systems::SpawnPendingEffects,
+                         *m_gameJuice);
+        }
         TransitionToPage(ctx, hole->linkTarget);
         return true;
       }
@@ -417,7 +421,8 @@ void WikiGolfScene::UpdateCupInCelebration(core::GameContext &ctx) {
     m_clubController->UpdateCelebration(ctx, dt, cameraPos);
   }
   if (m_gameJuice) {
-    m_gameJuice->Update(ctx, m_cameraEntity, m_ballEntity);
+    ecs::RunSystem(ctx.world, game::systems::UpdateEffects, *m_gameJuice,
+                   ctx.dt, m_cameraEntity, m_ballEntity);
   }
   UpdateProceduralFlagEffects(ctx, dt);
   UpdateCameraOcclusionFade(ctx, dt);

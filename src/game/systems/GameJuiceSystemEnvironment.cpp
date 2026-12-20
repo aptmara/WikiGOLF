@@ -8,7 +8,6 @@
 #include "GameJuiceVisualRules.h"
 #include "ParticleShapes.h"
 #include "../utils/GameplayPhysicsConstants.h"
-#include "../../core/GameContext.h"
 #include "../../core/Logger.h"
 #include "../../ecs/World.h"
 #include "../components/Camera.h"
@@ -39,25 +38,12 @@ using env_particle::EnvEmitProfile;
 using env_particle::EnvParticleLook;
 using env_particle::EnvSandBurstVariant;
 
-/** @brief 粒の描画に使うシェーダー */
-struct EnvShaders {
-  resources::ShaderHandle particle; ///< 霧・粉・煙や板状の粒（Particle）
-  resources::ShaderHandle basic;    ///< 立体の欠片（Basic）
-};
-
 /** @brief 設定を書き込む粒 1 個ぶんの参照 */
 struct EnvParticleTarget {
   EnvironmentParticle &p;
   Transform &t;
   MeshRenderer &mr;
 };
-
-EnvShaders LoadEnvShaders(core::GameContext &ctx) {
-  return {ctx.resource.LoadShader("Particle", L"Assets/shaders/ParticleVS.hlsl",
-                                  L"Assets/shaders/ParticlePS.hlsl"),
-          ctx.resource.LoadShader("Basic", L"Assets/shaders/BasicVS.hlsl",
-                                  L"Assets/shaders/BasicPS.hlsl")};
-}
 
 /** @brief 各軸 -0.5〜0.5 の乱数 × 幅の回転速度を返す（幅がすべて 0 なら乱数を引かない）*/
 XMFLOAT3 RandomSpin(const XMFLOAT3 &width) {
@@ -74,7 +60,7 @@ XMFLOAT3 RandomSpin(const XMFLOAT3 &width) {
  * @param input 大きさ・寿命の「入力」（着地では strength、転がりでは speed01）
  * @param variantFlag customFlags.y に入れる形ごとの値
 */
-void ApplyEnvParticleLook(core::GameContext &ctx, const EnvShaders &shaders,
+void ApplyEnvParticleLook(const JuiceAssets &assets,
                           const EnvParticleLook &look, float input,
                           float variantFlag, EnvParticleTarget &target) {
   EnvironmentParticle &p = target.p;
@@ -84,8 +70,8 @@ void ApplyEnvParticleLook(core::GameContext &ctx, const EnvShaders &shaders,
       look.colorRandWidth > 0.0f ? Rand01() * look.colorRandWidth : 0.0f;
 
   p.kind = look.kind;
-  mr.mesh = ctx.resource.LoadMesh(look.meshName);
-  mr.shader = look.usesParticleShader ? shaders.particle : shaders.basic;
+  mr.mesh = assets.MeshByName(look.meshName);
+  mr.shader = look.usesParticleShader ? assets.particle : assets.basic;
   mr.isTransparent = look.blendMode != BlendMode::Opaque;
   mr.blendMode = look.blendMode;
   mr.customFlags = {look.shapeId, variantFlag, 0.0f, 0.0f};
@@ -223,13 +209,13 @@ MaterialShake ComputeMaterialShake(TerrainMaterial material, float strength) {
 }
 
 /** @brief 氷・石・水・溶岩の粒（表の soft / hard を k の周期で振り分ける）*/
-void SetupBurstFromProfile(core::GameContext &ctx, const EnvShaders &shaders,
+void SetupBurstFromProfile(const JuiceAssets &assets,
                            const EnvBurstProfile &profile, int k,
                            float strength, float angle,
                            EnvParticleTarget &target) {
   const bool soft = (k % profile.softEvery) == 0;
   const EnvParticleLook &look = soft ? profile.soft : profile.hard;
-  ApplyEnvParticleLook(ctx, shaders, look, strength, variant::kDefault, target);
+  ApplyEnvParticleLook(assets, look, strength, variant::kDefault, target);
 
   const float radial = profile.radial.Eval(strength);
   target.p.velocity = {std::cos(angle) * radial, look.velocityY.Eval(strength),
@@ -238,7 +224,7 @@ void SetupBurstFromProfile(core::GameContext &ctx, const EnvShaders &shaders,
 }
 
 /** @brief バンカーの砂（砂煙・塊・砂粒）*/
-void SetupSandBurst(core::GameContext &ctx, const EnvShaders &shaders, int k,
+void SetupSandBurst(const JuiceAssets &assets, int k,
                     float strength, float angle, EnvParticleTarget &target) {
   const bool makeDust = (k % 4) == 0;
   const bool makeClump = !makeDust && (k % 5) == 0;
@@ -252,7 +238,7 @@ void SetupSandBurst(core::GameContext &ctx, const EnvShaders &shaders, int k,
   // 最初の砂煙だけ芯を濃くする
   const float variantFlag =
       (makeDust && k == 0) ? variant::kDenseCore : variant::kDefault;
-  ApplyEnvParticleLook(ctx, shaders, sand.look, strength, variantFlag, target);
+  ApplyEnvParticleLook(assets, sand.look, strength, variantFlag, target);
 
   EnvironmentParticle &p = target.p;
   p.velocity = {std::cos(angle) * radialSpeed * sand.horizontalSpeedRatio,
@@ -268,15 +254,15 @@ void SetupSandBurst(core::GameContext &ctx, const EnvShaders &shaders, int k,
 }
 
 /** @brief 芝（ラフ・フェアウェイ・グリーン）の葉。材質ごとに色と大きさの式が違う */
-void SetupGrassBurst(core::GameContext &ctx, const EnvShaders &shaders,
+void SetupGrassBurst(const JuiceAssets &assets,
                      TerrainMaterial material, float strength,
                      EnvParticleTarget &target) {
   EnvironmentParticle &p = target.p;
   MeshRenderer &mr = target.mr;
 
   p.kind = EnvironmentParticleKind::GrassClip;
-  mr.mesh = ctx.resource.LoadMesh("builtin/quad");
-  mr.shader = shaders.particle;
+  mr.mesh = assets.quad;
+  mr.shader = assets.particle;
   mr.isTransparent = true;
   mr.blendMode = BlendMode::Alpha;
   mr.customFlags.x = shape::kGrassBlade;
@@ -311,14 +297,14 @@ void SetupGrassBurst(core::GameContext &ctx, const EnvShaders &shaders,
 }
 
 /** @brief 材質なし・未対応の材質の粒（灰色の小さな立方体）*/
-void SetupDebrisBurst(core::GameContext &ctx, const EnvShaders &shaders,
+void SetupDebrisBurst(const JuiceAssets &assets,
                       float strength, EnvParticleTarget &target) {
   EnvironmentParticle &p = target.p;
   MeshRenderer &mr = target.mr;
 
   p.kind = EnvironmentParticleKind::GenericDebris;
-  mr.mesh = ctx.resource.LoadMesh("builtin/cube");
-  mr.shader = shaders.basic;
+  mr.mesh = assets.cube;
+  mr.shader = assets.basic;
   mr.isTransparent = false;
   mr.blendMode = BlendMode::Opaque;
   p.baseColor = {0.5f, 0.5f, 0.5f, 1.0f};
@@ -331,37 +317,37 @@ void SetupDebrisBurst(core::GameContext &ctx, const EnvShaders &shaders,
 }
 
 /** @brief 材質に応じた粒の設定を振り分ける */
-void SetupBurstParticle(core::GameContext &ctx, const EnvShaders &shaders,
+void SetupBurstParticle(const JuiceAssets &assets,
                         TerrainMaterial material, int k, float strength,
                         float angle, EnvParticleTarget &target) {
   switch (material) {
   case TerrainMaterial::Bunker:
-    SetupSandBurst(ctx, shaders, k, strength, angle, target);
+    SetupSandBurst(assets, k, strength, angle, target);
     break;
   case TerrainMaterial::Rough:
   case TerrainMaterial::Fairway:
   case TerrainMaterial::Green:
-    SetupGrassBurst(ctx, shaders, material, strength, target);
+    SetupGrassBurst(assets, material, strength, target);
     break;
   case TerrainMaterial::Ice:
-    SetupBurstFromProfile(ctx, shaders, env_particle::kBurstIce, k, strength,
+    SetupBurstFromProfile(assets, env_particle::kBurstIce, k, strength,
                           angle, target);
     break;
   case TerrainMaterial::Stone:
-    SetupBurstFromProfile(ctx, shaders, env_particle::kBurstStone, k, strength,
+    SetupBurstFromProfile(assets, env_particle::kBurstStone, k, strength,
                           angle, target);
     break;
   case TerrainMaterial::Water:
-    SetupBurstFromProfile(ctx, shaders, env_particle::kBurstWater, k, strength,
+    SetupBurstFromProfile(assets, env_particle::kBurstWater, k, strength,
                           angle, target);
     break;
   case TerrainMaterial::Lava:
-    SetupBurstFromProfile(ctx, shaders, env_particle::kBurstLava, k, strength,
+    SetupBurstFromProfile(assets, env_particle::kBurstLava, k, strength,
                           angle, target);
     break;
   case TerrainMaterial::None:
   default:
-    SetupDebrisBurst(ctx, shaders, strength, target);
+    SetupDebrisBurst(assets, strength, target);
     break;
   }
 }
@@ -410,12 +396,12 @@ int ComputeEmitCount(TerrainMaterial material, float ballSpeed,
 }
 
 /** @brief 氷・石・水・溶岩の粒（表の soft / hard のどちらかを使う）*/
-void SetupEmitFromProfile(core::GameContext &ctx, const EnvShaders &shaders,
+void SetupEmitFromProfile(const JuiceAssets &assets,
                           const EnvEmitProfile &profile, bool useSoft,
                           float speed01, const RigidBody *body,
                           EnvParticleTarget &target) {
   const EnvParticleLook &look = useSoft ? profile.soft : profile.hard;
-  ApplyEnvParticleLook(ctx, shaders, look, speed01, variant::kDefault, target);
+  ApplyEnvParticleLook(assets, look, speed01, variant::kDefault, target);
 
   const float side = RandCentered() * profile.side.Eval(speed01);
   const float sideZ = profile.sideZSign * side;
@@ -430,7 +416,7 @@ void SetupEmitFromProfile(core::GameContext &ctx, const EnvShaders &shaders,
 }
 
 /** @brief ラフ・フェアウェイの芝片。進行方向の後方へ巻き上げる */
-void SetupGrassEmit(core::GameContext &ctx, const EnvShaders &shaders,
+void SetupGrassEmit(const JuiceAssets &assets,
                     TerrainMaterial material, float speed01,
                     const RigidBody *body, EnvParticleTarget &target) {
   EnvironmentParticle &p = target.p;
@@ -438,8 +424,8 @@ void SetupGrassEmit(core::GameContext &ctx, const EnvShaders &shaders,
   Transform &t = target.t;
 
   p.kind = EnvironmentParticleKind::GrassClip;
-  mr.mesh = ctx.resource.LoadMesh("builtin/quad");
-  mr.shader = shaders.particle;
+  mr.mesh = assets.quad;
+  mr.shader = assets.particle;
   mr.customFlags.x = shape::kGrassBlade;
   mr.customFlags.y = variant::kDefault;
   if (material == TerrainMaterial::Rough) {
@@ -472,15 +458,15 @@ void SetupGrassEmit(core::GameContext &ctx, const EnvShaders &shaders,
 }
 
 /** @brief グリーンの削れ粉。細かい葉を控えめに出す */
-void SetupGreenEmit(core::GameContext &ctx, const EnvShaders &shaders,
+void SetupGreenEmit(const JuiceAssets &assets,
                     float speed01, EnvParticleTarget &target) {
   EnvironmentParticle &p = target.p;
   MeshRenderer &mr = target.mr;
   Transform &t = target.t;
 
   p.kind = EnvironmentParticleKind::GrassClip;
-  mr.mesh = ctx.resource.LoadMesh("builtin/quad");
-  mr.shader = shaders.particle;
+  mr.mesh = assets.quad;
+  mr.shader = assets.particle;
   p.baseColor = {0.28f, 0.72f, 0.26f, 0.95f};
   mr.color = p.baseColor;
   mr.customFlags.x = shape::kGrassBlade;
@@ -501,15 +487,15 @@ void SetupGreenEmit(core::GameContext &ctx, const EnvShaders &shaders,
 }
 
 /** @brief バンカーの砂煙。ボールの進行方向の後ろへ流れる */
-void SetupSandDustEmit(core::GameContext &ctx, const EnvShaders &shaders,
+void SetupSandDustEmit(const JuiceAssets &assets,
                        float speed01, const RigidBody *body,
                        EnvParticleTarget &target) {
   EnvironmentParticle &p = target.p;
   MeshRenderer &mr = target.mr;
 
   p.kind = EnvironmentParticleKind::SandDust;
-  mr.mesh = ctx.resource.LoadMesh("builtin/quad");
-  mr.shader = shaders.particle;
+  mr.mesh = assets.quad;
+  mr.shader = assets.particle;
   mr.isTransparent = true;
   mr.blendMode = BlendMode::Alpha;
   mr.customFlags = {shape::kSoftCloud, variant::kDenseCore, 0.0f, 0.0f};
@@ -533,7 +519,7 @@ void SetupSandDustEmit(core::GameContext &ctx, const EnvShaders &shaders,
 }
 
 /** @brief バンカーの砂粒・砂の塊。四方へ弾ける */
-void SetupSandGrainEmit(core::GameContext &ctx, const EnvShaders &shaders,
+void SetupSandGrainEmit(const JuiceAssets &assets,
                         bool makeClump, float speed01,
                         EnvParticleTarget &target) {
   EnvironmentParticle &p = target.p;
@@ -541,8 +527,8 @@ void SetupSandGrainEmit(core::GameContext &ctx, const EnvShaders &shaders,
 
   p.kind = makeClump ? EnvironmentParticleKind::SandClump
                      : EnvironmentParticleKind::SandGrain;
-  mr.mesh = ctx.resource.LoadMesh(makeClump ? "builtin/rock" : "builtin/cube");
-  mr.shader = shaders.basic;
+  mr.mesh = (makeClump ? assets.rock : assets.cube);
+  mr.shader = assets.basic;
   mr.isTransparent = false;
   mr.blendMode = BlendMode::Opaque;
   mr.customFlags = {shape::kNone, variant::kDefault, 0.0f, 0.0f};
@@ -568,50 +554,50 @@ void SetupSandGrainEmit(core::GameContext &ctx, const EnvShaders &shaders,
 }
 
 /** @brief バンカーの粒（砂煙・砂の塊・砂粒）*/
-void SetupSandEmit(core::GameContext &ctx, const EnvShaders &shaders, int k,
+void SetupSandEmit(const JuiceAssets &assets, int k,
                    float speed01, const RigidBody *body,
                    EnvParticleTarget &target) {
   const bool makeDust = (k % 3) == 0;
   const bool makeClump = !makeDust && speed01 > 0.35f && (k % 5) == 0;
   if (makeDust) {
-    SetupSandDustEmit(ctx, shaders, speed01, body, target);
+    SetupSandDustEmit(assets, speed01, body, target);
   } else {
-    SetupSandGrainEmit(ctx, shaders, makeClump, speed01, target);
+    SetupSandGrainEmit(assets, makeClump, speed01, target);
   }
   target.p.maxLifetime = target.p.lifetime;
   target.mr.color = target.p.baseColor;
 }
 
 /** @brief 材質に応じた転がりの粒の設定を振り分ける。未対応の材質は粒を消す */
-void SetupEmitParticle(core::GameContext &ctx, const EnvShaders &shaders,
+void SetupEmitParticle(const JuiceAssets &assets,
                        TerrainMaterial material, int k, float speed01,
                        const RigidBody *body, EnvParticleTarget &target) {
   switch (material) {
   case TerrainMaterial::Bunker:
-    SetupSandEmit(ctx, shaders, k, speed01, body, target);
+    SetupSandEmit(assets, k, speed01, body, target);
     break;
   case TerrainMaterial::Rough:
   case TerrainMaterial::Fairway:
-    SetupGrassEmit(ctx, shaders, material, speed01, body, target);
+    SetupGrassEmit(assets, material, speed01, body, target);
     break;
   case TerrainMaterial::Green:
-    SetupGreenEmit(ctx, shaders, speed01, target);
+    SetupGreenEmit(assets, speed01, target);
     break;
   case TerrainMaterial::Ice:
-    SetupEmitFromProfile(ctx, shaders, env_particle::kEmitIce, (k % 3) == 0,
+    SetupEmitFromProfile(assets, env_particle::kEmitIce, (k % 3) == 0,
                          speed01, body, target);
     break;
   case TerrainMaterial::Stone:
-    SetupEmitFromProfile(ctx, shaders, env_particle::kEmitStone,
+    SetupEmitFromProfile(assets, env_particle::kEmitStone,
                          speed01 < 0.45f || (k % 3) == 0, speed01, body,
                          target);
     break;
   case TerrainMaterial::Water:
-    SetupEmitFromProfile(ctx, shaders, env_particle::kEmitWater, (k % 3) == 0,
+    SetupEmitFromProfile(assets, env_particle::kEmitWater, (k % 3) == 0,
                          speed01, body, target);
     break;
   case TerrainMaterial::Lava:
-    SetupEmitFromProfile(ctx, shaders, env_particle::kEmitLava, (k % 3) == 0,
+    SetupEmitFromProfile(assets, env_particle::kEmitLava, (k % 3) == 0,
                          speed01, body, target);
     break;
   default:
@@ -659,18 +645,18 @@ void GameJuiceSystem::TriggerMaterialEffect(
 }
 
 void GameJuiceSystem::SpawnMaterialEffect(
-    core::GameContext &ctx, const DirectX::XMFLOAT3 &position,
+    JuiceParticles particles, JuiceTerrains terrains,
+    const DirectX::XMFLOAT3 &position,
     game::components::TerrainMaterial material, float strength) {
-  const auto surface = SampleEffectSurface(FindEffectTerrain(ctx), position);
+  const auto surface = SampleEffectSurface(FindEffectTerrain(terrains), position);
   const auto surfaceRotation = SurfaceRotation(surface.normal);
   const bool isBunker = material == TerrainMaterial::Bunker;
   const int count = ComputeBurstCount(material, strength);
-  const EnvShaders shaders = LoadEnvShaders(ctx);
 
   if (material != TerrainMaterial::None) {
     const SurfaceMarkStyle mark = ComputeSurfaceMarkStyle(material, strength);
-    SpawnSurfaceMark(ctx, position, material, mark.scale, mark.lifetime,
-                     mark.color);
+    SpawnSurfaceMark(particles, terrains, position, material, mark.scale,
+                     mark.lifetime, mark.color);
   }
 
   for (int k = 0; k < count; ++k) {
@@ -681,8 +667,8 @@ void GameJuiceSystem::SpawnMaterialEffect(
     p.maxLifetime = p.lifetime;
     p.groundHeight = surface.position.y;
 
-    auto *t = ctx.world.Get<Transform>(p.entity);
-    auto *mr = ctx.world.Get<MeshRenderer>(p.entity);
+    auto *t = particles.Get<Transform>(p.entity);
+    auto *mr = particles.Get<MeshRenderer>(p.entity);
     if (!t || !mr) {
       continue;
     }
@@ -703,7 +689,7 @@ void GameJuiceSystem::SpawnMaterialEffect(
     p.velocity.z = std::sin(angle) * speed * 0.5f;
 
     EnvParticleTarget target{p, *t, *mr};
-    SetupBurstParticle(ctx, shaders, material, k, strength, angle, target);
+    SetupBurstParticle(m_assets, material, k, strength, angle, target);
 
     XMStoreFloat3(&p.velocity, XMVector3Rotate(
         XMLoadFloat3(&p.velocity), XMLoadFloat4(&surfaceRotation)));
@@ -715,22 +701,22 @@ void GameJuiceSystem::SpawnMaterialEffect(
 }
 
 void GameJuiceSystem::CreateEnvironmentParticleEntities(
-    core::GameContext &ctx) {
+    ecs::World &world, resources::ResourceManager &resource) {
   m_envParticles.clear();
   m_envParticles.resize(kEnvParticleCount);
 
   for (int i = 0; i < kEnvParticleCount; ++i) {
-    auto e = m_entityOwner.Create(ctx.world);
+    auto e = m_entityOwner.Create(world);
 
-    auto &t = ctx.world.Add<Transform>(e);
+    auto &t = world.Add<Transform>(e);
     t.position = {0, -100, 0};
     t.scale = {0.1f, 0.1f, 0.1f};
 
-    auto &mr = ctx.world.Add<MeshRenderer>(e);
+    auto &mr = world.Add<MeshRenderer>(e);
     // 初期は全てcube、Emit時にmeshを切り替える（リソースロード済み前提）
-    mr.mesh = ctx.resource.LoadMesh("builtin/cube");
-    mr.shader = ctx.resource.LoadShader("Particle", L"Assets/shaders/ParticleVS.hlsl",
-                                        L"Assets/shaders/ParticlePS.hlsl");
+    mr.mesh = resource.LoadMesh("builtin/cube");
+    mr.shader = resource.LoadShader("Particle", L"Assets/shaders/ParticleVS.hlsl",
+                                    L"Assets/shaders/ParticlePS.hlsl");
     mr.isVisible = false;
     mr.isTransparent = true;
 
@@ -740,15 +726,15 @@ void GameJuiceSystem::CreateEnvironmentParticleEntities(
   m_envWriteIndex = 0;
 }
 
-void GameJuiceSystem::EmitEnvironmentParticles(core::GameContext &ctx,
-                                               ecs::Entity targetEntity) {
-  auto *state = ctx.world.GetGlobal<GolfGameState>();
+void GameJuiceSystem::EmitEnvironmentParticles(
+    float dt, ecs::Entity targetEntity, JuiceParticles particles,
+    JuiceBall ball, const GolfGameState *state) {
   if (!state || !state->isBallGrounded || state->currentBallSpeed < 0.5f) {
     return;
   }
 
   const float effectDt =
-      std::min(ctx.dt, game::physics::kMaxSimulationDeltaTime);
+      std::min(dt, game::physics::kMaxSimulationDeltaTime);
   m_envEmitTimer += effectDt;
   // 速度が速いほどたくさん出す
   const float speed01 =
@@ -761,18 +747,17 @@ void GameJuiceSystem::EmitEnvironmentParticles(core::GameContext &ctx,
   }
   m_envEmitTimer = 0.0f;
 
-  auto *targetT = ctx.world.Get<Transform>(targetEntity);
+  auto *targetT = ball.Get<Transform>(targetEntity);
   if (!targetT) {
     return;
   }
 
   const TerrainMaterial material = state->currentMaterial;
   const int count = ComputeEmitCount(material, state->currentBallSpeed, speed01);
-  const EnvShaders shaders = LoadEnvShaders(ctx);
 
   // ボールの足元の高さ（バンカーでは沈んだぶん下げる）
-  const auto *collider = ctx.world.Get<Collider>(targetEntity);
-  const auto *body = ctx.world.Get<RigidBody>(targetEntity);
+  const auto *collider = ball.Get<Collider>(targetEntity);
+  const auto *body = ball.Get<RigidBody>(targetEntity);
   float sink = 0.0f;
   if (collider && material == TerrainMaterial::Bunker) {
     float verticalImpact = 0.0f;
@@ -795,8 +780,8 @@ void GameJuiceSystem::EmitEnvironmentParticles(core::GameContext &ctx,
     p.lifetime = 0.75f + Rand01() * 0.45f;
     p.maxLifetime = p.lifetime;
 
-    auto *t = ctx.world.Get<Transform>(p.entity);
-    auto *mr = ctx.world.Get<MeshRenderer>(p.entity);
+    auto *t = particles.Get<Transform>(p.entity);
+    auto *mr = particles.Get<MeshRenderer>(p.entity);
     if (!t || !mr) {
       continue;
     }
@@ -811,7 +796,7 @@ void GameJuiceSystem::EmitEnvironmentParticles(core::GameContext &ctx,
     mr->customFlags = {shape::kNone, variant::kDefault, 0.0f, 0.0f};
 
     EnvParticleTarget target{p, *t, *mr};
-    SetupEmitParticle(ctx, shaders, material, k, speed01, body, target);
+    SetupEmitParticle(m_assets, material, k, speed01, body, target);
 
     if (material != TerrainMaterial::Bunker &&
         material != TerrainMaterial::None && p.lifetime > 0.0f) {

@@ -1,6 +1,8 @@
 #include "src/game/systems/GameJuiceSystem.h"
 #include "src/game/systems/GameJuiceSurfaceRules.h"
 #include "src/resources/ResourceManager.h"
+#include "src/ecs/RunSystem.h"
+#include "src/ecs/World.h"
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
@@ -85,6 +87,33 @@ int main() {
   system.TriggerSlowMotion(0.0f, 1.0f);
   CHECK_CLOSE(system.GetCurrentFov(), 60.0f, 0.0001f,
               "FOV設定前の現在値は基準値です");
+
+  // World を持たない引数（EntitiesWith）だけで、カメラのシェイクと FOV が効く
+  {
+    ecs::World world;
+    const ecs::Entity camera = world.CreateEntity();
+    world.Add<game::components::Transform>(camera);
+    world.Add<game::components::Camera>(camera);
+    game::systems::GameJuiceSystem juice;
+    juice.SetTargetFov(90.0f);
+    juice.TriggerCameraShake(1.0f, 0.5f);
+    CHECK(ecs::RunSystem(world, game::systems::UpdateEffects, juice, 0.1f,
+                         camera, ecs::NULL_ENTITY),
+          "UpdateEffects は共有データがなくても呼べます");
+    const auto *cameraTransform =
+        world.Get<game::components::Transform>(camera);
+    CHECK(cameraTransform->position.x != 0.0f,
+          "シェイク中はカメラ位置がずれます");
+    CHECK_CLOSE(world.Get<game::components::Camera>(camera)->fov,
+                XMConvertToRadians(juice.GetCurrentFov()), 0.0001f,
+                "カメラの視野角は現在の FOV に追従します");
+    CHECK(juice.GetCurrentFov() > 60.0f, "目標 FOV へ向けて広がります");
+
+    world.DestroyEntity(camera);
+    CHECK(ecs::RunSystem(world, game::systems::UpdateEffects, juice, 0.1f,
+                         camera, ecs::NULL_ENTITY),
+          "破棄済みのカメラでも落ちずに呼べます");
+  }
 
   std::cout << "[PASS] GameJuiceの時間制御を確認しました\n";
   return 0;

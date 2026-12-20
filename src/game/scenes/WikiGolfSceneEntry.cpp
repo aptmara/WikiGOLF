@@ -170,7 +170,7 @@ void WikiGolfScene::OnEnter(core::GameContext &ctx) {
 
   PROFILE_SECTION(sections, "OnEnter.GameJuice");
   m_gameJuice = std::make_unique<game::systems::GameJuiceSystem>();
-  m_gameJuice->Initialize(ctx);
+  m_gameJuice->Initialize(ctx.world, ctx.resource);
   ctx.world.SetGlobal(m_gameJuice.get());
 
   // スカイボックスシステムの初期化

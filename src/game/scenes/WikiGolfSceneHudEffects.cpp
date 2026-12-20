@@ -7,6 +7,7 @@
 #include "CupInUtils.h"
 #include "../../core/GameContext.h"
 #include "../../core/Profiler.h"
+#include "../../ecs/RunSystem.h"
 #include "../../ecs/World.h"
 #include "../components/Transform.h"
 #include "../components/PhysicsComponents.h"
@@ -175,7 +176,8 @@ void WikiGolfScene::UpdateHudAndEffects(
 
     if (m_gameJuice) {
         PROFILE_SCOPE("WikiGolf.GameJuice");
-        m_gameJuice->Update(ctx, m_cameraEntity, m_ballEntity);
+        ecs::RunSystem(ctx.world, game::systems::UpdateEffects, *m_gameJuice,
+                       ctx.dt, m_cameraEntity, m_ballEntity);
     }
     if (m_terrainSystem) {
         PROFILE_SCOPE("WikiGolf.SurfaceResponse");
