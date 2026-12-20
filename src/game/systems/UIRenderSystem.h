@@ -4,7 +4,7 @@
  * @brief UIテキスト・画像統合描画システム
  */
 
-#include "../../core/GameContext.h"
+#include "../../ecs/EntitiesWith.h"
 #include "../../core/Profiler.h"
 #include "../../graphics/TextRenderer.h"
 #include "../components/UICustomDraw.h"
@@ -32,8 +32,16 @@ public:
   explicit UIRenderSystem(graphics::TextRenderer &renderer)
       : m_renderer(renderer) {}
 
-  /** @brief システム実行（ECS パイプラインから呼び出される）*/
-  void operator()(core::GameContext &ctx) {
+  /**
+   * @brief システム実行
+   * @param texts 描画する文字（読むだけ）
+   * @param images 描画する画像（読むだけ）
+   * @param customDraws 描画する自由描画（読むだけ）
+   */
+  void operator()(ecs::EntitiesWith<const components::UIText> texts,
+                  ecs::EntitiesWith<const components::UIImage> images,
+                  ecs::EntitiesWith<const components::UICustomDraw>
+                      customDraws) {
     if (!m_renderer.IsValid())
       return;
 
@@ -46,19 +54,19 @@ public:
       const components::UICustomDraw *custom = nullptr;
     };
     std::vector<RenderItem> items;
-    ctx.world.Query<components::UIText>().Each(
+    texts.Each(
         [&](ecs::Entity e, const components::UIText &ui) {
           if (ui.visible) {
             items.push_back({ui.layer, 1, e, &ui, nullptr, nullptr});
           }
         });
-    ctx.world.Query<components::UIImage>().Each(
+    images.Each(
         [&](ecs::Entity e, const components::UIImage &ui) {
           if (ui.visible && ui.HasTexture()) {
             items.push_back({ui.layer, 0, e, nullptr, &ui, nullptr});
           }
         });
-    ctx.world.Query<components::UICustomDraw>().Each(
+    customDraws.Each(
         [&](ecs::Entity e, const components::UICustomDraw &ui) {
           if (ui.visible && ui.draw) {
             items.push_back({ui.layer, 2, e, nullptr, nullptr, &ui});

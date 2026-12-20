@@ -637,7 +637,10 @@ void MinimapController::RenderPendingMinimap(core::GameContext &ctx) {
   if (!m_minimapRenderPending || !m_minimapRenderer) {
     return;
   }
-  m_minimapRenderer->Render(ctx, m_pendingMinimapParams);
+  m_minimapRenderer->Render(
+      ctx.graphics, ctx.resource, m_pendingMinimapParams,
+      ecs::EntitiesWith<const components::Transform,
+                        const components::MeshRenderer>(ctx.world));
   m_minimapRenderPending = false;
 
   // 変化駆動レンダリング用に、実際に描画したときのパラメータを記録する

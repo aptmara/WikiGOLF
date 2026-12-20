@@ -4,7 +4,7 @@
  * @brief UI画像描画システム
 */
 
-#include "../../core/GameContext.h"
+#include "../../ecs/EntitiesWith.h"
 #include "../../graphics/TextRenderer.h"
 #include "../components/UIImage.h"
 #include <algorithm>
@@ -21,15 +21,15 @@ public:
 
   /**
    * @brief UI画像描画を実行します。
-   * @param ctx ゲームコンテキスト
+   * @param images 描画する画像（読むだけ）
    */
-  void operator()(core::GameContext &ctx) {
+  void operator()(ecs::EntitiesWith<const components::UIImage> images) {
     if (!m_renderer.IsValid())
       return;
 
     // 表示中のUI画像を収集
     std::vector<const components::UIImage *> images;
-    ctx.world.Query<components::UIImage>().Each(
+    images.Each(
         [&](ecs::Entity e, const components::UIImage &ui) {
           if (ui.visible) {
             images.push_back(&ui);

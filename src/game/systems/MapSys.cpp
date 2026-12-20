@@ -4,7 +4,6 @@
 */
 
 #include "MapSys.h"
-#include "../../core/GameContext.h"
 #include "../../core/Logger.h"
 #include "../../core/Profiler.h"
 #include "../../ecs/World.h"
@@ -226,9 +225,14 @@ struct MapRenderInstance {
   XMFLOAT4 color;
 };
 
-void MapSys::Render(core::GameContext &ctx, const MapRenderParams &params) {
-  auto *device = ctx.graphics.GetDevice();
-  auto *context = ctx.graphics.GetContext();
+void MapSys::Render(graphics::GraphicsDevice &graphics,
+                    resources::ResourceManager &resource,
+                    const MapRenderParams &params,
+                    ecs::EntitiesWith<const components::Transform,
+                                      const components::MeshRenderer>
+                        meshes) {
+  auto *device = graphics.GetDevice();
+  auto *context = graphics.GetContext();
   BeginRender(context);
 
   // GolfGameStateへの依存を削除し、params.extentを正とする
@@ -262,9 +266,9 @@ void MapSys::Render(core::GameContext &ctx, const MapRenderParams &params) {
   }
   XMMATRIX p = XMMatrixTranspose(GetProjMatrix(projWidth, projDepth));
 
-  auto shaderHandle = ctx.resource.LoadShader(
+  auto shaderHandle = resource.LoadShader(
       "Minimap", L"Assets/shaders/MinimapVS.hlsl", L"Assets/shaders/MinimapPS.hlsl");
-  auto *shaderPtr = ctx.resource.GetShader(shaderHandle);
+  auto *shaderPtr = resource.GetShader(shaderHandle);
   if (!shaderPtr) {
     EndRender(context);
     return;
@@ -289,9 +293,9 @@ void MapSys::Render(core::GameContext &ctx, const MapRenderParams &params) {
   std::unordered_map<MapRenderKey, std::vector<MapRenderInstance>, MapRenderKeyHash> buckets;
   size_t itemCount = 0;
 
-  ctx.world.Query<components::Transform, components::MeshRenderer>().Each(
-      [&](ecs::Entity, components::Transform &t,
-          components::MeshRenderer &r) {
+  meshes.Each(
+      [&](ecs::Entity, const components::Transform &t,
+          const components::MeshRenderer &r) {
         if (!r.isVisible)
           return;
         if (!components::IsMinimapRenderable(r.minimapMode))
@@ -307,7 +311,7 @@ void MapSys::Render(core::GameContext &ctx, const MapRenderParams &params) {
           return;
         }
 
-        auto *mesh = ctx.resource.GetMesh(r.minimapMesh);
+        auto *mesh = resource.GetMesh(r.minimapMesh);
         if (!mesh || !mesh->IsValid())
           return;
 
@@ -352,7 +356,7 @@ void MapSys::Render(core::GameContext &ctx, const MapRenderParams &params) {
       if (key.mode != passMode || instances.empty())
         continue;
 
-      auto *mesh = ctx.resource.GetMesh(key.mesh);
+      auto *mesh = resource.GetMesh(key.mesh);
       if (!mesh)
         continue;
 

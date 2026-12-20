@@ -603,7 +603,9 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
           // UI更新 (Logic)
           {
               PROFILE_SCOPE("Logic.UIButtonSystem");
-              uiButtonSystem(ctx);
+              uiButtonSystem(
+                  ctx.input, ctx.textRenderer, sceneManager.Current(),
+                  ecs::EntitiesWith<game::components::UIButton>(ctx.world));
           }
 
           // シーン更新 (Game Logic + Physics)
@@ -720,15 +722,22 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
                   textRenderer.BeginDraw();
                   {
                       PROFILE_SCOPE("Render.UITextAndImage");
-                      uiRenderSystem(ctx);
+                      uiRenderSystem(
+                          ecs::EntitiesWith<const game::components::UIText>(ctx.world),
+                          ecs::EntitiesWith<const game::components::UIImage>(ctx.world),
+                          ecs::EntitiesWith<const game::components::UICustomDraw>(ctx.world));
                   }
                   {
                       PROFILE_SCOPE("Render.UIBarGauge");
-                      uiBarGaugeRenderSystem(ctx); // 追加
+                      uiBarGaugeRenderSystem(
+                          ctx.textRenderer,
+                          ecs::EntitiesWith<const game::components::UIBarGauge>(ctx.world));
                   }
                   {
                       PROFILE_SCOPE("Render.UIButton");
-                      uiButtonRenderSystem(ctx);
+                      uiButtonRenderSystem(
+                          ctx.time,
+                          ecs::EntitiesWith<const game::components::UIButton>(ctx.world));
                   }
                   if (ctx.displaySettings && ctx.displaySettings->GetData().showFps) {
                       PROFILE_SCOPE("Render.FpsOverlay");

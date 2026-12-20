@@ -440,20 +440,22 @@ void DrawRuler(TextRenderer &renderer, const UIBarGauge &gauge) {
 
 } // namespace
 
-void UIBarGaugeRenderSystem::operator()(core::GameContext &ctx) {
-  if (!ctx.textRenderer) {
+void UIBarGaugeRenderSystem::operator()(
+    graphics::TextRenderer *textRenderer,
+    ecs::EntitiesWith<const components::UIBarGauge> gauges) {
+  if (!textRenderer) {
     return;
   }
 
-  ctx.textRenderer->BeginDraw();
+  textRenderer->BeginDraw();
 
-  ctx.world.Query<UIBarGauge>().Each([&](ecs::Entity, UIBarGauge &gauge) {
+  gauges.Each([&](ecs::Entity, const UIBarGauge &gauge) {
     if (gauge.isVisible) {
-      DrawRuler(*ctx.textRenderer, gauge);
+      DrawRuler(*textRenderer, gauge);
     }
   });
 
-  ctx.textRenderer->EndDraw();
+  textRenderer->EndDraw();
 }
 
 } // namespace game::systems

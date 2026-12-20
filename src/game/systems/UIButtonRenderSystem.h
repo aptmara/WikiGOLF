@@ -4,8 +4,7 @@
  * @brief UIボタンの描画処理（背景色＋テキスト）
 */
 
-#include "../../core/GameContext.h"
-#include "../../ecs/World.h"
+#include "../../ecs/EntitiesWith.h"
 #include "../../graphics/TextRenderer.h"
 #include "../components/UIButton.h"
 #include <algorithm>
@@ -20,15 +19,17 @@ public:
 
   /**
    * @brief ボタン描画を実行します。
-   * @param ctx ゲームコンテキスト
+   * @param time ゲーム開始からの経過時間（秒）
+   * @param buttons 描画するボタン（読むだけ）
    */
-  void operator()(core::GameContext &ctx) {
+  void operator()(float time,
+                  ecs::EntitiesWith<const components::UIButton> buttons) {
     if (!m_renderer.IsValid())
       return;
 
     m_renderer.BeginDraw();
 
-    ctx.world.Query<components::UIButton>().Each(
+    buttons.Each(
         [&](ecs::Entity e, const components::UIButton &btn) {
           const float opacity = std::clamp(btn.opacity, 0.0f, 1.0f);
           if (!btn.visible || opacity <= 0.001f)
@@ -43,7 +44,7 @@ public:
           m_renderer.FillRect(rect, bgColor);
           if (btn.noHintToggle) {
             if (btn.toggleOn && opacity >= 0.99f)
-              m_renderer.RenderButtonFire(rect, ctx.time);
+              m_renderer.RenderButtonFire(rect, time);
             DirectX::XMFLOAT4 accent = btn.toggleOn
                 ? DirectX::XMFLOAT4{0.9f, 0.67f, 0.47f, 1.0f}
                 : DirectX::XMFLOAT4{0.45f, 0.5f, 0.55f, 1.0f};

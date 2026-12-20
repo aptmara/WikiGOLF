@@ -4,6 +4,9 @@
  * @brief MapSys クラスおよび関連システム
 */
 
+#include "../../ecs/EntitiesWith.h"
+#include "../components/MeshRenderer.h"
+#include "../components/Transform.h"
 #include <DirectXMath.h>
 #include <algorithm>
 #include <d3d11.h>
@@ -13,8 +16,11 @@ namespace game::components {
 struct GolfGameState;
 }
 
-namespace core {
-struct GameContext;
+namespace graphics {
+class GraphicsDevice;
+}
+namespace resources {
+class ResourceManager;
 }
 
 namespace game::systems {
@@ -51,19 +57,32 @@ public:
 
   /**
    * @brief ミニマップを描画します。
-   * @param ctx ゲームコンテキスト
+   * @param graphics 描画デバイス
+   * @param resource シェーダとメッシュの取得元
    * @param params 描画パラメータ
+   * @param meshes 描画対象のメッシュ（読むだけ）
    */
-  void Render(core::GameContext &ctx, const MapRenderParams &params);
+  void Render(graphics::GraphicsDevice &graphics,
+              resources::ResourceManager &resource,
+              const MapRenderParams &params,
+              ecs::EntitiesWith<const components::Transform,
+                                const components::MeshRenderer>
+                  meshes);
 
   /**
    * @brief ミニマップを描画します（Renderのエイリアス）。
-   * @param ctx ゲームコンテキスト
+   * @param graphics 描画デバイス
+   * @param resource シェーダとメッシュの取得元
+   * @param meshes 描画対象のメッシュ（読むだけ）
    * @param params 描画パラメータ
    */
-  void RenderMinimap(core::GameContext &ctx,
+  void RenderMinimap(graphics::GraphicsDevice &graphics,
+                     resources::ResourceManager &resource,
+                     ecs::EntitiesWith<const components::Transform,
+                                       const components::MeshRenderer>
+                         meshes,
                      const MapRenderParams &params = MapRenderParams()) {
-    Render(ctx, params);
+    Render(graphics, resource, params, meshes);
   }
 
   /**
