@@ -5,7 +5,6 @@
 
 #pragma once
 
-#include "../../core/GameContext.h"
 #include "../../graphics/Shader.h"
 #include "../components/Camera.h"
 #include "../components/Transform.h"
