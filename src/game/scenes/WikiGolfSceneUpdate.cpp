@@ -963,7 +963,11 @@ void WikiGolfScene::OnUpdate(core::GameContext &ctx) {
   UpdateFollowCamera(ctx, tutorial, view);
 
   // カップイン判定を地形判定の前に行う（遷移時は以降の処理をスキップ）
-  if (CheckCupIn(ctx)) return;
+  if (CheckCupIn(ctx)) {
+    // このフレームは演出の Update まで進まないので、着地とカップインの粒子をここで出す
+    if (m_gameJuice) m_gameJuice->SpawnPendingEffects(ctx);
+    return;
+  }
 
   // ボール静止・OB・地形判定と、結果表示の進行
   ResolveBallStop(ctx, *state, *shot, dt);

@@ -177,6 +177,13 @@ public:
   /** @brief カップインなど祝祭時の星・紙吹雪・きらめきを発火。出るのは次の Update の頭。*/
   void TriggerConfetti(const DirectX::XMFLOAT3 &position, float burstPower);
 
+  /**
+   * @brief Trigger* で積まれた予約を、呼ばれた順に全部出します。
+   * @details Update の頭で自動的に呼ばれる。そのフレームに Update を呼ばずに抜ける場合
+   *          （カップイン直後など）だけ、シーンが直接呼ぶ。
+   */
+  void SpawnPendingEffects(core::GameContext &ctx);
+
   // === トレイル ===
 
   /** @brief トレイルをリセット（ページ遷移時などに呼ぶ）*/
@@ -297,8 +304,6 @@ private:
   };
   std::vector<PendingEffect> m_pendingEffects;
 
-  /** @brief 積まれた予約を呼ばれた順に全部出します。 */
-  void SpawnPendingEffects(core::GameContext &ctx);
   void SpawnImpactEffect(core::GameContext &ctx,
                          const DirectX::XMFLOAT3 &position, float power,
                          JudgeType judge);

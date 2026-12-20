@@ -348,6 +348,8 @@ bool WikiGolfScene::CheckCupIn(core::GameContext &ctx) {
               "正面奥に見える赤い「ゴール」の旗を目指してショットしましょう。",
               true);
         }
+        // 粒子は今のページの地形に合わせて置くので、遷移を始める前に出す
+        if (m_gameJuice) m_gameJuice->SpawnPendingEffects(ctx);
         TransitionToPage(ctx, hole->linkTarget);
         return true;
       }
