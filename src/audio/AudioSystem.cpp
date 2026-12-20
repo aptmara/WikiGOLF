@@ -5,7 +5,6 @@
 
 #include "AudioSystem.h"
 #include "AudioSystemInternals.h"
-#include "../core/GameContext.h"
 #include "../core/Logger.h"
 #include "../resources/ResourceManager.h"
 #include "AudioClip.h"

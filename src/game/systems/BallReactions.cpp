@@ -9,34 +9,28 @@
 #include "AchievementEventBus.h"
 #include "GameJuiceSystem.h"
 #include "../../audio/AudioSystem.h"
-#include "../../core/GameContext.h"
 
 namespace game::systems {
 
-void PlayBallSounds(core::GameContext &ctx,
+void PlayBallSounds(AudioSystem &audio,
                     const ecs::Events<BallLanded> &landings,
                     const ecs::Events<BallRolled> &rolls) {
-  if (!ctx.audio) {
-    return;
-  }
-
   for (const BallLanded &landed : landings) {
     const LandingSound sound = DecideLandingSound(landed);
-    ctx.audio->PlaySE(sound.name, sound.volume, sound.pitch);
+    audio.PlaySE(sound.name, sound.volume, sound.pitch);
   }
 
   for (const BallRolled &rolled : rolls) {
     const RollingSound sound = DecideRollingSound(rolled);
     if (sound.stop) {
-      ctx.audio->SetLoopingSE("BallRoll", "", 0.0f);
+      audio.SetLoopingSE("BallRoll", "", 0.0f);
     } else {
-      ctx.audio->SetLoopingSE("BallRoll", sound.name, sound.volume,
-                              sound.pitch);
+      audio.SetLoopingSE("BallRoll", sound.name, sound.volume, sound.pitch);
     }
   }
 }
 
-void ShowBallEffects(core::GameContext &ctx, GameJuiceSystem &juice,
+void ShowBallEffects(GameJuiceSystem &juice,
                      const ecs::Events<BallLanded> &landings,
                      const ecs::Events<BallNearedCup> &cupApproaches) {
   for (const BallLanded &landed : landings) {

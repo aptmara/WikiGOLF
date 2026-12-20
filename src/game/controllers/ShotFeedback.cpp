@@ -7,7 +7,6 @@
 #include "ShotFeedbackRules.h"
 #include "WikiGolfHUD.h"
 #include "../../audio/AudioSystem.h"
-#include "../../core/GameContext.h"
 #include "../components/GrassField.h"
 #include "../components/WikiComponents.h"
 #include "../systems/AchievementEvent.h"
@@ -21,46 +20,50 @@
 
 namespace game::controllers {
 
-void ApplyShotInputFeedback(core::GameContext& ctx, WikiGolfHUD* hud,
+void ApplyShotInputFeedback(game::systems::AudioSystem* audio,
+                            game::systems::AchievementEventBus* achievementEvents,
+                            WikiGolfHUD* hud,
                             const ShotInputResult& result,
                             const game::components::ShotState& shot) {
-    if (result.chargeStarted && ctx.audio) {
-        ctx.audio->PlaySE("se_shot_charge.mp3", game::sound_volume::kShotChargeStart);
+    if (result.chargeStarted && audio) {
+        audio->PlaySE("se_shot_charge.mp3", game::sound_volume::kShotChargeStart);
     }
 
     if (result.powerDecided) {
         if (hud) {
             hud->SetImpactZonesVisible(true);
         }
-        if (ctx.audio) {
-            ctx.audio->PlaySE("se_shot_charge.mp3", game::sound_volume::kShotChargeImpactStage);
+        if (audio) {
+            audio->PlaySE("se_shot_charge.mp3", game::sound_volume::kShotChargeImpactStage);
         }
     }
 
     if (result.cancelled) {
         if (hud) hud->ResetShotUI();
-        if (ctx.audio) ctx.audio->PlaySE("se_cancel.mp3", game::sound_volume::kCancel);
+        if (audio) audio->PlaySE("se_cancel.mp3", game::sound_volume::kCancel);
     }
 
     if (result.shotFired) {
-        if (ctx.achievementEvents) {
+        if (achievementEvents) {
             game::systems::AchievementEvent shotJudged;
             shotJudged.type = game::systems::AchievementEventType::ShotJudged;
             shotJudged.judgement = shot.judgement;
-            ctx.achievementEvents->Publish(shotJudged);
+            achievementEvents->Publish(shotJudged);
         }
 
         if (hud) hud->UpdateJudge(L"", JudgeColor(shot.judgement));
 
         const auto feedback = game::utils::BuildJudgeFeedback(shot.judgement);
-        if (ctx.audio && !feedback.soundPath.empty()) {
-            ctx.audio->PlaySE(feedback.soundPath, feedback.soundVolume);
+        if (audio && !feedback.soundPath.empty()) {
+            audio->PlaySE(feedback.soundPath, feedback.soundVolume);
         }
     }
 }
 
-void ApplyStruckBallFeedback(core::GameContext& ctx,
+void ApplyStruckBallFeedback(game::systems::AudioSystem* audio,
+                             game::components::GrassImpulseEvents& grassImpulses,
                              game::systems::TimeOfDaySystem* timeOfDay,
+                             float time,
                              const StruckBall& struck) {
     if (struck.hasPosition) {
         const float length = std::sqrt(struck.direction.x * struck.direction.x +
@@ -72,12 +75,12 @@ void ApplyStruckBallFeedback(core::GameContext& ctx,
             impulse.direction = {struck.direction.x / length, struck.direction.z / length};
         }
         impulse.strength = game::systems::GrassSwingStrength(struck.speed);
-        game::systems::AddGrassImpulse(game::systems::GetOrCreateGrassImpulseEvents(ctx.world), ctx.time, impulse);
+        game::systems::AddGrassImpulse(grassImpulses, time, impulse);
     }
 
-    if (ctx.audio) {
+    if (audio) {
         const StrikeSound sound = DecideStrikeSound(struck.speed);
-        ctx.audio->PlaySE(sound.name, sound.volume);
+        audio->PlaySE(sound.name, sound.volume);
     }
 
     if (timeOfDay) {

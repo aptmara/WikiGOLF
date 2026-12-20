@@ -28,6 +28,7 @@
 #include "../controllers/TutorialOverlayController.h"
 #include "../systems/AchievementEventBus.h"
 #include "../systems/BallReactions.h"
+#include "../systems/GrassFieldRenderer.h"
 #include "../systems/PhysicsSystem.h"
 #include "../utils/BallStopRules.h"
 #include "../utils/GameplayPhysicsConstants.h"
@@ -575,7 +576,8 @@ void WikiGolfScene::UpdateShotInput(core::GameContext &ctx,
       }
       const auto event = m_shotController->ProcessShot(ctx.dt, state.canShoot, ctx.input,
                                                        state, shot, ballPosition);
-      game::controllers::ApplyShotInputFeedback(ctx, m_hud.get(), event, shot);
+      game::controllers::ApplyShotInputFeedback(ctx.audio, ctx.achievementEvents, m_hud.get(),
+                                                    event, shot);
       if (event.shotFired) {
           state.canShoot = false;
           m_cupApproachEffectTriggered = false;
@@ -642,7 +644,9 @@ void WikiGolfScene::LaunchPendingShot(core::GameContext &ctx,
                   ctx.world.Get<game::components::RigidBody>(m_ballEntity),
                   ctx.world.Get<game::components::Transform>(m_ballEntity),
                   m_pendingShotDirection, m_clubController->GetCurrentClub());
-              game::controllers::ApplyStruckBallFeedback(ctx, &m_timeOfDay, struck);
+              game::controllers::ApplyStruckBallFeedback(
+                  ctx.audio, game::systems::GetOrCreateGrassImpulseEvents(ctx.world),
+                  &m_timeOfDay, ctx.time, struck);
           }
       }
   }
@@ -683,10 +687,11 @@ void WikiGolfScene::StepPhysics(core::GameContext &ctx,
   }
   if (ecs::RunSystem(ctx.world, game::systems::MoveBalls,
                      dt * physicsTimeMultiplier)) {
-    ecs::RunSystem(ctx.world, game::systems::PlayBallSounds, ctx);
+    if (ctx.audio) {
+      ecs::RunSystem(ctx.world, game::systems::PlayBallSounds, *ctx.audio);
+    }
     if (m_gameJuice) {
-      ecs::RunSystem(ctx.world, game::systems::ShowBallEffects, ctx,
-                     *m_gameJuice);
+      ecs::RunSystem(ctx.world, game::systems::ShowBallEffects, *m_gameJuice);
     }
     if (ctx.achievementEvents) {
       ecs::RunSystem(ctx.world, game::systems::ReportBallAchievements,
