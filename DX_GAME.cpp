@@ -413,7 +413,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
 
   // オーディオシステム初期化
   game::systems::AudioSystem audioSystem;
-  if (!audioSystem.Initialize()) {
+  if (!audioSystem.Initialize(resource)) {
     LOG_ERROR("Main", "AudioSystem Init failed. Running without audio.");
     // 続行可能（nullptrチェックを入れる想定）
   }
@@ -598,7 +598,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
           // オーディオ更新
           {
               PROFILE_SCOPE("Logic.AudioSystem");
-              audioSystem.Update(ctx);
+              audioSystem.Update(ctx.dt);
           }
 
           // 実績トースト通知の更新（シーン非依存で常時動作）

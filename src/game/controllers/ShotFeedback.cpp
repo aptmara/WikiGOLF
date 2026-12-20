@@ -25,7 +25,7 @@ void ApplyShotInputFeedback(core::GameContext& ctx, WikiGolfHUD* hud,
                             const ShotInputResult& result,
                             const game::components::ShotState& shot) {
     if (result.chargeStarted && ctx.audio) {
-        ctx.audio->PlaySE(ctx, "se_shot_charge.mp3", game::sound_volume::kShotChargeStart);
+        ctx.audio->PlaySE("se_shot_charge.mp3", game::sound_volume::kShotChargeStart);
     }
 
     if (result.powerDecided) {
@@ -33,13 +33,13 @@ void ApplyShotInputFeedback(core::GameContext& ctx, WikiGolfHUD* hud,
             hud->SetImpactZonesVisible(true);
         }
         if (ctx.audio) {
-            ctx.audio->PlaySE(ctx, "se_shot_charge.mp3", game::sound_volume::kShotChargeImpactStage);
+            ctx.audio->PlaySE("se_shot_charge.mp3", game::sound_volume::kShotChargeImpactStage);
         }
     }
 
     if (result.cancelled) {
         if (hud) hud->ResetShotUI();
-        if (ctx.audio) ctx.audio->PlaySE(ctx, "se_cancel.mp3", game::sound_volume::kCancel);
+        if (ctx.audio) ctx.audio->PlaySE("se_cancel.mp3", game::sound_volume::kCancel);
     }
 
     if (result.shotFired) {
@@ -54,7 +54,7 @@ void ApplyShotInputFeedback(core::GameContext& ctx, WikiGolfHUD* hud,
 
         const auto feedback = game::utils::BuildJudgeFeedback(shot.judgement);
         if (ctx.audio && !feedback.soundPath.empty()) {
-            ctx.audio->PlaySE(ctx, feedback.soundPath, feedback.soundVolume);
+            ctx.audio->PlaySE(feedback.soundPath, feedback.soundVolume);
         }
     }
 }
@@ -77,7 +77,7 @@ void ApplyStruckBallFeedback(core::GameContext& ctx,
 
     if (ctx.audio) {
         const StrikeSound sound = DecideStrikeSound(struck.speed);
-        ctx.audio->PlaySE(ctx, sound.name, sound.volume);
+        ctx.audio->PlaySE(sound.name, sound.volume);
     }
 
     if (timeOfDay) {

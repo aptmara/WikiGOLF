@@ -730,7 +730,7 @@ WikiGolfScene::BallStopTerrainResult WikiGolfScene::JudgeBallStopTerrain(
       state.isOB = false;
 
       if (ctx.audio) {
-          ctx.audio->PlaySE(ctx, "se_OB.wav", game::sound_volume::kOutOfBounds);
+          ctx.audio->PlaySE("se_OB.wav", game::sound_volume::kOutOfBounds);
       }
   } else {
       switch (state.currentMaterial) {
@@ -771,7 +771,7 @@ WikiGolfScene::BallStopTerrainResult WikiGolfScene::JudgeBallStopTerrain(
               ballT->position = state.lastShotPosition;
           }
           if (ctx.audio) {
-              ctx.audio->PlaySE(ctx, "se_OB.wav", game::sound_volume::kOutOfBounds);
+              ctx.audio->PlaySE("se_OB.wav", game::sound_volume::kOutOfBounds);
           }
       }
   }
@@ -835,7 +835,7 @@ void WikiGolfScene::ShowTerrainResult(core::GameContext &ctx,
               }
 
               if (!seName.empty()) {
-                  ctx.audio->PlaySE(ctx, seName, game::sound_volume::kTerrainLanding);
+                  ctx.audio->PlaySE(seName, game::sound_volume::kTerrainLanding);
               }
           }
       }

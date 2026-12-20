@@ -85,7 +85,7 @@ void WikiGolfScene::OnEnter(core::GameContext &ctx) {
 
   PROFILE_SECTION(sections, "OnEnter.PlayBGM");
   if (ctx.audio) {
-    ctx.audio->PlayBGM(ctx, "bgm_game.mp3", 0.3f);
+    ctx.audio->PlayBGM("bgm_game.mp3", 0.3f);
   }
 
   ctx.input.SetMouseCursorVisible(true);

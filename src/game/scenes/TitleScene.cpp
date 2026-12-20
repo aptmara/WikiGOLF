@@ -48,7 +48,7 @@ void TitleScene::OnEnter(core::GameContext &ctx) {
       LOG_ERROR("TitleScene", "Failed to load intro video");
       m_videoPlayer.reset();
     } else if (ctx.audio) {
-      ctx.audio->PlayOneShotFile(ctx, kIntroAudioLabel, "Assets/videos/aptma_intro.mp4",
+      ctx.audio->PlayOneShotFile(kIntroAudioLabel, "Assets/videos/aptma_intro.mp4",
                                  title_scene_detail::kIntroAudioVolume);
     }
   }

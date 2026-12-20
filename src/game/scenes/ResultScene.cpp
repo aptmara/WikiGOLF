@@ -70,7 +70,7 @@ void ResultScene::OnEnter(core::GameContext &ctx) {
 
   // BGMの再生を行います。
   if (ctx.audio) {
-    ctx.audio->PlayBGM(ctx, "bgm_title.mp3", 0.4f);
+    ctx.audio->PlayBGM("bgm_title.mp3", 0.4f);
   }
 
   // 3Dビジュアル環境を生成します。
@@ -195,7 +195,7 @@ void ResultScene::OnUpdate(core::GameContext &ctx) {
       elem.targetScale = 1.15f;
       elem.isHovered = true;
       if (ctx.audio)
-        ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", game::sound_volume::kUiSoftQuiet);
+        ctx.audio->PlaySE("se_shot_soft.mp3", game::sound_volume::kUiSoftQuiet);
     } else if (!hover && elem.isHovered) {
       elem.targetScale = 1.0f;
       elem.isHovered = false;

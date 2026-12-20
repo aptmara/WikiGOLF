@@ -74,7 +74,7 @@ void TitleScene::FinalizeStartupLoad(core::GameContext &ctx) {
   StopIntroAudio(ctx);
 
   if (ctx.audio) {
-    ctx.audio->PlayBGM(ctx, "bgm_title.mp3", 0.5f);
+    ctx.audio->PlayBGM("bgm_title.mp3", 0.5f);
   }
 
   // スカイボックスの生成

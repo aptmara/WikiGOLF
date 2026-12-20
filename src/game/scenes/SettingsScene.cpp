@@ -516,13 +516,13 @@ void SettingsScene::UpdateSafeModeConfirm(core::GameContext &ctx) {
     // 確定済みの距離は切り替え前の除外範囲で計算されているため使わない
     game::systems::WikiShortestPath::ClearProcessCaches();
     if (ctx.audio) {
-      ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", game::sound_volume::kUiSoft);
+      ctx.audio->PlaySE("se_shot_soft.mp3", game::sound_volume::kUiSoft);
     }
     HideSafeModeConfirm(ctx);
     RefreshDisplay(ctx);
   } else if (cancel) {
     if (ctx.audio) {
-      ctx.audio->PlaySE(ctx, "se_cancel.mp3", game::sound_volume::kCancel);
+      ctx.audio->PlaySE("se_cancel.mp3", game::sound_volume::kCancel);
     }
     HideSafeModeConfirm(ctx);
   }
@@ -594,7 +594,7 @@ void SettingsScene::OnUpdate(core::GameContext &ctx) {
 
   if (ctx.input.GetKeyDown(VK_ESCAPE)) {
     if (ctx.audio) {
-      ctx.audio->PlaySE(ctx, "se_cancel.mp3", game::sound_volume::kCancel);
+      ctx.audio->PlaySE("se_cancel.mp3", game::sound_volume::kCancel);
     }
     ctx.sceneManager->PopScene();
     return;
@@ -688,7 +688,7 @@ void SettingsScene::OnUpdate(core::GameContext &ctx) {
 
   if (safeModeToggleRequested) {
     if (ctx.audio) {
-      ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", game::sound_volume::kUiSoft);
+      ctx.audio->PlaySE("se_shot_soft.mp3", game::sound_volume::kUiSoft);
     }
     ShowSafeModeConfirm(ctx, !ctx.displaySettings->GetData().safeMode);
     return;
@@ -696,14 +696,14 @@ void SettingsScene::OnUpdate(core::GameContext &ctx) {
 
   if (settingsChanged) {
     if (ctx.audio) {
-      ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", game::sound_volume::kUiSoft);
+      ctx.audio->PlaySE("se_shot_soft.mp3", game::sound_volume::kUiSoft);
     }
     RefreshDisplay(ctx);
   }
 
   if (closeRequested) {
     if (ctx.audio) {
-      ctx.audio->PlaySE(ctx, "se_cancel.mp3", game::sound_volume::kCancel);
+      ctx.audio->PlaySE("se_cancel.mp3", game::sound_volume::kCancel);
     }
     ctx.sceneManager->PopScene();
   }

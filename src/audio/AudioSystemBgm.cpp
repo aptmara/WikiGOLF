@@ -19,7 +19,7 @@
 
 namespace game::systems {
 
-void AudioSystem::PlayBGM(core::GameContext &ctx, const std::string &name,
+void AudioSystem::PlayBGM(const std::string &name,
                           float volume) {
   if (!m_xaudio2)
     return;
@@ -30,8 +30,8 @@ void AudioSystem::PlayBGM(core::GameContext &ctx, const std::string &name,
   StopBGM();
 
   std::string path = audio_detail::FindAudioPath(name);
-  auto handle = ctx.resource.LoadAudio(path);
-  auto *clip = ctx.resource.GetAudio(handle);
+  auto handle = m_resource->LoadAudio(path);
+  auto *clip = m_resource->GetAudio(handle);
 
   if (!clip || clip->buffer.empty()) {
     LOG_WARN("Audio", "BGM not found: {} (searched as {})", name, path);
@@ -77,8 +77,7 @@ void AudioSystem::StopBGM() {
   m_currentBgmName.clear();
 }
 
-void AudioSystem::PlayJingleWithBgmDuck(core::GameContext &ctx,
-                                        const std::string &label,
+void AudioSystem::PlayJingleWithBgmDuck(const std::string &label,
                                         const std::string &path, float volume,
                                         float fadeOutSeconds,
                                         float fadeInSeconds) {
@@ -86,7 +85,7 @@ void AudioSystem::PlayJingleWithBgmDuck(core::GameContext &ctx,
     return;
   }
 
-  PlayOneShotFile(ctx, label, path, volume);
+  PlayOneShotFile(label, path, volume);
   if (m_oneShotVoices.find(label) == m_oneShotVoices.end()) {
     return; // 再生できなかった場合はBGMを下げない
   }

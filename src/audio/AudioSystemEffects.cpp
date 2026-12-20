@@ -18,7 +18,7 @@
 
 namespace game::systems {
 
-void AudioSystem::PlaySE(core::GameContext &ctx, const std::string &name,
+void AudioSystem::PlaySE(const std::string &name,
                          float volume, float pitch) {
   if (!m_xaudio2)
     return;
@@ -27,8 +27,8 @@ void AudioSystem::PlaySE(core::GameContext &ctx, const std::string &name,
   resources::AudioHandle handle = {};
   audio::AudioClip *clip = nullptr;
   if (!path.empty()) {
-    handle = ctx.resource.LoadAudio(path);
-    clip = ctx.resource.GetAudio(handle);
+    handle = m_resource->LoadAudio(path);
+    clip = m_resource->GetAudio(handle);
   }
 
   if (!clip || clip->buffer.empty()) {
@@ -97,8 +97,7 @@ void AudioSystem::PlaySE(core::GameContext &ctx, const std::string &name,
   m_activeSEs.push_back(std::move(activeVoice));
 }
 
-void AudioSystem::PlayOneShotFile(core::GameContext &ctx,
-                                  const std::string &label,
+void AudioSystem::PlayOneShotFile(const std::string &label,
                                   const std::string &path, float volume,
                                   float pitch) {
   if (!m_xaudio2 || label.empty() || path.empty()) {
@@ -107,8 +106,8 @@ void AudioSystem::PlayOneShotFile(core::GameContext &ctx,
 
   StopOneShot(label);
 
-  auto handle = ctx.resource.LoadAudio(path);
-  auto *clip = ctx.resource.GetAudio(handle);
+  auto handle = m_resource->LoadAudio(path);
+  auto *clip = m_resource->GetAudio(handle);
   if (!clip || clip->buffer.empty()) {
     LOG_WARN("Audio", "One-shot audio not found: {} ({})", label, path);
     return;
@@ -184,7 +183,7 @@ void AudioSystem::FadeOutOneShot(const std::string &label, float seconds) {
   m_fadingVoices.push_back(std::move(voice));
 }
 
-void AudioSystem::SetLoopingSE(core::GameContext &ctx, const std::string &label,
+void AudioSystem::SetLoopingSE(const std::string &label,
                                const std::string &name, float volume,
                                float pitch) {
   if (!m_xaudio2)
@@ -221,8 +220,8 @@ void AudioSystem::SetLoopingSE(core::GameContext &ctx, const std::string &label,
   }
 
   std::string path = audio_detail::FindAudioPath(name);
-  auto handle = ctx.resource.LoadAudio(path);
-  auto *clip = ctx.resource.GetAudio(handle);
+  auto handle = m_resource->LoadAudio(path);
+  auto *clip = m_resource->GetAudio(handle);
 
   if (!clip || clip->buffer.empty())
     return;
@@ -260,7 +259,7 @@ void AudioSystem::SetLoopingSE(core::GameContext &ctx, const std::string &label,
   m_loopingSEs[label] = std::move(activeVoice);
 }
 
-void AudioSystem::PlayLandingSE(core::GameContext &ctx, const std::string &name,
+void AudioSystem::PlayLandingSE(const std::string &name,
                                 float volume, float pitch, float maxDuration) {
   if (!m_xaudio2 || name.empty() || volume <= 0.001f)
     return;
@@ -275,8 +274,8 @@ void AudioSystem::PlayLandingSE(core::GameContext &ctx, const std::string &name,
   }
 
   std::string path = audio_detail::FindAudioPath(name);
-  auto handle = ctx.resource.LoadAudio(path);
-  auto *clip = ctx.resource.GetAudio(handle);
+  auto handle = m_resource->LoadAudio(path);
+  auto *clip = m_resource->GetAudio(handle);
   if (!clip || clip->buffer.empty())
     return;
 

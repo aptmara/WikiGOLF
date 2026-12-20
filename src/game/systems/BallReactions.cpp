@@ -22,15 +22,15 @@ void PlayBallSounds(core::GameContext &ctx,
 
   for (const BallLanded &landed : landings) {
     const LandingSound sound = DecideLandingSound(landed);
-    ctx.audio->PlaySE(ctx, sound.name, sound.volume, sound.pitch);
+    ctx.audio->PlaySE(sound.name, sound.volume, sound.pitch);
   }
 
   for (const BallRolled &rolled : rolls) {
     const RollingSound sound = DecideRollingSound(rolled);
     if (sound.stop) {
-      ctx.audio->SetLoopingSE(ctx, "BallRoll", "", 0.0f);
+      ctx.audio->SetLoopingSE("BallRoll", "", 0.0f);
     } else {
-      ctx.audio->SetLoopingSE(ctx, "BallRoll", sound.name, sound.volume,
+      ctx.audio->SetLoopingSE("BallRoll", sound.name, sound.volume,
                               sound.pitch);
     }
   }

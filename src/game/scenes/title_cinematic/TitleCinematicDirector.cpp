@@ -94,7 +94,7 @@ void TitleCinematicDirector::Initialize(core::GameContext &ctx,
 #endif
   Update(ctx, 0.0f);
   if (ctx.audio) {
-    ctx.audio->PlayOneShotFile(ctx, "title_flyover_wind",
+    ctx.audio->PlayOneShotFile("title_flyover_wind",
                                "Assets/sounds/title_flyover_wind.mp3", 0.65f);
   }
 }
@@ -250,7 +250,7 @@ void TitleCinematicDirector::UpdateAudioCues(core::GameContext &ctx,
   const auto fire = [&](float cueTime, const char *file, float volume) {
     if (previousTime < cueTime && t >= cueTime) {
       if (ctx.audio) {
-        ctx.audio->PlaySE(ctx, file, volume);
+        ctx.audio->PlaySE(file, volume);
       }
 #ifdef WIKIGOLF_DEBUG_TOOLS
       TitleFrameCapture::Instance().RecordAudioEvent(t + kLeadIn, file, volume);

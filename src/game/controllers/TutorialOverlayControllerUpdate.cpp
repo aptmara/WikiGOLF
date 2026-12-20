@@ -134,7 +134,7 @@ void TutorialOverlayController::NotifyWrongCupIn(core::GameContext& ctx,
     }
     m_wrongCupName = name;
     UpdateUI(ctx);
-    if (ctx.audio) ctx.audio->PlaySE(ctx, "se_cancel.mp3", game::sound_volume::kCancel);
+    if (ctx.audio) ctx.audio->PlaySE("se_cancel.mp3", game::sound_volume::kCancel);
 }
 
 void TutorialOverlayController::UpdateEventCamera(core::GameContext& ctx) {
@@ -206,7 +206,7 @@ void TutorialOverlayController::Update(core::GameContext& ctx,
     if (info) UpdateEventCamera(ctx);
 
     if (ctx.input.GetKeyDown(VK_RETURN)) {
-        if (ctx.audio) ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", game::sound_volume::kUiSoft);
+        if (ctx.audio) ctx.audio->PlaySE("se_shot_soft.mp3", game::sound_volume::kUiSoft);
         if (info) {
             const auto& targets = GetActiveEventCameraTargets();
             ++m_terrainCardIndex;

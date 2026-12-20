@@ -147,7 +147,7 @@ void TitleScene::HandleMenuAction(core::GameContext &ctx, const std::string &act
     return;
   }
   auto pushOver = [&](std::unique_ptr<core::Scene> scene) {
-    if (ctx.audio) ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", game::sound_volume::kUiSoft);
+    if (ctx.audio) ctx.audio->PlaySE("se_shot_soft.mp3", game::sound_volume::kUiSoft);
     // 重ねた画面の間はタイトルの更新が止まるので、選択と輪を消しておく
     if (m_menuSheet) m_menuSheet->ResetHighlight(ctx);
     m_globeSpin.ReleaseGrab();
@@ -171,7 +171,7 @@ void TitleScene::HandleMenuAction(core::GameContext &ctx, const std::string &act
         state->completed.store(true, std::memory_order_release);
       }).detach();
       if (ctx.audio)
-        ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", game::sound_volume::kUiSoft);
+        ctx.audio->PlaySE("se_shot_soft.mp3", game::sound_volume::kUiSoft);
       m_popupTimer = 0.8f;
     } else {
       m_popupTimer = std::max(m_popupTimer, 0.8f);
@@ -180,15 +180,15 @@ void TitleScene::HandleMenuAction(core::GameContext &ctx, const std::string &act
     m_oniMode = !m_oniMode;
     if (m_menuSheet) m_menuSheet->SetNoHint(ctx, m_oniMode);
     if (ctx.audio)
-      ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", game::sound_volume::kUiSoft);
+      ctx.audio->PlaySE("se_shot_soft.mp3", game::sound_volume::kUiSoft);
   } else if (action == "daily") {
-    if (ctx.audio) ctx.audio->PlaySE(ctx, "se_shot_hard.mp3", game::sound_volume::kUiHard);
+    if (ctx.audio) ctx.audio->PlaySE("se_shot_hard.mp3", game::sound_volume::kUiHard);
     startDailyChallenge = true;
   } else if (action == "tutorial") {
-    if (ctx.audio) ctx.audio->PlaySE(ctx, "se_shot_hard.mp3", game::sound_volume::kUiHard);
+    if (ctx.audio) ctx.audio->PlaySE("se_shot_hard.mp3", game::sound_volume::kUiHard);
     startTutorial = true;
   } else if (action == "course") {
-    if (ctx.audio) ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", game::sound_volume::kUiSoft);
+    if (ctx.audio) ctx.audio->PlaySE("se_shot_soft.mp3", game::sound_volume::kUiSoft);
     m_state = TitleState::CourseSelect;
     SetMainMenuVisible(ctx, false);
     SetCourseSelectVisible(ctx, true);
@@ -206,7 +206,7 @@ void TitleScene::HandleMenuAction(core::GameContext &ctx, const std::string &act
   } else if (action == "exit") {
     exitGame = true;
   } else if (action == "feedback") {
-    if (ctx.audio) ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", game::sound_volume::kUiSoft);
+    if (ctx.audio) ctx.audio->PlaySE("se_shot_soft.mp3", game::sound_volume::kUiSoft);
     ShellExecuteA(nullptr, "open",
                   "https://docs.google.com/forms/d/e/1FAIpQLSfWLEiK-PTaRcCkLC96uWThzZsgaZfn1CZ2SCJgcKT41T3CIA/viewform",
                   nullptr, nullptr, SW_SHOW);
@@ -333,7 +333,7 @@ void TitleScene::OnUpdate(core::GameContext &ctx) {
       LOG_INFO("TitleScene", "Wikipedia connection test passed. Title: {}",
                res);
       if (ctx.audio)
-        ctx.audio->PlaySE(ctx, "se_shot_hard.mp3", game::sound_volume::kUiHard);
+        ctx.audio->PlaySE("se_shot_hard.mp3", game::sound_volume::kUiHard);
       newGame = true;
     } else {
       if (startConnectionTimedOut) {
@@ -342,7 +342,7 @@ void TitleScene::OnUpdate(core::GameContext &ctx) {
         LOG_WARN("TitleScene", "Wikipedia connection test failed.");
       }
       if (ctx.audio)
-        ctx.audio->PlaySE(ctx, "se_cancel.mp3", game::sound_volume::kCancel);
+        ctx.audio->PlaySE("se_cancel.mp3", game::sound_volume::kCancel);
       auto *ptxt = ctx.world.Get<components::UIText>(m_popupTextEntity);
       if (ptxt) {
         ptxt->text = title_scene_detail::kConnectionFailedMessage;

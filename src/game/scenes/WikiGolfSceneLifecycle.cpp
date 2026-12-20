@@ -462,7 +462,7 @@ void WikiGolfScene::TransitionToPage(core::GameContext &ctx,
   }
 
   if (ctx.audio) {
-    ctx.audio->PlaySE(ctx, "se_warp.mp3", game::sound_volume::kWarp);
+    ctx.audio->PlaySE("se_warp.mp3", game::sound_volume::kWarp);
   }
 }
 

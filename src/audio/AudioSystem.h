@@ -12,8 +12,8 @@
 #include <wrl/client.h>
 #include <xaudio2.h>
 
-namespace core {
-struct GameContext;
+namespace resources {
+class ResourceManager;
 }
 
 namespace game::systems {
@@ -41,28 +41,29 @@ public:
 
   /**
    * @brief XAudio2エンジンおよびマスタリングボイスを初期化します。
+   * @param resource 音声ファイルの読み込みに使うリソース管理（再生中も参照するので先に破棄しないこと）
    * @return 初期化成否
    */
-  bool Initialize();
+  bool Initialize(resources::ResourceManager &resource);
 
   /** @brief XAudio2リソースを解放しオーディオエンジンをシャットダウンします。 */
   void Shutdown();
 
   /**
    * @brief 毎フレーム呼び出され、再生完了したボイスリソースのクリーンアップを行います。
-   * @param ctx ゲームコンテキスト
+   * @param dt 経過時間（秒）
    */
-  void Update(core::GameContext &ctx);
+  void Update(float dt);
 
   /**
    * @brief 効果音を再生
    * @param name ファイル名 (Assets/sounds/以下のパス)
    */
-  void PlaySE(core::GameContext &ctx, const std::string &name,
+  void PlaySE(const std::string &name,
               float volume = 1.0f, float pitch = 0.0f);
 
   /** @brief 任意パスの音声をラベル付きで一回再生 */
-  void PlayOneShotFile(core::GameContext &ctx, const std::string &label,
+  void PlayOneShotFile(const std::string &label,
                        const std::string &path, float volume = 1.0f,
                        float pitch = 0.0f);
 
@@ -76,7 +77,7 @@ public:
    * @brief BGMを再生（ループ）
    * @param name ファイル名
    */
-  void PlayBGM(core::GameContext &ctx, const std::string &name,
+  void PlayBGM(const std::string &name,
                float volume = 0.6f);
 
   /** @brief BGM停止 */
@@ -89,7 +90,7 @@ public:
    * @param fadeOutSeconds BGMのフェードアウト時間（秒）
    * @param fadeInSeconds ジングル終了後のBGMフェードイン時間（秒）
    */
-  void PlayJingleWithBgmDuck(core::GameContext &ctx, const std::string &label,
+  void PlayJingleWithBgmDuck(const std::string &label,
                              const std::string &path, float volume = 1.0f,
                              float fadeOutSeconds = 0.4f,
                              float fadeInSeconds = 1.5f);
@@ -105,7 +106,7 @@ public:
    * @param label 識別子（"BallRoll"等）
    * @param name ファイル名。空文字、またはvolume=0で停止。
    */
-  void SetLoopingSE(core::GameContext &ctx, const std::string &label,
+  void SetLoopingSE(const std::string &label,
                     const std::string &name, float volume = 1.0f,
                     float pitch = 0.0f);
 
@@ -116,7 +117,7 @@ public:
    * @param pitch ピッチ
    * @param maxDuration 最大再生時間（秒）
    */
-  void PlayLandingSE(core::GameContext &ctx, const std::string &name,
+  void PlayLandingSE(const std::string &name,
                      float volume = 1.0f, float pitch = 0.0f,
                      float maxDuration = 0.6f);
 
@@ -127,6 +128,7 @@ public:
   void StopLandingSE(float fadeSeconds = 0.1f);
 
 private:
+  resources::ResourceManager *m_resource = nullptr;
   Microsoft::WRL::ComPtr<IXAudio2> m_xaudio2;
   IXAudio2MasteringVoice *m_masterVoice = nullptr;
 
