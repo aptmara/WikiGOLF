@@ -22,7 +22,7 @@ jobs:
           git lfs pull --include="Assets/**" --exclude=""
           if ($LASTEXITCODE -ne 0) { throw 'Git LFS pull failed' }
           if ((Get-Item 'Assets/data/jawiki.linkgraph').Length -lt 1000000) { throw 'Missing article graph data' }
-          cmake -S . -B build-release -G 'Visual Studio 17 2022' -A x64 -DWIKIGOLF_STATIC_BUILD=ON -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DWIKIGOLF_LOG_WARNINGS_ONLY=ON -DWIKIGOLF_VERSION=1.5.2
+          cmake -S . -B build-release -G 'Visual Studio 17 2022' -A x64 '-DWIKIGOLF_STATIC_BUILD=OFF' '-DWIKIGOLF_LOG_WARNINGS_ONLY=ON' '-DWIKIGOLF_VERSION=1.5.2'
           if ($LASTEXITCODE -ne 0) { throw 'CMake configure failed' }
           cmake --build build-release --config Release --target DX_GAME --parallel
           if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
@@ -30,7 +30,7 @@ jobs:
         run: |
           $out = 'build-release/Release'
           $exe = Get-Item "$out/WikiGolf.exe"
-          if ($exe.Length -lt 100000 -or $exe.VersionInfo.FileVersion -notmatch '^1[.]5[.]2([., ]|$)') { throw 'Unexpected build version' }
+          if ($exe.Length -lt 100000 -or $exe.VersionInfo.ProductVersion -notmatch '^1[.]5[.]2([., ]|$)') { throw 'Unexpected build version' }
           if ((Get-Item "$out/Assets/data/jawiki.linkgraph").Length -ne (Get-Item 'Assets/data/jawiki.linkgraph').Length) { throw 'Release graph missing' }
           $files = @(Get-Item "$out/WikiGolf.exe","$out/Assets","$out/licenses","$out/CREDITS.md")
           $files += @(Get-ChildItem "$out" -Filter "*.dll")
