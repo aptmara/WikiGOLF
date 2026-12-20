@@ -122,7 +122,7 @@ void TitleScene::OnExit(core::GameContext &ctx) {
     ctx.resource.ReleaseDynamicMesh(floor->mesh);
   }
   DestroyAllEntities(ctx);
-  game::systems::ClearGrassField(ctx);
+  game::systems::ClearGrassField(ctx.world);
   m_pendingLaunch = PendingLaunch::None;
   m_launchElapsed = 0.0f;
   m_menuTouch.reset();

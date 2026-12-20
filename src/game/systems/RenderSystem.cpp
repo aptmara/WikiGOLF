@@ -66,27 +66,6 @@ struct TemporalConstants {
 };
 constexpr UINT kTemporalSlot = 6;
 
-struct RenderState {
-  ComPtr<ID3D11Buffer> cBuffer;
-  ComPtr<ID3D11Buffer> golfCupBuffer;
-  ComPtr<ID3D11SamplerState> sampler;
-  ComPtr<ID3D11SamplerState> htmlTerrainSampler;
-  ComPtr<ID3D11BlendState> alphaBlendState;
-  ComPtr<ID3D11BlendState> multiplyBlendState;
-  ComPtr<ID3D11BlendState> addBlendState;
-  ComPtr<ID3D11DepthStencilState> transparentDepthState;
-  ComPtr<ID3D11DepthStencilState> depthEqualState;
-  ComPtr<ID3D11RasterizerState> twoSidedRasterizerState;
-  ComPtr<ID3D11Buffer> instancedBuffer;
-  ComPtr<ID3D11ShaderResourceView> instancedSRV;
-  size_t instancedBufferSize = 0;
-  // TAA/DLSS用: 速度バッファの定数、前フレームのワールド行列・時刻、テクスチャLODバイアス
-  ComPtr<ID3D11Buffer> temporalBuffer;
-  std::unordered_map<ecs::Entity, XMFLOAT4X4> previousWorlds;
-  float previousTime = -1.0f;
-  float samplerMipBias = 0.0f;
-};
-
 namespace {
 
 /**
@@ -144,7 +123,35 @@ struct RenderFrameStats {
   size_t nonInstancedDrawCalls = 0;
 };
 
-static void RenderScene(core::GameContext &ctx, bool offscreen) {
+/** @brief 描画が読む部品（どれも読むだけ）*/
+struct SceneEntities {
+  ecs::EntitiesWith<const components::Transform, const components::Camera>
+      cameras;
+  ecs::EntitiesWith<const components::Skybox> skyboxes;
+  ecs::EntitiesWith<const components::Transform, const components::MeshRenderer>
+      meshes;
+  ecs::EntitiesWith<const components::Wall> walls;
+  ecs::EntitiesWith<const components::TerrainObject> terrainObjects;
+  ecs::EntitiesWith<const components::HoleFlag> holeFlags;
+  ecs::EntitiesWith<const components::Transform, const components::GolfHole>
+      holes;
+};
+
+/** @brief 描画が使う共有データ（状態は書き込み、それ以外は読むだけ）*/
+struct SceneGlobals {
+  RenderState &state;
+  const ShadowRenderState *shadow;
+  SkyboxRenderState &skybox;
+  GrassFieldRendererState &grass;
+  const components::GolfGameState *golf;
+  GrassFieldInputs grassInputs;
+};
+
+static void RenderScene(graphics::GraphicsDevice &graphics,
+                        resources::ResourceManager &resource,
+                        const core::DisplaySettings *displaySettings,
+                        float time, bool offscreen, const SceneGlobals &globals,
+                        const SceneEntities &entities) {
   PROFILE_SCOPE("RenderSystem.Total");
   static auto s_lastStatsLogAt = std::chrono::steady_clock::time_point::min();
   static auto s_lastSlowStatsLogAt =
@@ -153,15 +160,14 @@ static void RenderScene(core::GameContext &ctx, bool offscreen) {
   const auto frameStartedAt = std::chrono::steady_clock::now();
   ++s_frameIndex;
 
-  auto *device = ctx.graphics.GetDevice();
-  auto *context = ctx.graphics.GetContext();
-  auto &world = ctx.world;
+  auto *device = graphics.GetDevice();
+  auto *context = graphics.GetContext();
   RenderFrameStats stats;
 
   // 定数バッファ等の取得または作成（Global Dataを使用）
-  auto *state = world.GetGlobal<RenderState>();
-  if (!state) {
-    RenderState newState;
+  auto *state = &globals.state;
+  if (!state->initialized) {
+    RenderState &newState = *state;
     D3D11_BUFFER_DESC desc = {};
     desc.ByteWidth = sizeof(VSConstants);
     desc.Usage = D3D11_USAGE_DYNAMIC;
@@ -178,7 +184,7 @@ static void RenderScene(core::GameContext &ctx, bool offscreen) {
     device->CreateBuffer(&temporalDesc, nullptr, &newState.temporalBuffer);
 
     // サンプラーステート作成
-    CreateTextureSamplers(device, newState, ctx.graphics.GetTextureMipBias());
+    CreateTextureSamplers(device, newState, graphics.GetTextureMipBias());
 
     // ブレンドステート作成（半透明対応）。
     // 半透明物は背後の物体の速度を上書きしないよう、速度バッファ(RT1)へは書き込まない。
@@ -240,8 +246,7 @@ static void RenderScene(core::GameContext &ctx, bool offscreen) {
     device->CreateRasterizerState(&rasterizerDesc,
                                   &newState.twoSidedRasterizerState);
 
-    world.SetGlobal(std::move(newState));
-    state = world.GetGlobal<RenderState>();
+    newState.initialized = true;
   }
 
   // カメラ情報の取得
@@ -251,20 +256,20 @@ static void RenderScene(core::GameContext &ctx, bool offscreen) {
 
   float speedFactor = 0.0f;
   float windYaw = 0.0f;
-  auto *golfState = world.GetGlobal<components::GolfGameState>();
+  const auto *golfState = globals.golf;
   if (golfState) {
     speedFactor = std::clamp(golfState->windSpeed / 12.0f, 0.0f, 1.0f);
     windYaw = std::atan2(golfState->windDirection.y, golfState->windDirection.x);
   }
 
   bool cameraFound = false;
-  world.Query<components::Transform, components::Camera>().Each(
-      [&](ecs::Entity, components::Transform &t, components::Camera &c) {
+  entities.cameras.Each(
+      [&](ecs::Entity, const components::Transform &t, const components::Camera &c) {
         if (c.isMainCamera || !cameraFound) {
           view = c.GetViewMatrix(t);
           // アスペクト比はウィンドウリサイズ・解像度変更に追従させるため、
           // カメラコンポーネントの保存値ではなく現在の実描画サイズから都度計算する。
-          proj = XMMatrixPerspectiveFovLH(c.fov, ctx.graphics.GetAspectRatio(),
+          proj = XMMatrixPerspectiveFovLH(c.fov, graphics.GetAspectRatio(),
                                           c.nearZ, c.farZ);
           // w成分はどのシェーダーでも位置として使われないため、
           // マップビュー中に距離フォグを無効化するフラグとして流用する
@@ -280,7 +285,7 @@ static void RenderScene(core::GameContext &ctx, bool offscreen) {
     // フォールバックカメラ
     view = XMMatrixLookAtLH(XMVectorSet(0, 0, -5, 1), XMVectorSet(0, 0, 0, 1),
                             XMVectorSet(0, 1, 0, 0));
-    proj = XMMatrixPerspectiveFovLH(XM_PIDIV4, ctx.graphics.GetAspectRatio(),
+    proj = XMMatrixPerspectiveFovLH(XM_PIDIV4, graphics.GetAspectRatio(),
                                     0.01f, 100.0f);
   }
 
@@ -295,21 +300,21 @@ static void RenderScene(core::GameContext &ctx, bool offscreen) {
   // サブピクセルずらす（カリングは上で未ジッター行列を使用済み）。
   const XMMATRIX cullViewProjection = view * proj;
   if (!offscreen) {
-    ctx.graphics.SetTemporalCameraViewProjection(cullViewProjection);
-    ctx.graphics.ApplyProjectionJitter(proj);
+    graphics.SetTemporalCameraViewProjection(cullViewProjection);
+    graphics.ApplyProjectionJitter(proj);
   }
   const XMMATRIX jitteredViewProjection = view * proj;
 
   // 描画解像度を下げて復元する場合は、テクスチャを出力解像度相当の細かさで読む
-  const float mipBias = ctx.graphics.GetTextureMipBias();
+  const float mipBias = graphics.GetTextureMipBias();
   if (std::abs(mipBias - state->samplerMipBias) > 0.001f) {
     CreateTextureSamplers(device, *state, mipBias);
   }
 
   // 速度バッファ用の定数（前フレームの行列・時刻、ジッター）
-  const auto temporal = ctx.graphics.GetTemporalShaderConstants();
+  const auto temporal = graphics.GetTemporalShaderConstants();
   if (state->previousTime < 0.0f) {
-    state->previousTime = ctx.time;
+    state->previousTime = time;
   }
   if (state->temporalBuffer) {
     D3D11_MAPPED_SUBRESOURCE mappedTemporal;
@@ -327,7 +332,7 @@ static void RenderScene(core::GameContext &ctx, bool offscreen) {
     context->PSSetConstantBuffers(kTemporalSlot, 1,
                                   state->temporalBuffer.GetAddressOf());
   }
-  if (!offscreen) state->previousTime = ctx.time;
+  if (!offscreen) state->previousTime = time;
 
   // 前フレームのワールド行列（エンティティ単位）。今フレームに描いたものだけを次へ残す
   std::unordered_map<ecs::Entity, XMFLOAT4X4> currentWorlds;
@@ -364,8 +369,8 @@ static void RenderScene(core::GameContext &ctx, bool offscreen) {
       candidates.reserve(golfState->holes.size());
       for (uint32_t id : golfState->holes) {
         const ecs::Entity holeEntity = static_cast<ecs::Entity>(id);
-        const auto *holeTransform = world.Get<components::Transform>(holeEntity);
-        const auto *hole = world.Get<components::GolfHole>(holeEntity);
+        const auto *holeTransform = entities.holes.Get<const components::Transform>(holeEntity);
+        const auto *hole = entities.holes.Get<const components::GolfHole>(holeEntity);
         if (!holeTransform || !hole) {
           continue;
         }
@@ -414,42 +419,42 @@ static void RenderScene(core::GameContext &ctx, bool offscreen) {
   proj = XMMatrixTranspose(proj);
 
   // インスタンス化対応シェーダーのハンドル取得
-  auto basicHandle = ctx.resource.FindShader("Basic");
-  auto particleHandle = ctx.resource.FindShader("Particle");
-  auto trailHandle = ctx.resource.FindShader("Trail");
-  auto shotGuideHandle = ctx.resource.FindShader("ShotGuide"); // ショット予測表示
-  auto particleQuad = ctx.resource.LoadMesh("builtin/quad");
-  auto flagClothHandle = ctx.resource.FindShader("FlagCloth");
-  auto terrainHandle = ctx.resource.FindShader("Terrain");
+  auto basicHandle = resource.FindShader("Basic");
+  auto particleHandle = resource.FindShader("Particle");
+  auto trailHandle = resource.FindShader("Trail");
+  auto shotGuideHandle = resource.FindShader("ShotGuide"); // ショット予測表示
+  auto particleQuad = resource.LoadMesh("builtin/quad");
+  auto flagClothHandle = resource.FindShader("FlagCloth");
+  auto terrainHandle = resource.FindShader("Terrain");
   // 地形の深度だけを書くパス。頂点シェーダーは本描画と同じものを使い、深度を一致させる。
   // TerrainPS はカップのくり抜きをしないので、地形があるときは必ず用意する。
   // カップに掛かるタイルはくり抜き付き（TerrainDepth）、それ以外は何もしない版（TerrainDepthFast）。
-  auto terrainDepthHandle = ctx.resource.FindShader("TerrainDepth");
-  auto terrainDepthFastHandle = ctx.resource.FindShader("TerrainDepthFast");
-  if (ctx.resource.GetShader(terrainHandle)) {
-    if (!ctx.resource.GetShader(terrainDepthHandle)) {
-      terrainDepthHandle = ctx.resource.LoadShader(
+  auto terrainDepthHandle = resource.FindShader("TerrainDepth");
+  auto terrainDepthFastHandle = resource.FindShader("TerrainDepthFast");
+  if (resource.GetShader(terrainHandle)) {
+    if (!resource.GetShader(terrainDepthHandle)) {
+      terrainDepthHandle = resource.LoadShader(
           "TerrainDepth", L"Assets/shaders/TerrainVS.hlsl",
           L"Assets/shaders/TerrainDepthPS.hlsl");
     }
-    if (!ctx.resource.GetShader(terrainDepthFastHandle)) {
-      terrainDepthFastHandle = ctx.resource.LoadShader(
+    if (!resource.GetShader(terrainDepthFastHandle)) {
+      terrainDepthFastHandle = resource.LoadShader(
           "TerrainDepthFast", L"Assets/shaders/TerrainVS.hlsl",
           L"Assets/shaders/TerrainDepthFastPS.hlsl");
     }
   }
   const bool terrainDepthPrepassEnabled =
-      ctx.resource.GetShader(terrainHandle) &&
-      ctx.resource.GetShader(terrainDepthHandle) &&
-      ctx.resource.GetShader(terrainDepthFastHandle) && state->depthEqualState;
+      resource.GetShader(terrainHandle) &&
+      resource.GetShader(terrainDepthHandle) &&
+      resource.GetShader(terrainDepthFastHandle) && state->depthEqualState;
   // GolfBall と Unlit は BasicVS.hlsl をそのまま使うピクセルシェーダーのみの派生なので、
   // Basic と同じくインスタンス化対応として扱う必要がある（含めないと
   // g_instances がバインドされない非インスタンス経路に落ち、実質描画されない）。
-  auto golfBallHandle = ctx.resource.FindShader("GolfBall");
-  const auto unlitHandle = ctx.resource.FindShader("Unlit"); // リザルトの花火
-  const auto wallHandle = ctx.resource.FindShader("Wall");     // GPU 計測の分類用
-  const auto paperHandle = ctx.resource.FindShader("ArticlePaper");
-  auto *shadowState = world.GetGlobal<ShadowRenderState>();
+  auto golfBallHandle = resource.FindShader("GolfBall");
+  const auto unlitHandle = resource.FindShader("Unlit"); // リザルトの花火
+  const auto wallHandle = resource.FindShader("Wall");     // GPU 計測の分類用
+  const auto paperHandle = resource.FindShader("ArticlePaper");
+  const auto *shadowState = globals.shadow;
   const bool shadowEnabled =
       shadowState && shadowState->validThisFrame &&
       shadowState->shaderResourceView && shadowState->comparisonSampler;
@@ -457,8 +462,8 @@ static void RenderScene(core::GameContext &ctx, bool offscreen) {
       shadowEnabled ? XMMatrixTranspose(shadowState->lightViewProjection)
                     : XMMatrixIdentity();
   ID3D11ShaderResourceView *skyboxCubemapSRV = nullptr;
-  world.Query<components::Skybox>().Each(
-      [&](ecs::Entity, components::Skybox &sb) {
+  entities.skyboxes.Each(
+      [&](ecs::Entity, const components::Skybox &sb) {
         if (!skyboxCubemapSRV && sb.isVisible && sb.cubemapSRV) {
           skyboxCubemapSRV = sb.cubemapSRV.Get();
         }
@@ -593,8 +598,8 @@ static void RenderScene(core::GameContext &ctx, bool offscreen) {
   // 全オブジェクトをクエリしてバケットに分類
   {
     PROFILE_SCOPE("RenderSystem.CollectAndBucket");
-    world.Query<components::Transform, components::MeshRenderer>().Each(
-      [&](ecs::Entity e, components::Transform &t, components::MeshRenderer &r) {
+    entities.meshes.Each(
+      [&](ecs::Entity e, const components::Transform &t, const components::MeshRenderer &r) {
         ++stats.candidates;
         if (!r.isVisible || !r.drawInMainPass) {
           ++stats.invisibleSkipped;
@@ -604,7 +609,7 @@ static void RenderScene(core::GameContext &ctx, bool offscreen) {
 
         // ステージ外周壁はカメラのすぐ側まで迫るため、視錐台/距離カリングで
         // 誤って消えないよう常時候補に残す（裏面カリングのみ通常通り効かせる）
-        const bool isBoundaryWall = world.Has<components::Wall>(e);
+        const bool isBoundaryWall = entities.walls.Contains(e);
 
         const float dx = t.position.x - camPos.x;
         const float dy = t.position.y - camPos.y;
@@ -617,7 +622,7 @@ static void RenderScene(core::GameContext &ctx, bool offscreen) {
           return;
         }
 
-        auto *candidateMesh = ctx.resource.GetMesh(r.mesh);
+        auto *candidateMesh = resource.GetMesh(r.mesh);
         if (!candidateMesh || !candidateMesh->IsValid()) {
           ++stats.missingResourceSkipped;
           return;
@@ -638,11 +643,11 @@ static void RenderScene(core::GameContext &ctx, bool offscreen) {
             return;
           }
           const bool keepsReadableOverlay =
-              world.Has<components::TerrainObject>(e) &&
+              entities.terrainObjects.Contains(e) &&
               r.blendMode == components::BlendMode::Multiply;
           if (!isBoundaryWall && distSq > 220.0f * 220.0f &&
               !r.keepsVisibleAtDistance &&
-              !world.Has<components::HoleFlag>(e) && !keepsReadableOverlay) {
+              !entities.holeFlags.Contains(e) && !keepsReadableOverlay) {
             ++stats.transparentDistanceSkipped;
             return;
           }
@@ -674,7 +679,7 @@ static void RenderScene(core::GameContext &ctx, bool offscreen) {
         key.isTransparent = r.isTransparent;
         key.twoSided = r.twoSided;
         key.usesHtmlTerrainSampler =
-            world.Has<components::TerrainObject>(e) &&
+            entities.terrainObjects.Contains(e) &&
             r.blendMode == components::BlendMode::Multiply && r.hasTexture &&
             r.textureSRV;
 
@@ -692,8 +697,8 @@ static void RenderScene(core::GameContext &ctx, bool offscreen) {
         float diffFlag = hasDiffuse ? 1.0f : 0.0f;
         float normFlag = hasNormal ? 1.0f : 0.0f;
 
-        if (world.Has<components::HoleFlag>(e)) {
-          const auto *flag = world.Get<components::HoleFlag>(e);
+        if (entities.holeFlags.Contains(e)) {
+          const auto *flag = entities.holeFlags.Get<const components::HoleFlag>(e);
           inst.flags = XMFLOAT4(
               flag->phase,
               flag->amplitude,
@@ -741,8 +746,8 @@ static void RenderScene(core::GameContext &ctx, bool offscreen) {
                         bool depthPrepass = false) {
     if (instances.empty()) return;
 
-    auto *mesh = ctx.resource.GetMesh(key.mesh);
-    auto *shader = ctx.resource.GetShader(
+    auto *mesh = resource.GetMesh(key.mesh);
+    auto *shader = resource.GetShader(
         !depthPrepass ? key.shader
         : key.terrainCupClip ? terrainDepthHandle
                              : terrainDepthFastHandle);
@@ -853,7 +858,7 @@ static void RenderScene(core::GameContext &ctx, bool offscreen) {
         VSConstants *constants = static_cast<VSConstants *>(mappedCB.pData);
         constants->view = view;
         constants->projection = proj;
-        constants->lightDir = XMFLOAT4(0.5f, -1.0f, 0.5f, ctx.time);
+        constants->lightDir = XMFLOAT4(0.5f, -1.0f, 0.5f, time);
         constants->cameraPos = camPos;
         constants->shadowViewProjection = shadowViewProjection;
         constants->shadowParams =
@@ -886,8 +891,8 @@ static void RenderScene(core::GameContext &ctx, bool offscreen) {
         else ++stats.opaqueDrawn;
         if (key.textureSRV) ++stats.texturedDrawn;
         if (key.normalMapSRV) ++stats.normalMappedDrawn;
-        if (world.Has<components::TerrainObject>(inst.entity)) ++stats.terrainDrawn;
-        if (world.Has<components::HoleFlag>(inst.entity)) ++stats.holeFlagDrawn;
+        if (entities.terrainObjects.Contains(inst.entity)) ++stats.terrainDrawn;
+        if (entities.holeFlags.Contains(inst.entity)) ++stats.holeFlagDrawn;
       }
     } else {
       // インスタンス非対応：従来の通常描画
@@ -903,7 +908,7 @@ static void RenderScene(core::GameContext &ctx, bool offscreen) {
           constants->projection = proj;
           constants->materialColor = inst.color;
           constants->materialFlags = inst.flags;
-          constants->lightDir = XMFLOAT4(0.5f, -1.0f, 0.5f, ctx.time);
+          constants->lightDir = XMFLOAT4(0.5f, -1.0f, 0.5f, time);
           constants->cameraPos = camPos;
           constants->shadowViewProjection = shadowViewProjection;
           constants->shadowParams =
@@ -921,8 +926,8 @@ static void RenderScene(core::GameContext &ctx, bool offscreen) {
         else ++stats.opaqueDrawn;
         if (key.textureSRV) ++stats.texturedDrawn;
         if (key.normalMapSRV) ++stats.normalMappedDrawn;
-        if (world.Has<components::TerrainObject>(inst.entity)) ++stats.terrainDrawn;
-        if (world.Has<components::HoleFlag>(inst.entity)) ++stats.holeFlagDrawn;
+        if (entities.terrainObjects.Contains(inst.entity)) ++stats.terrainDrawn;
+        if (entities.holeFlags.Contains(inst.entity)) ++stats.holeFlagDrawn;
       }
     }
   };
@@ -930,7 +935,7 @@ static void RenderScene(core::GameContext &ctx, bool offscreen) {
   {
     PROFILE_SCOPE("RenderSystem.SubmitDraws");
     // TAA/DLSS有効時は、メッシュ描画の間だけ速度バッファへも書き込む
-    if (!offscreen) ctx.graphics.BindSceneVelocityTarget();
+    if (!offscreen) graphics.BindSceneVelocityTarget();
 
     // 芝は手前に密に立つので先に描き、背後の地形などを深度で早く捨てる
     GrassFieldFrameInput grassInput;
@@ -945,7 +950,8 @@ static void RenderScene(core::GameContext &ctx, bool offscreen) {
       grassInput.shadowSampler = shadowState->comparisonSampler.Get();
     }
     grassInput.golfCupBuffer = state->golfCupBuffer.Get();
-    RenderGrassField(ctx, grassInput);
+    RenderGrassField(graphics, displaySettings, time, globals.grass,
+                     globals.grassInputs, grassInput);
 
     // GPU.Meshesの内訳。同名スコープはフレーム内で合算される
     // 地形はコースのタイル（記事を重ねる）と遠景に、半透明は描くシェーダーごとに分ける
@@ -974,11 +980,11 @@ static void RenderScene(core::GameContext &ctx, bool offscreen) {
     // 地形は先に深度だけを書き、カップの開口部もここでくり抜く。
     // 本描画は深度が一致する画素だけを塗るので、隠れた画素の重い計算が走らない。
     if (terrainDepthPrepassEnabled) {
-      graphics::ScopedGpuTimer gpuTimer(ctx.graphics, "GPU.Meshes.TerrainDepth");
+      graphics::ScopedGpuTimer gpuTimer(graphics, "GPU.Meshes.TerrainDepth");
       for (const auto &pair : opaqueBuckets) {
         if (pair.first.shader == terrainHandle) {
           graphics::ScopedGpuTimer partTimer(
-              ctx.graphics, pair.first.terrainCupClip
+              graphics, pair.first.terrainCupClip
                                 ? "GPU.Meshes.TerrainDepth.CupClip"
                                 : "GPU.Meshes.TerrainDepth.Fast");
           DrawBucket(pair.first, pair.second, true);
@@ -988,7 +994,7 @@ static void RenderScene(core::GameContext &ctx, bool offscreen) {
 
     // 不透明描画実行
     for (const auto &pair : opaqueBuckets) {
-      graphics::ScopedGpuTimer gpuTimer(ctx.graphics, gpuCategoryOf(pair.first));
+      graphics::ScopedGpuTimer gpuTimer(graphics, gpuCategoryOf(pair.first));
       DrawBucket(pair.first, pair.second);
     }
 
@@ -996,8 +1002,9 @@ static void RenderScene(core::GameContext &ctx, bool offscreen) {
     // いない画素だけを塗る（先に全画面を塗ると、地形に隠れる分まで計算する）
     {
       PROFILE_SCOPE("Render.Skybox");
-      graphics::ScopedGpuTimer gpuTimer(ctx.graphics, "GPU.Skybox");
-      SkyboxRenderSystem(ctx);
+      graphics::ScopedGpuTimer gpuTimer(graphics, "GPU.Skybox");
+      SkyboxRenderSystem(graphics, resource, globals.skybox, entities.cameras,
+                         entities.skyboxes);
     }
 
     // 異なるメッシュ間も奥から手前へ合成。同じ描画状態が連続する部分だけまとめる。
@@ -1024,7 +1031,7 @@ static void RenderScene(core::GameContext &ctx, bool offscreen) {
         transparentBatch.push_back(*transparentDraws[end].instance);
         ++end;
       }
-      graphics::ScopedGpuTimer gpuTimer(ctx.graphics, gpuCategoryOf(key));
+      graphics::ScopedGpuTimer gpuTimer(graphics, gpuCategoryOf(key));
       DrawBucket(key, transparentBatch);
       start = end;
     }
@@ -1044,7 +1051,7 @@ static void RenderScene(core::GameContext &ctx, bool offscreen) {
         context->RSSetViewports(1, &inFrontViewport);
       }
       for (const auto &pair : inFrontBuckets) {
-        graphics::ScopedGpuTimer gpuTimer(ctx.graphics,
+        graphics::ScopedGpuTimer gpuTimer(graphics,
                                           gpuCategoryOf(pair.first));
         DrawBucket(pair.first, pair.second);
       }
@@ -1054,7 +1061,7 @@ static void RenderScene(core::GameContext &ctx, bool offscreen) {
     }
     context->OMSetDepthStencilState(nullptr, 0);
 
-    if (!offscreen) ctx.graphics.UnbindSceneVelocityTarget();
+    if (!offscreen) graphics.UnbindSceneVelocityTarget();
   }
   if (!offscreen) {
     if (tracksPreviousWorlds) state->previousWorlds.swap(currentWorlds);
@@ -1124,7 +1131,75 @@ static void RenderScene(core::GameContext &ctx, bool offscreen) {
   }
 }
 
-void RenderSystem(core::GameContext &ctx) { RenderScene(ctx, false); }
-void RenderPortalScene(core::GameContext &ctx) { RenderScene(ctx, true); }
+void PrepareRendering(ecs::World &world) {
+  if (!world.GetGlobal<RenderState>()) {
+    world.SetGlobal(RenderState{});
+  }
+  if (!world.GetGlobal<ShadowRenderState>()) {
+    world.SetGlobal(ShadowRenderState{});
+  }
+  if (!world.GetGlobal<SkyboxRenderState>()) {
+    world.SetGlobal(SkyboxRenderState{});
+  }
+  if (!world.GetGlobal<GrassFieldRendererState>()) {
+    world.SetGlobal(GrassFieldRendererState{});
+  }
+}
+
+void RenderSystem(
+    graphics::GraphicsDevice &graphics, resources::ResourceManager &resource,
+    const core::DisplaySettings *displaySettings, float time,
+    RenderState &state, const ShadowRenderState *shadow,
+    SkyboxRenderState &skybox, GrassFieldRendererState &grass,
+    const components::GolfGameState *golf,
+    const components::GrassFieldSource *grassSource,
+    const components::TitleGrassGust *titleGust,
+    const components::GrassTrampleInput *trample,
+    const components::GrassImpulseEvents *impulses,
+    ecs::EntitiesWith<const components::Transform, const components::Camera>
+        cameras,
+    ecs::EntitiesWith<const components::Skybox> skyboxes,
+    ecs::EntitiesWith<const components::Transform, const components::MeshRenderer>
+        meshes,
+    ecs::EntitiesWith<const components::Wall> walls,
+    ecs::EntitiesWith<const components::TerrainObject> terrainObjects,
+    ecs::EntitiesWith<const components::HoleFlag> holeFlags,
+    ecs::EntitiesWith<const components::Transform, const components::GolfHole>
+        holes) {
+  const GrassFieldInputs grassInputs{grassSource, titleGust, trample, golf,
+                                     impulses};
+  const SceneGlobals globals{state, shadow, skybox, grass, golf, grassInputs};
+  RenderScene(graphics, resource, displaySettings, time, false, globals,
+              SceneEntities{cameras, skyboxes, meshes, walls, terrainObjects,
+                            holeFlags, holes});
+}
+
+void RenderPortalScene(
+    graphics::GraphicsDevice &graphics, resources::ResourceManager &resource,
+    const core::DisplaySettings *displaySettings, float time,
+    RenderState &state, const ShadowRenderState *shadow,
+    SkyboxRenderState &skybox, GrassFieldRendererState &grass,
+    const components::GolfGameState *golf,
+    const components::GrassFieldSource *grassSource,
+    const components::TitleGrassGust *titleGust,
+    const components::GrassTrampleInput *trample,
+    const components::GrassImpulseEvents *impulses,
+    ecs::EntitiesWith<const components::Transform, const components::Camera>
+        cameras,
+    ecs::EntitiesWith<const components::Skybox> skyboxes,
+    ecs::EntitiesWith<const components::Transform, const components::MeshRenderer>
+        meshes,
+    ecs::EntitiesWith<const components::Wall> walls,
+    ecs::EntitiesWith<const components::TerrainObject> terrainObjects,
+    ecs::EntitiesWith<const components::HoleFlag> holeFlags,
+    ecs::EntitiesWith<const components::Transform, const components::GolfHole>
+        holes) {
+  const GrassFieldInputs grassInputs{grassSource, titleGust, trample, golf,
+                                     impulses};
+  const SceneGlobals globals{state, shadow, skybox, grass, golf, grassInputs};
+  RenderScene(graphics, resource, displaySettings, time, true, globals,
+              SceneEntities{cameras, skyboxes, meshes, walls, terrainObjects,
+                            holeFlags, holes});
+}
 
 } // namespace game::systems

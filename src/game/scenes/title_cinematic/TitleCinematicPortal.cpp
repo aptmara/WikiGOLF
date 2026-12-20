@@ -6,6 +6,8 @@
 #include "TitleCinematicCommon.h"
 #include "../../components/MeshRenderer.h"
 #include "../../../graphics/GraphicsDevice.h"
+#include "../../../core/DisplaySettings.h"
+#include "../../../ecs/RunSystem.h"
 #include "../../systems/RenderSystem.h"
 
 namespace game::scenes::title_cinematic {
@@ -120,7 +122,9 @@ void TitleCinematicDirector::RenderPortal(core::GameContext &ctx) {
   const float previewTime =
       (active->hitTime + 0.90f) * (1.0f - settle) + t * settle;
   m_biomes.Update(ctx, previewTime, originalPosition, camera->rotation);
-  game::systems::RenderPortalScene(ctx);
+  game::systems::PrepareRendering(ctx.world);
+  ecs::RunSystem(ctx.world, game::systems::RenderPortalScene, ctx.graphics,
+                 ctx.resource, ctx.displaySettings, ctx.time);
   m_biomes.Update(ctx, t, originalPosition, camera->rotation);
   for (const auto &[renderer, visible] : hidden) {
     renderer->isVisible = visible;

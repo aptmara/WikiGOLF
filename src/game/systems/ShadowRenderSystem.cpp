@@ -123,26 +123,28 @@ bool InitializeShadowResources(ID3D11Device *device, ShadowRenderState &state) {
 
 } // namespace
 
-void ShadowRenderSystem(core::GameContext &ctx) {
+void ShadowRenderSystem(
+    graphics::GraphicsDevice &graphics, resources::ResourceManager &resource,
+    ShadowRenderState &shadowState, const components::GolfGameState *golfState,
+    ecs::EntitiesWith<const components::Transform> transforms,
+    ecs::EntitiesWith<const components::Transform, const components::Camera>
+        cameras,
+    ecs::EntitiesWith<const components::Transform,
+                      const components::MeshRenderer>
+        meshes) {
   PROFILE_SCOPE("ShadowRenderSystem.Total");
 
-  auto &world = ctx.world;
-  auto *state = world.GetGlobal<ShadowRenderState>();
-  if (!state) {
-    world.SetGlobal(ShadowRenderState{});
-    state = world.GetGlobal<ShadowRenderState>();
-  }
+  auto *state = &shadowState;
   state->validThisFrame = false;
 
-  auto *golfState = world.GetGlobal<components::GolfGameState>();
-  if (!golfState || !world.IsAlive(golfState->ballEntity)) {
+  if (!golfState) {
     return;
   }
   if (!shadow_detail::ShouldRenderFrame(golfState->isMapView)) {
     return;
   }
   const auto *ballTransform =
-      world.Get<components::Transform>(golfState->ballEntity);
+      transforms.Get<const components::Transform>(golfState->ballEntity);
   if (!ballTransform) {
     return;
   }
@@ -150,9 +152,9 @@ void ShadowRenderSystem(core::GameContext &ctx) {
   components::Transform cameraTransform;
   components::Camera camera;
   bool cameraFound = false;
-  world.Query<components::Transform, components::Camera>().Each(
-      [&](ecs::Entity, components::Transform &candidateTransform,
-          components::Camera &candidateCamera) {
+  cameras.Each(
+      [&](ecs::Entity, const components::Transform &candidateTransform,
+          const components::Camera &candidateCamera) {
         if (candidateCamera.isMainCamera || !cameraFound) {
           cameraTransform = candidateTransform;
           camera = candidateCamera;
@@ -165,7 +167,7 @@ void ShadowRenderSystem(core::GameContext &ctx) {
 
   const XMMATRIX cameraView = camera.GetViewMatrix(cameraTransform);
   const XMMATRIX cameraProjection = XMMatrixPerspectiveFovLH(
-      camera.fov, ctx.graphics.GetAspectRatio(), camera.nearZ, camera.farZ);
+      camera.fov, graphics.GetAspectRatio(), camera.nearZ, camera.farZ);
   BoundingFrustum viewFrustum;
   BoundingFrustum worldFrustum;
   BoundingFrustum::CreateFromMatrix(viewFrustum, cameraProjection);
@@ -174,8 +176,8 @@ void ShadowRenderSystem(core::GameContext &ctx) {
       XMMatrixInverse(&inverseViewDeterminant, cameraView);
   viewFrustum.Transform(worldFrustum, inverseCameraView);
 
-  auto *device = ctx.graphics.GetDevice();
-  auto *context = ctx.graphics.GetContext();
+  auto *device = graphics.GetDevice();
+  auto *context = graphics.GetContext();
   if (!state->initialized && !InitializeShadowResources(device, *state)) {
     return;
   }
@@ -227,16 +229,16 @@ void ShadowRenderSystem(core::GameContext &ctx) {
   };
   std::vector<ShadowDraw> terrainDraws;
   std::vector<ShadowDraw> otherDraws;
-  const auto terrainShader = ctx.resource.FindShader("Terrain");
-  world.Query<components::Transform, components::MeshRenderer>().Each(
-      [&](ecs::Entity, components::Transform &transform,
-          components::MeshRenderer &renderer) {
+  const auto terrainShader = resource.FindShader("Terrain");
+  meshes.Each(
+      [&](ecs::Entity, const components::Transform &transform,
+          const components::MeshRenderer &renderer) {
         if (!renderer.isVisible || renderer.isTransparent ||
             !renderer.castShadow || renderer.color.w <= 0.01f) {
           return;
         }
 
-        auto *mesh = ctx.resource.GetMesh(renderer.mesh);
+        auto *mesh = resource.GetMesh(renderer.mesh);
         if (!mesh || !mesh->IsValid()) {
           return;
         }
@@ -260,7 +262,7 @@ void ShadowRenderSystem(core::GameContext &ctx) {
   size_t drawCalls = 0;
   const auto drawCasters = [&](const std::vector<ShadowDraw> &draws,
                                const char *gpuScope) {
-    graphics::ScopedGpuTimer gpuTimer(ctx.graphics, gpuScope);
+    graphics::ScopedGpuTimer gpuTimer(graphics, gpuScope);
     for (const auto &draw : draws) {
       D3D11_MAPPED_SUBRESOURCE mapped = {};
       if (FAILED(context->Map(state->constantBuffer.Get(), 0,

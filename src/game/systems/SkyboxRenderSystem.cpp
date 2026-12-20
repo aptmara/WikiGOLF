@@ -38,20 +38,6 @@ struct SkyboxConstants {
 };
 
 /**
- * @brief スカイボックスレンダリング用グローバルステート
-*/
-struct SkyboxRenderState {
-  ComPtr<ID3D11Buffer> constantBuffer;
-  ComPtr<ID3D11Buffer> vertexBuffer;
-  ComPtr<ID3D11Buffer> indexBuffer;
-  ComPtr<ID3D11SamplerState> samplerState;
-  ComPtr<ID3D11DepthStencilState> depthStencilState;
-  ComPtr<ID3D11RasterizerState> rasterizerState;
-  uint32_t indexCount = 0;
-  bool initialized = false;
-};
-
-/**
  * @brief スカイボックス用キューブメッシュ初期化
 */
 bool InitializeSkyboxMesh(ID3D11Device *device, SkyboxRenderState &state) {
@@ -212,28 +198,25 @@ bool InitializeSkyboxStates(ID3D11Device *device, SkyboxRenderState &state) {
 
 } // namespace
 
-void SkyboxRenderSystem(core::GameContext &ctx) {
-  auto *device = ctx.graphics.GetDevice();
-  auto *context = ctx.graphics.GetContext();
-  auto &world = ctx.world;
+void SkyboxRenderSystem(
+    graphics::GraphicsDevice &graphics, resources::ResourceManager &resource,
+    SkyboxRenderState &renderState,
+    ecs::EntitiesWith<const components::Transform, const components::Camera>
+        cameras,
+    ecs::EntitiesWith<const components::Skybox> skyboxes) {
+  auto *device = graphics.GetDevice();
+  auto *context = graphics.GetContext();
 
-  // グローバルステート取得または初期化
-  auto *state = world.GetGlobal<SkyboxRenderState>();
-  if (!state) {
-    SkyboxRenderState newState;
-    if (!InitializeSkyboxMesh(device, newState)) {
+  // 初回だけ GPU 資源を作る（空の状態は PrepareRendering が置く）
+  auto *state = &renderState;
+  if (!state->initialized) {
+    if (!InitializeSkyboxMesh(device, *state)) {
       return;
     }
-    if (!InitializeSkyboxStates(device, newState)) {
+    if (!InitializeSkyboxStates(device, *state)) {
       return;
     }
-    newState.initialized = true;
-    world.SetGlobal(std::move(newState));
-    state = world.GetGlobal<SkyboxRenderState>();
-  }
-
-  if (!state || !state->initialized) {
-    return;
+    state->initialized = true;
   }
 
   // カメラ情報取得
@@ -241,12 +224,12 @@ void SkyboxRenderSystem(core::GameContext &ctx) {
   XMMATRIX proj = XMMatrixIdentity();
   bool cameraFound = false;
 
-  world.Query<components::Transform, components::Camera>().Each(
-      [&](ecs::Entity, components::Transform &t, components::Camera &c) {
+  cameras.Each(
+      [&](ecs::Entity, const components::Transform &t, const components::Camera &c) {
         if (!cameraFound) {
           view = c.GetViewMatrix(t);
           // RenderSystemと同じく、アスペクト比は現在の実描画サイズから都度計算する。
-          proj = XMMatrixPerspectiveFovLH(c.fov, ctx.graphics.GetAspectRatio(),
+          proj = XMMatrixPerspectiveFovLH(c.fov, graphics.GetAspectRatio(),
                                           c.nearZ, c.farZ);
           cameraFound = true;
         }
@@ -257,9 +240,9 @@ void SkyboxRenderSystem(core::GameContext &ctx) {
   }
 
   // スカイボックスシェーダー取得
-  auto skyboxShaderHandle = ctx.resource.LoadShader(
+  auto skyboxShaderHandle = resource.LoadShader(
       "Skybox", L"Assets/shaders/SkyboxVS.hlsl", L"Assets/shaders/SkyboxPS.hlsl");
-  auto skyboxShader = ctx.resource.GetShader(skyboxShaderHandle);
+  auto skyboxShader = resource.GetShader(skyboxShaderHandle);
   if (!skyboxShader) {
     LOG_WARN("Skybox", "Skybox shader not loaded");
     return;
@@ -270,15 +253,14 @@ void SkyboxRenderSystem(core::GameContext &ctx) {
   }
 
   // TAA有効時はRenderSystemと同じサブピクセルジッターを加える
-  ctx.graphics.ApplyProjectionJitter(proj);
+  graphics.ApplyProjectionJitter(proj);
 
   // 転置（HLSLは列優先）
   view = XMMatrixTranspose(view);
   proj = XMMatrixTranspose(proj);
 
   // スカイボックスコンポーネントを持つエンティティを描画
-  world.Query<components::Skybox>().Each([&](ecs::Entity e,
-                                             components::Skybox &skybox) {
+  skyboxes.Each([&](ecs::Entity e, const components::Skybox &skybox) {
     if (!skybox.isVisible || !skybox.cubemapSRV) {
       return;
     }
@@ -303,10 +285,10 @@ void SkyboxRenderSystem(core::GameContext &ctx) {
       const std::string shaderName = skybox.customShaderName.empty()
                                            ? std::string("CustomSkybox")
                                            : skybox.customShaderName;
-      auto customHandle = ctx.resource.LoadShader(
+      auto customHandle = resource.LoadShader(
           shaderName, L"Assets/shaders/SkyboxVS.hlsl",
           skybox.customPixelShaderPath);
-      if (auto customShader = ctx.resource.GetShader(customHandle);
+      if (auto customShader = resource.GetShader(customHandle);
           customShader && customShader->IsValid()) {
         activeShader = customShader;
       }

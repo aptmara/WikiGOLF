@@ -29,9 +29,7 @@ namespace game::systems {
 
 namespace {
 
-constexpr uint32_t kRegionCount = kGrassLayerCount * kGrassMaxLodCount;
 constexpr uint32_t kArgsPerRegion = 5;
-constexpr uint32_t kLodClassCount = 3;
 constexpr UINT kWindResolution = 128;
 constexpr float kWindTexelSize = 1.0f;
 constexpr UINT kTrampleResolution = 256;
@@ -41,7 +39,6 @@ constexpr float kTrampleRecoverySeconds = 3.0f;
 constexpr UINT kFrameSlot = 5;
 constexpr UINT kDrawSlot = 7;
 constexpr UINT kGolfCupSlot = 3;
-constexpr uint32_t kStatsQueryCount = 4;
 
 /** @brief GrassFieldCommon.hlsli の GrassFrame と同じ並び */
 struct GrassFrameConstants {
@@ -81,63 +78,6 @@ struct GrassDrawConstants {
   uint32_t regionBase;
   uint32_t vertsPerBlade;
 };
-
-struct GrassTexture {
-  ComPtr<ID3D11Texture2D> texture;
-  ComPtr<ID3D11ShaderResourceView> srv;
-  ComPtr<ID3D11UnorderedAccessView> uav;
-};
-
-} // namespace
-
-/** @brief 芝の GPU 資源と、フレームをまたぐ状態（ECS グローバル） */
-struct GrassFieldRendererState {
-  bool initialized = false;
-  bool failed = false;
-  ComPtr<ID3D11ComputeShader> cullShader;
-  ComPtr<ID3D11ComputeShader> windShader;
-  ComPtr<ID3D11ComputeShader> trampleShader;
-  ComPtr<ID3D11VertexShader> vertexShader;
-  ComPtr<ID3D11PixelShader> pixelShader;
-  ComPtr<ID3D11Buffer> frameBuffer;
-  std::array<ComPtr<ID3D11Buffer>, kRegionCount> drawBuffers;
-  std::array<ComPtr<ID3D11Buffer>, kGrassLayerCount> cullBuffers;
-  ComPtr<ID3D11Buffer> indexBuffer;
-  std::array<uint32_t, kLodClassCount> indexSectionStart{};
-  ComPtr<ID3D11Buffer> argsBuffer;
-  ComPtr<ID3D11UnorderedAccessView> argsUav;
-  ComPtr<ID3D11Buffer> visibleBuffer;
-  ComPtr<ID3D11UnorderedAccessView> visibleUav;
-  ComPtr<ID3D11ShaderResourceView> visibleSrv;
-  uint32_t regionCapacity = 0;
-  std::array<GrassTexture, 2> wind;
-  std::array<GrassTexture, 2> trample;
-  ComPtr<ID3D11SamplerState> linearClamp;
-  ComPtr<ID3D11SamplerState> linearWrap;
-  ComPtr<ID3D11RasterizerState> rasterizer;
-
-  uint64_t fieldVersion = 0;
-  std::shared_ptr<const components::GrassFieldData> field;
-  ComPtr<ID3D11ShaderResourceView> heightSrv;
-  ComPtr<ID3D11ShaderResourceView> fieldSrv;
-  std::array<ComPtr<ID3D11ShaderResourceView>, kGrassLayerCount> tileSrv;
-
-  uint32_t current = 0;
-  bool hasPrevious = false;
-  XMFLOAT2 windOrigin = {0.0f, 0.0f};
-  XMFLOAT2 trampleOrigin = {0.0f, 0.0f};
-  XMFLOAT3 previousBall = {0.0f, 0.0f, 0.0f};
-  float previousTime = 0.0f;
-  GrassGpuLoadController load;
-
-  /** 芝の描画だけのパイプライン統計（数フレーム遅れで読む） */
-  std::array<ComPtr<ID3D11Query>, kStatsQueryCount> statsQueries;
-  std::array<bool, kStatsQueryCount> statsIssued{};
-  uint32_t statsNext = 0;
-  D3D11_QUERY_DATA_PIPELINE_STATISTICS lastStats{};
-};
-
-namespace {
 
 template <typename T>
 bool CreateConstantBuffer(ID3D11Device *device, ComPtr<ID3D11Buffer> &buffer) {
@@ -439,8 +379,7 @@ XMFLOAT2 SnapOrigin(float centerX, float centerZ, float texelSize, UINT resoluti
 
 } // namespace
 
-void ClearGrassField(core::GameContext &ctx) {
-  auto &world = ctx.world;
+void ClearGrassField(ecs::World &world) {
   const auto *source = world.GetGlobal<components::GrassFieldSource>();
   components::GrassFieldSource cleared;
   cleared.version = source ? source->version + 1 : 1;
@@ -474,17 +413,20 @@ void AddGrassImpulse(components::GrassImpulseEvents &events, float time,
   PushGrassImpulse(events, impulse);
 }
 
-void RenderGrassField(core::GameContext &ctx, const GrassFieldFrameInput &input) {
-  auto &world = ctx.world;
-  const auto *source = world.GetGlobal<components::GrassFieldSource>();
+void RenderGrassField(graphics::GraphicsDevice &graphics,
+                      const core::DisplaySettings *displaySettings, float time,
+                      GrassFieldRendererState &rendererState,
+                      const GrassFieldInputs &inputs,
+                      const GrassFieldFrameInput &input) {
+  const auto *source = inputs.source;
   if (!source || !source->data) {
     return;
   }
   core::GraphicsPreset preset = core::GraphicsPreset::High;
-  if (ctx.displaySettings) {
-    preset = ctx.displaySettings->GetEffectiveGraphicsPreset();
+  if (displaySettings) {
+    preset = displaySettings->GetEffectiveGraphicsPreset();
   }
-  const auto *titleGust = world.GetGlobal<components::TitleGrassGust>();
+  const auto *titleGust = inputs.titleGust;
   const bool isTitleShowcase = (titleGust && titleGust->active);
   if (isTitleShowcase) {
     preset = core::GraphicsPreset::Ultra;
@@ -507,13 +449,9 @@ void RenderGrassField(core::GameContext &ctx, const GrassFieldFrameInput &input)
     return;
   }
 
-  auto *device = ctx.graphics.GetDevice();
-  auto *context = ctx.graphics.GetContext();
-  auto *state = world.GetGlobal<GrassFieldRendererState>();
-  if (!state) {
-    world.SetGlobal(GrassFieldRendererState{});
-    state = world.GetGlobal<GrassFieldRendererState>();
-  }
+  auto *device = graphics.GetDevice();
+  auto *context = graphics.GetContext();
+  auto *state = &rendererState;
   if (state->failed) {
     return;
   }
@@ -550,14 +488,13 @@ void RenderGrassField(core::GameContext &ctx, const GrassFieldFrameInput &input)
     return enabled;
   }();
   if (!s_debugGrassFull) {
-    UpdateGrassGpuLoad(state->load, ctx.graphics.GetLatestGpuFrameMs(), loadTarget);
+    UpdateGrassGpuLoad(state->load, graphics.GetLatestGpuFrameMs(), loadTarget);
   }
 #else
-  UpdateGrassGpuLoad(state->load, ctx.graphics.GetLatestGpuFrameMs(), loadTarget);
+  UpdateGrassGpuLoad(state->load, graphics.GetLatestGpuFrameMs(), loadTarget);
 #endif
   const float distanceScale = GrassDistanceScaleForBudget(state->load.budgetScale);
 
-  const float time = ctx.time;
   const XMFLOAT4 &camera = input.cameraPosition;
   const uint32_t current = state->current;
   const uint32_t previous = 1u - current;
@@ -569,7 +506,7 @@ void RenderGrassField(core::GameContext &ctx, const GrassFieldFrameInput &input)
   XMFLOAT2 ballVelocity = {0.0f, 0.0f};
   float trampleRadius = kTrampleRadius;
   float trampleStrength = 1.0f;
-  if (const auto *trample = world.GetGlobal<components::GrassTrampleInput>()) {
+  if (const auto *trample = inputs.trample) {
     ball = trample->position;
     touching = trample->touching;
     ballVelocity = trample->velocity;
@@ -594,7 +531,7 @@ void RenderGrassField(core::GameContext &ctx, const GrassFieldFrameInput &input)
 
   XMFLOAT2 windDirection = {0.62f, 0.78f};
   float windSpeed = 0.0f;
-  if (const auto *golf = world.GetGlobal<components::GolfGameState>()) {
+  if (const auto *golf = inputs.golf) {
     const float length = std::sqrt(golf->windDirection.x * golf->windDirection.x +
                                    golf->windDirection.y * golf->windDirection.y);
     if (length > 0.0001f) {
@@ -621,7 +558,7 @@ void RenderGrassField(core::GameContext &ctx, const GrassFieldFrameInput &input)
   }
   std::array<components::GrassImpulse, components::GrassImpulseEvents::kCapacity> impulses{};
   uint32_t impulseCount = 0;
-  if (const auto *events = world.GetGlobal<components::GrassImpulseEvents>()) {
+  if (const auto *events = inputs.impulses) {
     impulseCount = CollectActiveGrassImpulses(*events, time, impulses);
   }
   for (uint32_t i = 0; i < impulseCount; ++i) {
@@ -696,7 +633,7 @@ void RenderGrassField(core::GameContext &ctx, const GrassFieldFrameInput &input)
   ID3D11UnorderedAccessView *nullUavs[2] = {};
   context->VSSetShaderResources(0, 8, nullSrvs);
   {
-    graphics::ScopedGpuTimer gpuTimer(ctx.graphics, "GPU.Grass.Compute");
+    graphics::ScopedGpuTimer gpuTimer(graphics, "GPU.Grass.Compute");
     context->CSSetConstantBuffers(kFrameSlot, 1, state->frameBuffer.GetAddressOf());
     context->CSSetConstantBuffers(kGolfCupSlot, 1, &input.golfCupBuffer);
 
@@ -731,7 +668,7 @@ void RenderGrassField(core::GameContext &ctx, const GrassFieldFrameInput &input)
   }
 
   {
-    graphics::ScopedGpuTimer gpuTimer(ctx.graphics, "GPU.Meshes.Grass");
+    graphics::ScopedGpuTimer gpuTimer(graphics, "GPU.Meshes.Grass");
     for (uint32_t i = 0; i < kStatsQueryCount; ++i) {
       const uint32_t slot = (state->statsNext + i) % kStatsQueryCount;
       if (state->statsIssued[slot] &&

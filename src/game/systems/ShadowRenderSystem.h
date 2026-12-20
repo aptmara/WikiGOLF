@@ -4,11 +4,24 @@
  * @brief 平行光源用リアルタイムシャドウマップ描画
  */
 
-#include "../../core/GameContext.h"
+#include "../../ecs/EntitiesWith.h"
+#include "../components/Camera.h"
+#include "../components/MeshRenderer.h"
+#include "../components/Transform.h"
 #include "../../graphics/Shader.h"
 #include <DirectXMath.h>
 #include <d3d11.h>
 #include <wrl/client.h>
+
+namespace graphics {
+class GraphicsDevice;
+}
+namespace resources {
+class ResourceManager;
+}
+namespace game::components {
+struct GolfGameState;
+}
 
 namespace game::systems {
 
@@ -25,6 +38,19 @@ struct ShadowRenderState {
   bool validThisFrame = false;
 };
 
-void ShadowRenderSystem(core::GameContext &ctx);
+/**
+ * @brief 平行光源のシャドウマップを描きます。
+ * @param shadowState 影の GPU 資源（空の状態は PrepareRendering が置き、中身は最初の描画で作る）
+ * @param golfState ボールを追う影の中心を決めるために読む（なければ描かない）
+*/
+void ShadowRenderSystem(
+    graphics::GraphicsDevice &graphics, resources::ResourceManager &resource,
+    ShadowRenderState &shadowState, const components::GolfGameState *golfState,
+    ecs::EntitiesWith<const components::Transform> transforms,
+    ecs::EntitiesWith<const components::Transform, const components::Camera>
+        cameras,
+    ecs::EntitiesWith<const components::Transform,
+                      const components::MeshRenderer>
+        meshes);
 
 } // namespace game::systems

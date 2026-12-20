@@ -10,6 +10,7 @@
 #include "src/core/SceneManager.h"
 #include "src/core/SystemDiagnostics.h"
 #include "src/core/StringUtils.h"
+#include "src/ecs/RunSystem.h"
 #include "src/ecs/World.h"
 #include "src/game/scenes/TitleScene.h"
 #include "src/game/scenes/title_cinematic/TitleFrameCapture.h"
@@ -655,13 +656,18 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
               {
                   PROFILE_SCOPE("Render.ShadowMap");
                   graphics::ScopedGpuTimer gpuTimer(graphics, "GPU.ShadowMap");
-                  game::systems::ShadowRenderSystem(ctx);
+                  game::systems::PrepareRendering(ctx.world);
+                  ecs::RunSystem(ctx.world, game::systems::ShadowRenderSystem,
+                                 ctx.graphics, ctx.resource);
               }
               // 空は RenderSystem の中で、不透明物のあとに描く
               {
                   PROFILE_SCOPE("Render.Meshes");
                   graphics::ScopedGpuTimer gpuTimer(graphics, "GPU.Meshes");
-                  game::systems::RenderSystem(ctx);
+                  game::systems::PrepareRendering(ctx.world);
+                  ecs::RunSystem(ctx.world, game::systems::RenderSystem,
+                                 ctx.graphics, ctx.resource, ctx.displaySettings,
+                                 ctx.time);
               }
           }
 

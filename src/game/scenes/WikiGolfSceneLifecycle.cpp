@@ -617,7 +617,7 @@ void WikiGolfScene::OnExit(core::GameContext &ctx) {
   }
 
   DestroyAllEntities(ctx);
-  game::systems::ClearGrassField(ctx);
+  game::systems::ClearGrassField(ctx.world);
 
   // グローバルデータから演出システムを削除（ダングリングポインタ防止）
   ctx.world.SetGlobal<game::systems::GameJuiceSystem *>(nullptr);
