@@ -984,12 +984,9 @@ add_test(NAME scene_entity_lifecycle COMMAND test_scene_entity_lifecycle)
 add_executable(test_wiki_golf_hud_lifecycle
     test_wiki_golf_hud_lifecycle.cpp
     src/game/controllers/WikiGolfHUD.cpp
-    src/game/controllers/hud/AimDistancePanel.cpp
     src/game/controllers/hud/ClubSelectionPanel.cpp
     src/game/controllers/hud/CourseInfoPanel.cpp
-    src/game/controllers/hud/GameplayControlsPanel.cpp
     src/game/controllers/hud/HudStyles.cpp
-    src/game/controllers/hud/LiePanel.cpp
     src/game/controllers/hud/MinimapDecorationPanel.cpp
     src/game/controllers/hud/ShotGaugePanel.cpp
     src/game/controllers/hud/ShotGaugePanelUpdate.cpp
