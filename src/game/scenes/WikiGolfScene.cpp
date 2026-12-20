@@ -385,7 +385,7 @@ void WikiGolfScene::BeginCupInCelebration(core::GameContext &ctx,
   if (m_hud) m_hud->SetVisible(false);
   if (m_minimapController) m_minimapController->SetVisible(ctx, false);
   m_slopeVisualization.ForceHide(ctx);
-  if (m_shotGuide) m_shotGuide->Hide(ctx);
+  if (m_shotGuide) m_shotGuide->Hide(game::guide::GuideQuads(ctx.world));
 
   XMFLOAT3 cameraPos = holePos;
   if (auto *camT = ctx.world.Get<Transform>(m_cameraEntity)) {

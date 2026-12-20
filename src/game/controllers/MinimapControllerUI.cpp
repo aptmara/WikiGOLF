@@ -126,7 +126,7 @@ void MinimapController::InitializeUI(core::GameContext &ctx) {
   aimPinMarker.visible = false;
 
   // ショット予測を右下マップへ重ねる（地形・ホールより前、ボールのアイコンより後ろ）。
-  m_guideOverlay.Initialize(ctx, game::ui::kLayerMarker);
+  m_guideOverlay.Initialize(ctx.world, game::ui::kLayerMarker);
 
   m_holeHoverLabelEntity = m_entityOwner.Create(ctx.world);
   auto &holeHover = ctx.world.Add<UIText>(m_holeHoverLabelEntity);

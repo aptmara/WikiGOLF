@@ -405,7 +405,7 @@ void MinimapController::UpdateMinimap(
   // 3Dの予測表示がそのまま見えるので重ねない。
   if (!m_isMapView && ui && ui->visible) {
     m_guideOverlay.Update(
-        ctx, guidePath, guideZone,
+        ecs::EntitiesWith<game::components::UIImage>(ctx.world), ctx.time, guidePath, guideZone,
         [&](const DirectX::XMFLOAT3 &world, float &x, float &y) {
           float u = 0.0f;
           float v = 0.0f;
@@ -418,7 +418,7 @@ void MinimapController::UpdateMinimap(
           return true;
         });
   } else {
-    m_guideOverlay.Hide(ctx);
+    m_guideOverlay.Hide(ecs::EntitiesWith<game::components::UIImage>(ctx.world));
   }
 
   // 着弾点プレビュー(トップビュー専用): 着弾中心マーカー + ばらつき範囲円

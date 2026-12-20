@@ -14,10 +14,10 @@ namespace game::guide {
 /** @brief 予測線。飛行区間は光が流れる帯、転がり区間は流れる点線*/
 class TrajectoryRibbonView final : public IShotGuideView {
 public:
-  void Initialize(core::GameContext &ctx) override;
-  void Update(core::GameContext &ctx, const ShotGuideFrame &frame) override;
-  void Hide(core::GameContext &ctx) override;
-  void Shutdown(core::GameContext &ctx) override;
+  void Initialize(ecs::World &world, resources::ResourceManager &resource) override;
+  void Update(GuideQuads quads, const ShotGuideFrame &frame) override;
+  void Hide(GuideQuads quads) override;
+  void Shutdown(ecs::World &world) override;
 
 private:
   std::vector<ecs::Entity> m_segments;     ///< 通常の帯
@@ -32,10 +32,10 @@ private:
 */
 class LandingZoneView final : public IShotGuideView {
 public:
-  void Initialize(core::GameContext &ctx) override;
-  void Update(core::GameContext &ctx, const ShotGuideFrame &frame) override;
-  void Hide(core::GameContext &ctx) override;
-  void Shutdown(core::GameContext &ctx) override;
+  void Initialize(ecs::World &world, resources::ResourceManager &resource) override;
+  void Update(GuideQuads quads, const ShotGuideFrame &frame) override;
+  void Hide(GuideQuads quads) override;
+  void Shutdown(ecs::World &world) override;
 
 private:
   std::vector<ecs::Entity> m_rim;     ///< ふちの点線
@@ -50,10 +50,10 @@ private:
 /** @brief 道すじを実際の飛び方の速さで走る光の玉*/
 class GhostBallView final : public IShotGuideView {
 public:
-  void Initialize(core::GameContext &ctx) override;
-  void Update(core::GameContext &ctx, const ShotGuideFrame &frame) override;
-  void Hide(core::GameContext &ctx) override;
-  void Shutdown(core::GameContext &ctx) override;
+  void Initialize(ecs::World &world, resources::ResourceManager &resource) override;
+  void Update(GuideQuads quads, const ShotGuideFrame &frame) override;
+  void Hide(GuideQuads quads) override;
+  void Shutdown(ecs::World &world) override;
 
 private:
   ecs::Entity m_orb = UINT32_MAX;
@@ -63,10 +63,10 @@ private:
 /** @brief ボールの足元の向き表示（前へ流れる矢羽根と、地面に固定した方位目盛り）*/
 class AimIndicatorView final : public IShotGuideView {
 public:
-  void Initialize(core::GameContext &ctx) override;
-  void Update(core::GameContext &ctx, const ShotGuideFrame &frame) override;
-  void Hide(core::GameContext &ctx) override;
-  void Shutdown(core::GameContext &ctx) override;
+  void Initialize(ecs::World &world, resources::ResourceManager &resource) override;
+  void Update(GuideQuads quads, const ShotGuideFrame &frame) override;
+  void Hide(GuideQuads quads) override;
+  void Shutdown(ecs::World &world) override;
 
 private:
   ecs::Entity m_arrow = UINT32_MAX;

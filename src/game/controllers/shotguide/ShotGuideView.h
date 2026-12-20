@@ -9,18 +9,28 @@
  * 1行で済む。
 */
 
+#include "../../../ecs/EntitiesWith.h"
 #include "../../../ecs/Entity.h"
 #include "../../../ecs/EntityOwner.h"
+#include "../../components/MeshRenderer.h"
+#include "../../components/Transform.h"
 #include "../../utils/ShotGuidePath.h"
 #include "../../utils/ShotGuideStyle.h"
 #include "../../utils/ShotGuideZone.h"
 #include <DirectXMath.h>
 
-namespace core {
-struct GameContext;
+namespace ecs {
+class World;
+}
+namespace resources {
+class ResourceManager;
 }
 
 namespace game::guide {
+
+/** @brief 板（Transform と MeshRenderer を持つエンティティ）を動かすための窓口*/
+using GuideQuads =
+    ecs::EntitiesWith<game::components::Transform, game::components::MeshRenderer>;
 
 /** @brief 1フレームぶんの表示内容*/
 struct ShotGuideFrame {
@@ -49,10 +59,10 @@ struct ShotGuideFrame {
 class IShotGuideView {
 public:
   virtual ~IShotGuideView() = default;
-  virtual void Initialize(core::GameContext &ctx) = 0;
-  virtual void Update(core::GameContext &ctx, const ShotGuideFrame &frame) = 0;
-  virtual void Hide(core::GameContext &ctx) = 0;
-  virtual void Shutdown(core::GameContext &ctx) = 0;
+  virtual void Initialize(ecs::World &world, resources::ResourceManager &resource) = 0;
+  virtual void Update(GuideQuads quads, const ShotGuideFrame &frame) = 0;
+  virtual void Hide(GuideQuads quads) = 0;
+  virtual void Shutdown(ecs::World &world) = 0;
 };
 
 /**
@@ -60,11 +70,12 @@ public:
  * @param shapeId game::guide::shape の番号
  * @param inFront 地形や芝に隠れても見えるよう、他より手前に描くか
 */
-ecs::Entity CreateGuideQuad(core::GameContext &ctx, ecs::EntityOwner &owner,
-                            float shapeId, bool inFront = false);
+ecs::Entity CreateGuideQuad(ecs::World &world, resources::ResourceManager &resource,
+                            ecs::EntityOwner &owner, float shapeId,
+                            bool inFront = false);
 
 /** @brief 板を隠す*/
-void HideGuideQuad(core::GameContext &ctx, ecs::Entity entity);
+void HideGuideQuad(GuideQuads quads, ecs::Entity entity);
 
 /**
  * @brief 板を地面に寝かせて置く。
@@ -75,7 +86,7 @@ void HideGuideQuad(core::GameContext &ctx, ecs::Entity entity);
  * @param shapeValue 形ごとの値（波紋の進み具合・模様の位相など）
  * @param sizeForward 「前」方向の一辺[m]。0以下なら size と同じ（正方形）
 */
-void PlaceGroundQuad(core::GameContext &ctx, ecs::Entity entity,
+void PlaceGroundQuad(GuideQuads quads, ecs::Entity entity,
                      const DirectX::XMFLOAT3 &position,
                      const DirectX::XMFLOAT3 &normal,
                      const DirectX::XMFLOAT3 &forward, float spin, float size,
@@ -86,7 +97,7 @@ void PlaceGroundQuad(core::GameContext &ctx, ecs::Entity entity,
  * @brief 板を from→to に沿った帯として置く（幅方向はシェーダーがカメラへ向ける）。
  * @return 置けたら true。短すぎて置けないときは隠して false。
 */
-bool PlaceRibbonQuad(core::GameContext &ctx, ecs::Entity entity,
+bool PlaceRibbonQuad(GuideQuads quads, ecs::Entity entity,
                      const DirectX::XMFLOAT3 &from,
                      const DirectX::XMFLOAT3 &to, float width,
                      const GuideColor &color, float shapeId, float shapeValue);

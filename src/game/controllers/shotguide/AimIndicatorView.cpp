@@ -4,16 +4,15 @@
 */
 
 #include "ShotGuideViews.h"
-#include "../../../core/GameContext.h"
 
 namespace game::guide {
 
-void AimIndicatorView::Initialize(core::GameContext &ctx) {
-  m_bezel = CreateGuideQuad(ctx, m_owner, shape::kBezel);
-  m_arrow = CreateGuideQuad(ctx, m_owner, shape::kAimArrow);
+void AimIndicatorView::Initialize(ecs::World &world, resources::ResourceManager &resource) {
+  m_bezel = CreateGuideQuad(world, resource, m_owner, shape::kBezel);
+  m_arrow = CreateGuideQuad(world, resource, m_owner, shape::kAimArrow);
 }
 
-void AimIndicatorView::Update(core::GameContext &ctx,
+void AimIndicatorView::Update(GuideQuads quads,
                               const ShotGuideFrame &frame) {
   const ShotGuidePath &path = *frame.path;
   const ShotGuideStyle &style = *frame.style;
@@ -29,20 +28,20 @@ void AimIndicatorView::Update(core::GameContext &ctx,
   // 目盛りとのずれで「どれだけ回したか」が見える。
   const DirectX::XMFLOAT3 north{0.0f, 0.0f, 1.0f};
   const float size = style.aimSize * frame.scale;
-  PlaceGroundQuad(ctx, m_bezel, ground, path.startNormal, north, 0.0f, size, frame.palette.nearColor.WithAlpha(frame.fade * 0.7f));
-  PlaceGroundQuad(ctx, m_arrow, ground, path.startNormal, frame.aimDirection,
+  PlaceGroundQuad(quads, m_bezel, ground, path.startNormal, north, 0.0f, size, frame.palette.nearColor.WithAlpha(frame.fade * 0.7f));
+  PlaceGroundQuad(quads, m_arrow, ground, path.startNormal, frame.aimDirection,
                   0.0f, size,
                   frame.palette.accent.WithAlpha(frame.fade * 0.95f),
                   frame.aimPhase);
 }
 
-void AimIndicatorView::Hide(core::GameContext &ctx) {
-  HideGuideQuad(ctx, m_bezel);
-  HideGuideQuad(ctx, m_arrow);
+void AimIndicatorView::Hide(GuideQuads quads) {
+  HideGuideQuad(quads, m_bezel);
+  HideGuideQuad(quads, m_arrow);
 }
 
-void AimIndicatorView::Shutdown(core::GameContext &ctx) {
-  m_owner.DestroyAll(ctx.world);
+void AimIndicatorView::Shutdown(ecs::World &world) {
+  m_owner.DestroyAll(world);
   m_bezel = UINT32_MAX;
   m_arrow = UINT32_MAX;
 }

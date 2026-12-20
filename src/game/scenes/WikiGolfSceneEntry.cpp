@@ -562,7 +562,7 @@ void WikiGolfScene::OnEnter(core::GameContext &ctx) {
 
   PROFILE_SECTION(sections, "OnEnter.ShotGuide");
   m_shotGuide = std::make_unique<game::guide::ShotGuideController>();
-  m_shotGuide->Initialize(ctx);
+  m_shotGuide->Initialize(ctx.world, ctx.resource);
 
   PROFILE_SECTION(sections, "OnEnter.TransitionController");
   m_shotController = std::make_unique<game::controllers::ShotController>();
@@ -576,7 +576,7 @@ void WikiGolfScene::OnEnter(core::GameContext &ctx) {
       // ロード中は地球儀のみ表示するためHUD/ミニマップを非表示
       if (m_hud) m_hud->SetVisible(false);
       if (m_minimapController) m_minimapController->SetVisible(ctx, false);
-      if (m_shotGuide) m_shotGuide->Hide(ctx);
+      if (m_shotGuide) m_shotGuide->Hide(game::guide::GuideQuads(ctx.world));
       m_slopeVisualization.ForceHide(ctx);
       if (m_isTutorial) {
         m_transitionController->RequestDirectArrival();

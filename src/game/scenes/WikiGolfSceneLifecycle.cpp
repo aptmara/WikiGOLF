@@ -449,7 +449,7 @@ void WikiGolfScene::TransitionToPage(core::GameContext &ctx,
     if (m_minimapController) m_minimapController->SetVisible(ctx, false);
     if (m_tutorialOverlay) m_tutorialOverlay->SetVisible(false);
     // 遷移中は更新が呼ばれなくなるため、予測表示もここで消しておく
-    if (m_shotGuide) m_shotGuide->Hide(ctx);
+    if (m_shotGuide) m_shotGuide->Hide(game::guide::GuideQuads(ctx.world));
     // 遷移中はUpdateTrajectoryAndGuideが呼ばれなくなるため、傾斜可視化オーバーレイも
     // ここで明示的に消しておく（消さないと遷移演出中も直前の表示状態のまま固定される）
     m_slopeVisualization.ForceHide(ctx);
@@ -576,7 +576,7 @@ void WikiGolfScene::OnExit(core::GameContext &ctx) {
   }
 
   if (m_shotGuide) {
-    m_shotGuide->Shutdown(ctx);
+    m_shotGuide->Shutdown(ctx.world);
   }
 
   if (m_clubController) {

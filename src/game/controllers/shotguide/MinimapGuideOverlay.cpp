@@ -4,7 +4,6 @@
 */
 
 #include "MinimapGuideOverlay.h"
-#include "../../../core/GameContext.h"
 #include "../../../ecs/World.h"
 #include "../../components/UIImage.h"
 #include <algorithm>
@@ -25,42 +24,42 @@ constexpr float kStartClear = 7.0f;    ///< ボールのアイコンと重ねな
 constexpr float kZoneMinSize = 11.0f;  ///< 範囲のだ円の最小の大きさ[px]
 constexpr float kRadToDeg = 57.29578f; ///< UIImage の回転は度数
 
-ecs::Entity CreateImage(core::GameContext &ctx, ecs::EntityOwner &owner,
+ecs::Entity CreateImage(ecs::World &world, ecs::EntityOwner &owner,
                         const char *texture, int layer) {
-  const ecs::Entity entity = owner.Create(ctx.world);
-  auto &image = ctx.world.Add<UIImage>(entity);
+  const ecs::Entity entity = owner.Create(world);
+  auto &image = world.Add<UIImage>(entity);
   image = UIImage::Create(texture, 0.0f, 0.0f);
   image.layer = layer;
   image.visible = false;
   return entity;
 }
 
-void HideImage(core::GameContext &ctx, ecs::Entity entity) {
-  if (auto *image = ctx.world.Get<UIImage>(entity)) {
+void HideImage(ecs::EntitiesWith<UIImage> images, ecs::Entity entity) {
+  if (auto *image = images.Get<UIImage>(entity)) {
     image->visible = false;
   }
 }
 
 } // namespace
 
-void MinimapGuideOverlay::Initialize(core::GameContext &ctx, int layer) {
+void MinimapGuideOverlay::Initialize(ecs::World &world, int layer) {
   if (!m_dashes.empty()) {
-    Shutdown(ctx); // 作り直しのときに二重に持たない
+    Shutdown(world); // 作り直しのときに二重に持たない
   }
   m_dashes.reserve(kDashCount);
   for (int i = 0; i < kDashCount; ++i) {
-    m_dashes.push_back(CreateImage(ctx, m_owner, "ui_guide_dash.png", layer));
+    m_dashes.push_back(CreateImage(world, m_owner, "ui_guide_dash.png", layer));
   }
-  m_zone = CreateImage(ctx, m_owner, "ui_guide_zone.png", layer + 1);
+  m_zone = CreateImage(world, m_owner, "ui_guide_zone.png", layer + 1);
   m_polyline.reserve(256);
 }
 
-void MinimapGuideOverlay::Update(core::GameContext &ctx,
+void MinimapGuideOverlay::Update(ecs::EntitiesWith<UIImage> images, float time,
                                  const ShotGuidePath *path,
                                  const ShotGuideZone *zone,
                                  const Projector &projector) {
   if (!path || !path->valid || !projector) {
-    Hide(ctx);
+    Hide(images);
     return;
   }
 
@@ -82,7 +81,7 @@ void MinimapGuideOverlay::Update(core::GameContext &ctx,
     m_polyline.push_back(point);
   }
   if (m_polyline.size() < 2) {
-    Hide(ctx);
+    Hide(images);
     return;
   }
   const float total = m_polyline.back().length;
@@ -109,7 +108,7 @@ void MinimapGuideOverlay::Update(core::GameContext &ctx,
     period = usable / static_cast<float>(kDashCount - 1);
   }
   const float dashLength = period * (kDashLength / (kDashLength + kDashGap));
-  const float offset = std::fmod(ctx.time * kFlowSpeed, period);
+  const float offset = std::fmod(time * kFlowSpeed, period);
 
   size_t used = 0;
   for (float start = kStartClear + offset - period;
@@ -119,7 +118,7 @@ void MinimapGuideOverlay::Update(core::GameContext &ctx,
     if (to - from < 1.0f) {
       continue;
     }
-    auto *image = ctx.world.Get<UIImage>(m_dashes[used]);
+    auto *image = images.Get<UIImage>(m_dashes[used]);
     if (!image) {
       ++used;
       continue;
@@ -139,7 +138,7 @@ void MinimapGuideOverlay::Update(core::GameContext &ctx,
     ++used;
   }
   for (size_t i = used; i < m_dashes.size(); ++i) {
-    HideImage(ctx, m_dashes[i]);
+    HideImage(images, m_dashes[i]);
   }
 
   // 止まりそうな範囲。だ円の向きと大きさを画面上へ写す
@@ -151,10 +150,10 @@ void MinimapGuideOverlay::Update(core::GameContext &ctx,
     const DirectX::XMFLOAT3 side{c.x + zone->forward.z * zone->halfWidth, c.y,
                                  c.z - zone->forward.x * zone->halfWidth};
     float cx = 0.0f, cy = 0.0f, ax = 0.0f, ay = 0.0f, sx = 0.0f, sy = 0.0f;
-    auto *image = ctx.world.Get<UIImage>(m_zone);
+    auto *image = images.Get<UIImage>(m_zone);
     if (image && projector(c, cx, cy) && projector(ahead, ax, ay) &&
         projector(side, sx, sy)) {
-      const float pulse = 1.0f + 0.06f * std::sin(ctx.time * 3.2f);
+      const float pulse = 1.0f + 0.06f * std::sin(time * 3.2f);
       const float along =
           std::max(kZoneMinSize, 2.0f * std::hypot(ax - cx, ay - cy)) * pulse;
       const float across =
@@ -170,17 +169,17 @@ void MinimapGuideOverlay::Update(core::GameContext &ctx,
     }
   }
   if (!zoneShown) {
-    HideImage(ctx, m_zone);
+    HideImage(images, m_zone);
   }
 }
 
-void MinimapGuideOverlay::Hide(core::GameContext &ctx) {
-  for (auto entity : m_dashes) HideImage(ctx, entity);
-  HideImage(ctx, m_zone);
+void MinimapGuideOverlay::Hide(ecs::EntitiesWith<UIImage> images) {
+  for (auto entity : m_dashes) HideImage(images, entity);
+  HideImage(images, m_zone);
 }
 
-void MinimapGuideOverlay::Shutdown(core::GameContext &ctx) {
-  m_owner.DestroyAll(ctx.world);
+void MinimapGuideOverlay::Shutdown(ecs::World &world) {
+  m_owner.DestroyAll(world);
   m_dashes.clear();
   m_zone = UINT32_MAX;
 }

@@ -4,7 +4,6 @@
 */
 
 #include "ShotGuideViews.h"
-#include "../../../core/GameContext.h"
 #include <algorithm>
 #include <cmath>
 
@@ -15,19 +14,19 @@ namespace {
 constexpr size_t kMaxSegments = 200;
 } // namespace
 
-void TrajectoryRibbonView::Initialize(core::GameContext &ctx) {
+void TrajectoryRibbonView::Initialize(ecs::World &world, resources::ResourceManager &resource) {
   m_segments.reserve(kMaxSegments);
   m_xraySegments.reserve(kMaxSegments);
   for (size_t i = 0; i < kMaxSegments; ++i) {
-    m_segments.push_back(CreateGuideQuad(ctx, m_owner, shape::kRibbonFlight));
+    m_segments.push_back(CreateGuideQuad(world, resource, m_owner, shape::kRibbonFlight));
   }
   for (size_t i = 0; i < kMaxSegments; ++i) {
     m_xraySegments.push_back(
-        CreateGuideQuad(ctx, m_owner, shape::kRibbonFlight, true));
+        CreateGuideQuad(world, resource, m_owner, shape::kRibbonFlight, true));
   }
 }
 
-void TrajectoryRibbonView::Update(core::GameContext &ctx,
+void TrajectoryRibbonView::Update(GuideQuads quads,
                                   const ShotGuideFrame &frame) {
   const ShotGuidePath &path = *frame.path;
   const ShotGuideStyle &style = *frame.style;
@@ -47,8 +46,8 @@ void TrajectoryRibbonView::Update(core::GameContext &ctx,
 
   for (size_t i = 0; i < m_segments.size(); ++i) {
     if (i >= segmentCount || points[i].arc >= revealArc) {
-      HideGuideQuad(ctx, m_segments[i]);
-      HideGuideQuad(ctx, m_xraySegments[i]);
+      HideGuideQuad(quads, m_segments[i]);
+      HideGuideQuad(quads, m_xraySegments[i]);
       continue;
     }
     const ShotGuidePoint &a = points[i];
@@ -87,26 +86,26 @@ void TrajectoryRibbonView::Update(core::GameContext &ctx,
 
     const float shapeId = rolling ? shape::kRibbonRoll : shape::kRibbonFlight;
     const float pattern = a.arc - frame.flowPhase;
-    PlaceRibbonQuad(ctx, m_segments[i], a.position, end, width, color, shapeId,
+    PlaceRibbonQuad(quads, m_segments[i], a.position, end, width, color, shapeId,
                     pattern);
 
     if (a.arc >= style.xrayStartArc * frame.scale) {
-      PlaceRibbonQuad(ctx, m_xraySegments[i], a.position, end, width,
+      PlaceRibbonQuad(quads, m_xraySegments[i], a.position, end, width,
                       color.WithAlpha(color.a * style.xrayAlpha), shapeId,
                       pattern);
     } else {
-      HideGuideQuad(ctx, m_xraySegments[i]);
+      HideGuideQuad(quads, m_xraySegments[i]);
     }
   }
 }
 
-void TrajectoryRibbonView::Hide(core::GameContext &ctx) {
-  for (auto entity : m_segments) HideGuideQuad(ctx, entity);
-  for (auto entity : m_xraySegments) HideGuideQuad(ctx, entity);
+void TrajectoryRibbonView::Hide(GuideQuads quads) {
+  for (auto entity : m_segments) HideGuideQuad(quads, entity);
+  for (auto entity : m_xraySegments) HideGuideQuad(quads, entity);
 }
 
-void TrajectoryRibbonView::Shutdown(core::GameContext &ctx) {
-  m_owner.DestroyAll(ctx.world);
+void TrajectoryRibbonView::Shutdown(ecs::World &world) {
+  m_owner.DestroyAll(world);
   m_segments.clear();
   m_xraySegments.clear();
 }

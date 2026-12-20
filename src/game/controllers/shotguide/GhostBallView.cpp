@@ -4,21 +4,20 @@
 */
 
 #include "ShotGuideViews.h"
-#include "../../../core/GameContext.h"
 #include "../../../ecs/World.h"
 #include "../../components/MeshRenderer.h"
 #include "../../components/Transform.h"
 
 namespace game::guide {
 
-void GhostBallView::Initialize(core::GameContext &ctx) {
-  m_orb = CreateGuideQuad(ctx, m_owner, shape::kOrb);
+void GhostBallView::Initialize(ecs::World &world, resources::ResourceManager &resource) {
+  m_orb = CreateGuideQuad(world, resource, m_owner, shape::kOrb);
 }
 
-void GhostBallView::Update(core::GameContext &ctx,
+void GhostBallView::Update(GuideQuads quads,
                            const ShotGuideFrame &frame) {
-  auto *transform = ctx.world.Get<game::components::Transform>(m_orb);
-  auto *renderer = ctx.world.Get<game::components::MeshRenderer>(m_orb);
+  auto *transform = quads.Get<game::components::Transform>(m_orb);
+  auto *renderer = quads.Get<game::components::MeshRenderer>(m_orb);
   if (!transform || !renderer) {
     return;
   }
@@ -35,10 +34,10 @@ void GhostBallView::Update(core::GameContext &ctx,
   renderer->isVisible = true;
 }
 
-void GhostBallView::Hide(core::GameContext &ctx) { HideGuideQuad(ctx, m_orb); }
+void GhostBallView::Hide(GuideQuads quads) { HideGuideQuad(quads, m_orb); }
 
-void GhostBallView::Shutdown(core::GameContext &ctx) {
-  m_owner.DestroyAll(ctx.world);
+void GhostBallView::Shutdown(ecs::World &world) {
+  m_owner.DestroyAll(world);
   m_orb = UINT32_MAX;
 }
 

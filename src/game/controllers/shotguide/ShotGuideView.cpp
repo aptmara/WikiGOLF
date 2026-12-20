@@ -4,7 +4,7 @@
 */
 
 #include "ShotGuideView.h"
-#include "../../../core/GameContext.h"
+#include "../../../resources/ResourceManager.h"
 #include "../../../ecs/World.h"
 #include "../../components/MeshRenderer.h"
 #include "../../components/Transform.h"
@@ -16,15 +16,16 @@ using namespace DirectX;
 using game::components::MeshRenderer;
 using game::components::Transform;
 
-ecs::Entity CreateGuideQuad(core::GameContext &ctx, ecs::EntityOwner &owner,
-                            float shapeId, bool inFront) {
-  const ecs::Entity entity = owner.Create(ctx.world);
-  ctx.world.Add<Transform>(entity);
+ecs::Entity CreateGuideQuad(ecs::World &world, resources::ResourceManager &resource,
+                            ecs::EntityOwner &owner, float shapeId,
+                            bool inFront) {
+  const ecs::Entity entity = owner.Create(world);
+  world.Add<Transform>(entity);
 
-  auto &renderer = ctx.world.Add<MeshRenderer>(entity);
-  renderer.mesh = ctx.resource.LoadMesh("builtin/quad");
+  auto &renderer = world.Add<MeshRenderer>(entity);
+  renderer.mesh = resource.LoadMesh("builtin/quad");
   renderer.shader =
-      ctx.resource.LoadShader("ShotGuide", L"Assets/shaders/ShotGuideVS.hlsl",
+      resource.LoadShader("ShotGuide", L"Assets/shaders/ShotGuideVS.hlsl",
                               L"Assets/shaders/ShotGuidePS.hlsl");
   renderer.isTransparent = true;
   renderer.blendMode = game::components::BlendMode::Alpha;
@@ -38,19 +39,19 @@ ecs::Entity CreateGuideQuad(core::GameContext &ctx, ecs::EntityOwner &owner,
   return entity;
 }
 
-void HideGuideQuad(core::GameContext &ctx, ecs::Entity entity) {
-  if (auto *renderer = ctx.world.Get<MeshRenderer>(entity)) {
+void HideGuideQuad(GuideQuads quads, ecs::Entity entity) {
+  if (auto *renderer = quads.Get<MeshRenderer>(entity)) {
     renderer->isVisible = false;
   }
 }
 
-void PlaceGroundQuad(core::GameContext &ctx, ecs::Entity entity,
+void PlaceGroundQuad(GuideQuads quads, ecs::Entity entity,
                      const XMFLOAT3 &position, const XMFLOAT3 &normal,
                      const XMFLOAT3 &forward, float spin, float size,
                      const GuideColor &color, float shapeValue,
                      float sizeForward) {
-  auto *transform = ctx.world.Get<Transform>(entity);
-  auto *renderer = ctx.world.Get<MeshRenderer>(entity);
+  auto *transform = quads.Get<Transform>(entity);
+  auto *renderer = quads.Get<MeshRenderer>(entity);
   if (!transform || !renderer) {
     return;
   }
@@ -90,11 +91,11 @@ void PlaceGroundQuad(core::GameContext &ctx, ecs::Entity entity,
   renderer->isVisible = true;
 }
 
-bool PlaceRibbonQuad(core::GameContext &ctx, ecs::Entity entity,
+bool PlaceRibbonQuad(GuideQuads quads, ecs::Entity entity,
                      const XMFLOAT3 &from, const XMFLOAT3 &to, float width,
                      const GuideColor &color, float shapeId, float shapeValue) {
-  auto *transform = ctx.world.Get<Transform>(entity);
-  auto *renderer = ctx.world.Get<MeshRenderer>(entity);
+  auto *transform = quads.Get<Transform>(entity);
+  auto *renderer = quads.Get<MeshRenderer>(entity);
   if (!transform || !renderer) {
     return false;
   }

@@ -7,16 +7,18 @@
  * ミニマップの中身（地形の描画や他のマーカー）のことは知らない。
 */
 
+#include "../../../ecs/EntitiesWith.h"
 #include "../../../ecs/Entity.h"
 #include "../../../ecs/EntityOwner.h"
+#include "../../components/UIImage.h"
 #include "../../utils/ShotGuidePath.h"
 #include "../../utils/ShotGuideZone.h"
 #include <DirectXMath.h>
 #include <functional>
 #include <vector>
 
-namespace core {
-struct GameContext;
+namespace ecs {
+class World;
 }
 
 namespace game::guide {
@@ -28,17 +30,19 @@ public:
       std::function<bool(const DirectX::XMFLOAT3 &world, float &x, float &y)>;
 
   /** @param layer UIImage の重ね順（これと、これ+1 を使う）*/
-  void Initialize(core::GameContext &ctx, int layer);
+  void Initialize(ecs::World &world, int layer);
 
   /**
+   * @param time ゲーム開始からの経過時間[秒]
    * @param path 表示する道すじ。nullptr なら隠す
    * @param zone 止まりそうな範囲。nullptr なら範囲は描かない
    * @param projector ワールド座標→画面座標
   */
-  void Update(core::GameContext &ctx, const ShotGuidePath *path,
-              const ShotGuideZone *zone, const Projector &projector);
-  void Hide(core::GameContext &ctx);
-  void Shutdown(core::GameContext &ctx);
+  void Update(ecs::EntitiesWith<game::components::UIImage> images, float time,
+              const ShotGuidePath *path, const ShotGuideZone *zone,
+              const Projector &projector);
+  void Hide(ecs::EntitiesWith<game::components::UIImage> images);
+  void Shutdown(ecs::World &world);
 
 private:
   std::vector<ecs::Entity> m_dashes;

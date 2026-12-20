@@ -45,10 +45,10 @@ public:
   ShotGuideController();
   ~ShotGuideController();
 
-  void Initialize(core::GameContext &ctx);
-  void Update(core::GameContext &ctx, const ShotGuideInput &input);
-  void Hide(core::GameContext &ctx);
-  void Shutdown(core::GameContext &ctx);
+  void Initialize(ecs::World &world, resources::ResourceManager &resource);
+  void Update(GuideQuads quads, float dt, const ShotGuideInput &input);
+  void Hide(GuideQuads quads);
+  void Shutdown(ecs::World &world);
 
   /** @brief いま表示している道すじ。表示していなければ nullptr*/
   const ShotGuidePath *GetVisiblePath() const {

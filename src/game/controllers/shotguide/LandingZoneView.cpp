@@ -4,7 +4,6 @@
 */
 
 #include "ShotGuideViews.h"
-#include "../../../core/GameContext.h"
 #include <algorithm>
 #include <cmath>
 
@@ -32,20 +31,20 @@ DirectX::XMFLOAT3 GroundPoint(const DirectX::XMFLOAT3 &ballCenter,
 
 } // namespace
 
-void LandingZoneView::Initialize(core::GameContext &ctx) {
-  m_fill = CreateGuideQuad(ctx, m_owner, shape::kDisc);
-  m_restRipple = CreateGuideQuad(ctx, m_owner, shape::kRipple);
-  m_landingRipple = CreateGuideQuad(ctx, m_owner, shape::kRipple);
+void LandingZoneView::Initialize(ecs::World &world, resources::ResourceManager &resource) {
+  m_fill = CreateGuideQuad(world, resource, m_owner, shape::kDisc);
+  m_restRipple = CreateGuideQuad(world, resource, m_owner, shape::kRipple);
+  m_landingRipple = CreateGuideQuad(world, resource, m_owner, shape::kRipple);
   for (size_t i = 0; i < kRimSegments; ++i) {
-    m_rim.push_back(CreateGuideQuad(ctx, m_owner, shape::kRibbonRoll));
+    m_rim.push_back(CreateGuideQuad(world, resource, m_owner, shape::kRibbonRoll));
   }
   for (size_t i = 0; i < kRimSegments; ++i) {
-    m_rimXray.push_back(CreateGuideQuad(ctx, m_owner, shape::kRibbonRoll, true));
+    m_rimXray.push_back(CreateGuideQuad(world, resource, m_owner, shape::kRibbonRoll, true));
   }
-  m_beam = CreateGuideQuad(ctx, m_owner, shape::kBeam);
+  m_beam = CreateGuideQuad(world, resource, m_owner, shape::kBeam);
 }
 
-void LandingZoneView::Update(core::GameContext &ctx,
+void LandingZoneView::Update(GuideQuads quads,
                              const ShotGuideFrame &frame) {
   const ShotGuidePath &path = *frame.path;
   const ShotGuideZone &zone = *frame.zone;
@@ -53,7 +52,7 @@ void LandingZoneView::Update(core::GameContext &ctx,
 
   // 範囲は線がだいたい届いてから、少し行き過ぎて戻る動きで広がる
   if (frame.pop <= 0.0f || !zone.valid) {
-    Hide(ctx);
+    Hide(quads);
     return;
   }
   const float grow = 0.55f + 0.45f * EaseOutBack(frame.pop);
@@ -84,16 +83,16 @@ void LandingZoneView::Update(core::GameContext &ctx,
   float perimeter = 0.0f;
   for (size_t i = 0; i < m_rim.size(); ++i) {
     if (i >= rimCount) {
-      HideGuideQuad(ctx, m_rim[i]);
-      HideGuideQuad(ctx, m_rimXray[i]);
+      HideGuideQuad(quads, m_rim[i]);
+      HideGuideQuad(quads, m_rimXray[i]);
       continue;
     }
     const DirectX::XMFLOAT3 from = rimPoint(i);
     const DirectX::XMFLOAT3 to = rimPoint(i + 1);
     const float pattern = perimeter - drift;
-    PlaceRibbonQuad(ctx, m_rim[i], from, to, rimWidth, color.WithAlpha(alpha),
+    PlaceRibbonQuad(quads, m_rim[i], from, to, rimWidth, color.WithAlpha(alpha),
                     shape::kRibbonRoll, pattern);
-    PlaceRibbonQuad(ctx, m_rimXray[i], from, to, rimWidth,
+    PlaceRibbonQuad(quads, m_rimXray[i], from, to, rimWidth,
                     color.WithAlpha(alpha * style.xrayAlpha * 1.5f),
                     shape::kRibbonRoll, pattern);
     perimeter += path_detail::Distance(from, to);
@@ -103,10 +102,10 @@ void LandingZoneView::Update(core::GameContext &ctx,
   const float sizeAcross = zone.halfWidth * 2.0f * grow;
   const float sizeAlong = zone.halfLength * 2.0f * grow;
   if (std::max(sizeAcross, sizeAlong) <= style.zoneFillMaxSize) {
-    PlaceGroundQuad(ctx, m_fill, center, zone.normal, zone.forward, 0.0f,
+    PlaceGroundQuad(quads, m_fill, center, zone.normal, zone.forward, 0.0f,
                     sizeAcross, color.WithAlpha(alpha), 0.0f, sizeAlong);
   } else {
-    HideGuideQuad(ctx, m_fill);
+    HideGuideQuad(quads, m_fill);
   }
 
   // --- 光の柱: 芝や起伏にふちが隠れても、遠くからおおよその場所が分かる ---
@@ -116,7 +115,7 @@ void LandingZoneView::Update(core::GameContext &ctx,
     const DirectX::XMFLOAT3 top{center.x, center.y + height, center.z};
     const float phase = frame.time * 0.55f - std::floor(frame.time * 0.55f);
     const float width = style.beamWidth * std::max(frame.scale, 0.5f);
-    PlaceRibbonQuad(ctx, m_beam, center, top, width,
+    PlaceRibbonQuad(quads, m_beam, center, top, width,
                     color.WithAlpha(alpha * Lerp(0.30f, 0.70f, frame.scale)),
                     shape::kBeam, phase);
   }
@@ -127,10 +126,10 @@ void LandingZoneView::Update(core::GameContext &ctx,
         path.Rest().position, path.restNormal, path.ballRadius,
         style.markerLift);
     const float size = std::max(zone.halfWidth * 2.0f, 0.9f) * 1.5f;
-    PlaceGroundQuad(ctx, m_restRipple, rest, path.restNormal, zone.forward,
+    PlaceGroundQuad(quads, m_restRipple, rest, path.restNormal, zone.forward,
                     0.0f, size, color.WithAlpha(frame.fade), frame.restRipple);
   } else {
-    HideGuideQuad(ctx, m_restRipple);
+    HideGuideQuad(quads, m_restRipple);
   }
   if (frame.landingRipple >= 0.0f && path.hasLanding) {
     const DirectX::XMFLOAT3 landing =
@@ -138,26 +137,26 @@ void LandingZoneView::Update(core::GameContext &ctx,
                     path.ballRadius, style.markerLift);
     const GuideColor landingColor =
         MarkerColorFor(path.landingMaterial, frame.palette);
-    PlaceGroundQuad(ctx, m_landingRipple, landing, path.landingNormal,
+    PlaceGroundQuad(quads, m_landingRipple, landing, path.landingNormal,
                     zone.forward, 0.0f,
                     style.landingRippleSize * std::max(frame.scale, 0.45f),
                     landingColor.WithAlpha(frame.fade), frame.landingRipple);
   } else {
-    HideGuideQuad(ctx, m_landingRipple);
+    HideGuideQuad(quads, m_landingRipple);
   }
 }
 
-void LandingZoneView::Hide(core::GameContext &ctx) {
-  for (auto entity : m_rim) HideGuideQuad(ctx, entity);
-  for (auto entity : m_rimXray) HideGuideQuad(ctx, entity);
-  HideGuideQuad(ctx, m_fill);
-  HideGuideQuad(ctx, m_restRipple);
-  HideGuideQuad(ctx, m_landingRipple);
-  HideGuideQuad(ctx, m_beam);
+void LandingZoneView::Hide(GuideQuads quads) {
+  for (auto entity : m_rim) HideGuideQuad(quads, entity);
+  for (auto entity : m_rimXray) HideGuideQuad(quads, entity);
+  HideGuideQuad(quads, m_fill);
+  HideGuideQuad(quads, m_restRipple);
+  HideGuideQuad(quads, m_landingRipple);
+  HideGuideQuad(quads, m_beam);
 }
 
-void LandingZoneView::Shutdown(core::GameContext &ctx) {
-  m_owner.DestroyAll(ctx.world);
+void LandingZoneView::Shutdown(ecs::World &world) {
+  m_owner.DestroyAll(world);
   m_rim.clear();
   m_rimXray.clear();
 }
