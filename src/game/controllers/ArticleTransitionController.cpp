@@ -311,7 +311,7 @@ void ArticleTransitionController::SpawnEntities(core::GameContext& ctx) {
 
 void ArticleTransitionController::DestroyEntities(core::GameContext& ctx) {
     RestoreMainCamera(ctx);
-    m_goalNoticePanel.Shutdown(ctx);
+    m_goalNoticePanel.Shutdown();
     m_goalRoute.Shutdown(ctx);
     m_articlePaper.Shutdown(ctx);
 
@@ -940,8 +940,9 @@ void ArticleTransitionController::BeginArticleArrival(
         m_goalRoute.Spawn(ctx, route, m_articlePaper);
         ShowIntroductionSkipButton(ctx);
     }
-    m_goalNoticePanel.Initialize(ctx, content);
-    m_goalNoticePanel.Update(ctx, m_arrivalElapsed, m_arrivalTiming);
+    m_goalNoticePanel.Initialize(game::ui::UiParts(ctx.world),
+                                  game::ui::UiParts(ctx.world), content);
+    m_goalNoticePanel.Update(m_arrivalElapsed, m_arrivalTiming);
     m_goalRoute.Update(ctx, m_arrivalElapsed, m_arrivalTiming, m_articlePaper);
     m_articlePaper.Update(ctx, 0.0f, 1.0f, 0.0f);
     UpdateArrivalFadeIn(ctx);
@@ -974,7 +975,7 @@ void ArticleTransitionController::UpdateArticleArrival(
         game::utils::CalculatePaperBrightness(m_arrivalElapsed,
                                               m_arrivalTiming));
     UpdateArrivalFadeIn(ctx);
-    m_goalNoticePanel.Update(ctx, m_arrivalElapsed, m_arrivalTiming);
+    m_goalNoticePanel.Update(m_arrivalElapsed, m_arrivalTiming);
 
     if (m_arrivalElapsed < m_arrivalTiming.End()) {
         return;
@@ -1212,7 +1213,7 @@ void ArticleTransitionController::ApplyCourseIntroductionShot(
 
 void ArticleTransitionController::FinishCourseIntroduction(
     core::GameContext& ctx) {
-    m_goalNoticePanel.Shutdown(ctx);
+    m_goalNoticePanel.Shutdown();
     m_goalRoute.Shutdown(ctx);
     m_articlePaper.Shutdown(ctx);
     const std::array<ecs::Entity, 6> introductionUi = {

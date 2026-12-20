@@ -5,30 +5,22 @@
 
 #include "LiePanel.h"
 #include "HudStyles.h"
-#include "../../../core/GameContext.h"
-#include "../../../ecs/World.h"
 #include "../../components/UIText.h"
 #include "../../utils/UIConstants.h"
 #include "../../../core/ScreenConstants.h"
 #include <string>
 
 namespace game::controllers::hud {
-namespace {
 
-void SetTextVisible(ecs::World &world, ecs::Entity entity, bool visible) {
-  auto *text = world.Get<game::components::UIText>(entity);
-  if (!text) {
-    return;
-  }
-  text->visible = visible;
+void LiePanel::SetParts(game::ui::UiParts parts) {
+  m_parts.DestroyAll();
+  m_parts = std::move(parts);
+  m_created = false;
 }
 
-} // namespace
-
-void LiePanel::Update(core::GameContext &ctx,
-                      game::components::TerrainMaterial material) {
-  if (m_background == UINT32_MAX) {
-    Initialize(ctx);
+void LiePanel::Update(game::components::TerrainMaterial material) {
+  if (!m_created) {
+    Initialize();
   }
 
   std::wstring value = L"フェアウェイ";
@@ -75,49 +67,34 @@ void LiePanel::Update(core::GameContext &ctx,
     break;
   }
 
-  auto *valueText = ctx.world.Get<game::components::UIText>(m_value);
-  if (valueText) {
-    valueText->text = value;
-    valueText->style.color = color;
-  }
-  auto *conditionText =
-      ctx.world.Get<game::components::UIText>(m_condition);
-  if (conditionText) {
-    conditionText->text = condition;
-  }
+  m_value.SetText(value);
+  m_value.SetColor(color);
+  m_condition.SetText(condition);
 }
 
-void LiePanel::SetShotPhaseVisible(core::GameContext &ctx, bool shotPhase) {
-  SetTextVisible(ctx.world, m_background, !shotPhase);
-  SetTextVisible(ctx.world, m_label, !shotPhase);
-  SetTextVisible(ctx.world, m_value, !shotPhase);
-  SetTextVisible(ctx.world, m_condition, !shotPhase);
+void LiePanel::SetShotPhaseVisible(bool shotPhase) {
+  m_parts.SetVisible(!shotPhase);
 }
 
-void LiePanel::SetVisible(core::GameContext &ctx, bool visible) {
-  SetTextVisible(ctx.world, m_background, visible);
-  SetTextVisible(ctx.world, m_label, visible);
-  SetTextVisible(ctx.world, m_value, visible);
-  SetTextVisible(ctx.world, m_condition, visible);
+void LiePanel::SetVisible(bool visible) { m_parts.SetVisible(visible); }
+
+void LiePanel::Shutdown() {
+  m_parts.DestroyAll();
+  m_background = {};
+  m_label = {};
+  m_value = {};
+  m_condition = {};
+  m_created = false;
 }
 
-void LiePanel::Shutdown(core::GameContext &ctx) {
-  m_entityOwner.DestroyAll(ctx.world);
-  m_background = UINT32_MAX;
-  m_label = UINT32_MAX;
-  m_value = UINT32_MAX;
-  m_condition = UINT32_MAX;
-}
-
-void LiePanel::Initialize(core::GameContext &ctx) {
+void LiePanel::Initialize() {
   constexpr float kPanelWidth = 240.0f;
   constexpr float kPanelHeight = 84.0f;
   constexpr float kPanelX = (core::kVirtualScreenWidth - kPanelWidth) * 0.5f;
   constexpr float kPanelY = 580.0f;
   constexpr int kLayer = game::ui::kLayerShotPanel;
 
-  m_background = m_entityOwner.Create(ctx.world);
-  auto &background = ctx.world.Add<game::components::UIText>(m_background);
+  game::components::UIText background;
   background.x = kPanelX;
   background.y = kPanelY;
   background.width = kPanelWidth;
@@ -125,12 +102,12 @@ void LiePanel::Initialize(core::GameContext &ctx) {
   ApplySurfaceStyle(background.style);
   background.layer = kLayer;
   background.visible = true;
+  m_background = m_parts.AddText(background);
 
-  const auto createText = [&](ecs::Entity &destination, float x, float y,
-                              float height, float fontSize,
-                              const DirectX::XMFLOAT4 &color) {
-    destination = m_entityOwner.Create(ctx.world);
-    auto &text = ctx.world.Add<game::components::UIText>(destination);
+  const auto createText = [&](float x, float y, float height, float fontSize,
+                              const DirectX::XMFLOAT4 &color,
+                              const std::wstring &initialText) {
+    game::components::UIText text;
     text.x = x;
     text.y = y;
     text.width = kPanelWidth - 36.0f;
@@ -139,25 +116,20 @@ void LiePanel::Initialize(core::GameContext &ctx) {
     text.style.fontSize = fontSize;
     text.style.color = color;
     text.style.align = graphics::TextAlign::Left;
+    text.style.fontFamily = "Kiwi Maru Medium";
     text.layer = kLayer + 1;
     text.visible = true;
+    text.text = initialText;
+    return m_parts.AddText(text);
   };
 
-  createText(m_label, kPanelX + 18.0f, kPanelY + 12.0f, 18.0f, 11.0f,
-             game::ui::kColorTextSub);
-  ctx.world.Get<game::components::UIText>(m_label)->text = L"ライ";
-  ctx.world.Get<game::components::UIText>(m_label)->style.fontFamily =
-      "Kiwi Maru Medium";
-
-  createText(m_value, kPanelX + 18.0f, kPanelY + 32.0f, 25.0f, 20.0f,
-             game::ui::kColorSuccess);
-  ctx.world.Get<game::components::UIText>(m_value)->style.fontFamily =
-      "Kiwi Maru Medium";
-
-  createText(m_condition, kPanelX + 18.0f, kPanelY + 60.0f, 16.0f, 11.0f,
-             game::ui::kColorTextSub);
-  ctx.world.Get<game::components::UIText>(m_condition)->style.fontFamily =
-      "Kiwi Maru Medium";
+  m_label = createText(kPanelX + 18.0f, kPanelY + 12.0f, 18.0f, 11.0f,
+                       game::ui::kColorTextSub, L"ライ");
+  m_value = createText(kPanelX + 18.0f, kPanelY + 32.0f, 25.0f, 20.0f,
+                       game::ui::kColorSuccess, L"");
+  m_condition = createText(kPanelX + 18.0f, kPanelY + 60.0f, 16.0f, 11.0f,
+                           game::ui::kColorTextSub, L"");
+  m_created = true;
 }
 
 } // namespace game::controllers::hud

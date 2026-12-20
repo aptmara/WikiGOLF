@@ -4,13 +4,12 @@
  * @brief 選択中クラブと操作キーを表示するHUDパネル
 */
 
-#include "../../../ecs/Entity.h"
-#include "../../../ecs/EntityOwner.h"
+#include "../../ui/UiParts.h"
 #include <string>
 #include <vector>
 
-namespace core {
-struct GameContext;
+namespace graphics {
+class TextRenderer;
 }
 
 namespace game::controllers {
@@ -32,42 +31,44 @@ namespace hud {
 */
 class ClubSelectionPanel {
 public:
-  /** @brief 固定見出しと着弾予測ボタンを生成します。*/
-  void Initialize(core::GameContext &ctx);
+  /** @brief 受け取った入れ物に固定見出しと着弾予測ボタンを作ります。*/
+  void Initialize(game::ui::UiParts parts);
 
   /**
    * @brief クラブ数に合わせて行を構築し、選択位置を表示へ反映します。
+   * @param textRenderer クラブ名の文字サイズを決めるために文字の高さを測る描画器です。nullptrなら測らず元の大きさにします。
    * @param elapsedTime HUD開始からの経過時間です。
 */
-  void Update(core::GameContext &ctx, float elapsedTime,
+  void Update(graphics::TextRenderer *textRenderer, float elapsedTime,
               const std::vector<ClubUIData> &clubs, int currentClubIndex);
 
   /** @brief ショット中のクラブ選択UIの表示状態を切り替えます。*/
-  void SetShotPhaseVisible(core::GameContext &ctx, bool shotPhase);
+  void SetShotPhaseVisible(bool shotPhase);
 
   /** @brief パネル全体の表示状態を変更します。*/
-  void SetVisible(core::GameContext &ctx, bool visible);
+  void SetVisible(bool visible);
 
   /** @brief パネル全体へフェード透明度を適用します。*/
-  void SetOpacity(core::GameContext &ctx, float opacity);
+  void SetOpacity(float opacity);
 
-  /** @brief パネルが生成したすべてのEntityを破棄します。*/
-  void Shutdown(core::GameContext &ctx);
+  /** @brief パネルが生成したすべての部品を破棄します。*/
+  void Shutdown();
 
 private:
-  void RebuildSelectedClub(core::GameContext &ctx, const ClubUIData &club);
+  void RebuildSelectedClub(graphics::TextRenderer *textRenderer,
+                           const ClubUIData &club);
+  void RemoveSelectedClub();
 
-  ecs::Entity m_background = UINT32_MAX;
-  ecs::Entity m_qKey = UINT32_MAX;
-  ecs::Entity m_eKey = UINT32_MAX;
-  ecs::Entity m_pinIcon = UINT32_MAX;
-  ecs::Entity m_pinHint = UINT32_MAX;
-  ecs::Entity m_clubIcon = UINT32_MAX;
-  ecs::Entity m_clubName = UINT32_MAX;
-  ecs::Entity m_clubSubName = UINT32_MAX;
+  game::ui::UiParts m_parts;
+  game::ui::TextPart m_background;
+  game::ui::ImagePart m_qKey;
+  game::ui::ImagePart m_eKey;
+  game::ui::ImagePart m_pinIcon;
+  game::ui::TextPart m_pinHint;
+  game::ui::ImagePart m_clubIcon;     ///< 選択中クラブの部品。切り替えのたびに作り直す
+  game::ui::TextPart m_clubName;
+  game::ui::TextPart m_clubSubName;
   int m_selectedIndex = -1;
-  ecs::EntityOwner m_staticEntityOwner;
-  ecs::EntityOwner m_selectedEntityOwner;
 };
 
 } // namespace hud

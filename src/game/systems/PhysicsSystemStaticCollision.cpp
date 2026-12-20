@@ -13,7 +13,7 @@ using namespace DirectX;
 using namespace game::components;
 
 void ResolveStaticCollisions(PhysicsUpdateContext &frame) {
-  auto &ctx = frame.gameContext;
+  const PhysicsBodies &bodies = frame.bodies;
   const float subDt = frame.subDt;
   const StaticBodySpatialGrid &staticBodyGrid = frame.staticBodyGrid;
   auto &dynamicBodies = frame.dynamicBodies;
@@ -36,9 +36,9 @@ void ResolveStaticCollisions(PhysicsUpdateContext &frame) {
       staticBodyGrid.Query(queryX, queryZ, queryRadius,
                            [&](ecs::Entity otherEntity) {
          ++perfStats.staticCandidates;
-         auto *otherT = ctx.world.Get<Transform>(otherEntity);
-         auto *otherRb = ctx.world.Get<RigidBody>(otherEntity);
-         auto *otherC = ctx.world.Get<Collider>(otherEntity);
+         auto *otherT = bodies.Get<Transform>(otherEntity);
+         auto *otherRb = bodies.Get<RigidBody>(otherEntity);
+         auto *otherC = bodies.Get<Collider>(otherEntity);
          if (!otherT || !otherRb || !otherRb->isStatic || !otherC ||
              otherC->type != ColliderType::Box) {
            return;
@@ -59,7 +59,7 @@ void ResolveStaticCollisions(PhysicsUpdateContext &frame) {
                dyn.entity, otherEntity, dyn.t->position, dyn.c->radius,
                normalValue, depth);
            // ホールはトリガーのみ
-           if (ctx.world.Has<GolfHole>(otherEntity)) {
+           if (frame.holes.Contains(otherEntity)) {
              events->events.push_back(collision);
              return;
            }

@@ -4,9 +4,7 @@
 */
 
 #include "TutorialGuidePanel.h"
-#include "../../../core/GameContext.h"
 #include "../../../core/Input.h"
-#include "../../../ecs/World.h"
 #include "../../../graphics/TextRenderer.h"
 #include "../../components/UIText.h"
 #include "../../utils/UIConstants.h"
@@ -66,14 +64,14 @@ float EstimateTextWidth(const std::wstring &text, float fontSize) {
 }
 
 /** @brief 折り返したときの高さを返します。描画側で測れないときは見積もります。*/
-float MeasureHeight(core::GameContext &ctx, const std::wstring &text,
-                    const graphics::TextStyle &style, float width) {
+float MeasureHeight(graphics::TextRenderer *textRenderer,
+                    const std::wstring &text, const graphics::TextStyle &style,
+                    float width) {
   if (text.empty()) {
     return 0.0f;
   }
-  if (ctx.textRenderer) {
-    const float measured =
-        ctx.textRenderer->MeasureTextHeight(text, style, width);
+  if (textRenderer) {
+    const float measured = textRenderer->MeasureTextHeight(text, style, width);
     if (measured > 0.0f) {
       return measured;
     }
@@ -82,6 +80,12 @@ float MeasureHeight(core::GameContext &ctx, const std::wstring &text,
       1.0f, std::ceil(EstimateTextWidth(text, style.fontSize) /
                       std::max(width, 1.0f)));
   return lines * style.fontSize * 1.5f;
+}
+
+/** @brief 部品の文字スタイルを返す。部品が無効なら既定のスタイル*/
+graphics::TextStyle StyleOf(const game::ui::TextPart &part) {
+  const UIText *text = part.Read();
+  return text ? text->style : graphics::TextStyle{};
 }
 
 float EaseOutCubic(float t) {
@@ -139,34 +143,35 @@ SpotlightRect GetSpotlightRect(TutorialSpotlight spotlight) {
 
 } // namespace
 
-ecs::Entity TutorialGuidePanel::CreateText(core::GameContext &ctx,
-                                           int layerOffset) {
-  const ecs::Entity entity = m_entityOwner.Create(ctx.world);
-  auto &text = ctx.world.Add<UIText>(entity);
+game::ui::TextPart TutorialGuidePanel::CreateText(
+    int layerOffset, const graphics::TextStyle &style) {
+  UIText text;
   text.layer = game::ui::kLayerOverlay + layerOffset;
   text.visible = false;
-  m_texts.push_back(entity);
-  return entity;
+  text.style = style;
+  const game::ui::TextPart part = m_parts.AddText(text);
+  m_texts.push_back(part);
+  return part;
 }
 
-void TutorialGuidePanel::Initialize(core::GameContext &ctx) {
-  Shutdown(ctx);
+void TutorialGuidePanel::Initialize(game::ui::UiParts parts,
+                                    graphics::TextRenderer *textRenderer) {
+  Shutdown();
+  m_parts = std::move(parts);
+  m_textRenderer = textRenderer;
   using graphics::TextAlign;
 
   // Wikipedia の目次と同じ、角のない淡いグレーの面と細い線。
-  m_background = CreateText(ctx, 0);
-  auto &background = ctx.world.Get<UIText>(m_background)->style;
-  background.bgColor = game::ui::kColorBgPanel;
-  background.borderColor = game::ui::kColorBorder;
-  background.borderWidth = game::ui::kBorderWidthThin;
-  background.cornerRadius = 0.0f;
+  graphics::TextStyle backgroundStyle;
+  backgroundStyle.bgColor = game::ui::kColorBgPanel;
+  backgroundStyle.borderColor = game::ui::kColorBorder;
+  backgroundStyle.borderWidth = game::ui::kBorderWidthThin;
+  backgroundStyle.cornerRadius = 0.0f;
+  m_background = CreateText(0, backgroundStyle);
 
   const auto text = [&](int layer, const char *font, float size,
                         const DirectX::XMFLOAT4 &color, TextAlign align) {
-    const ecs::Entity entity = CreateText(ctx, layer);
-    ctx.world.Get<UIText>(entity)->style =
-        MakeTextStyle(font, size, color, align);
-    return entity;
+    return CreateText(layer, MakeTextStyle(font, size, color, align));
   };
 
   m_title = text(1, kSansFont, kTitleFontSize, game::ui::kColorTextPrimary,
@@ -185,8 +190,9 @@ void TutorialGuidePanel::Initialize(core::GameContext &ctx) {
   m_moreBelow = text(1, kSansFont, kChapterFontSize, game::ui::kColorTextSub,
                      TextAlign::Left);
 
-  m_sectionRule = CreateText(ctx, 1);
-  ctx.world.Get<UIText>(m_sectionRule)->style.bgColor = kColorSectionRule;
+  graphics::TextStyle sectionRuleStyle;
+  sectionRuleStyle.bgColor = kColorSectionRule;
+  m_sectionRule = CreateText(1, sectionRuleStyle);
 
   m_sectionNumber = text(1, kSansFont, kSmallFontSize, game::ui::kColorTextSub,
                          TextAlign::Left);
@@ -210,19 +216,19 @@ void TutorialGuidePanel::Initialize(core::GameContext &ctx) {
                          game::ui::kColorTextPrimary, TextAlign::Left);
 
   // 指したいHUD部品は、細いリンク色の線で囲み、角に脚注番号を付ける。
-  m_spotlight = CreateText(ctx, -1);
-  auto &spotlight = ctx.world.Get<UIText>(m_spotlight)->style;
-  spotlight.borderWidth = 1.5f;
-  spotlight.borderColor = game::ui::kColorAccent;
-  spotlight.cornerRadius = 0.0f;
+  graphics::TextStyle spotlightStyle;
+  spotlightStyle.borderWidth = 1.5f;
+  spotlightStyle.borderColor = game::ui::kColorAccent;
+  spotlightStyle.cornerRadius = 0.0f;
+  m_spotlight = CreateText(-1, spotlightStyle);
 
-  m_spotlightTag = text(-1, kSansFont, kSmallFontSize, game::ui::kColorAccent,
-                        TextAlign::Center);
-  auto &tag = ctx.world.Get<UIText>(m_spotlightTag)->style;
-  tag.bgColor = game::ui::kColorWhite;
-  tag.borderColor = game::ui::kColorBorder;
-  tag.borderWidth = game::ui::kBorderWidthThin;
-  ctx.world.Get<UIText>(m_spotlightTag)->text = L"[1]";
+  graphics::TextStyle tagStyle = MakeTextStyle(
+      kSansFont, kSmallFontSize, game::ui::kColorAccent, TextAlign::Center);
+  tagStyle.bgColor = game::ui::kColorWhite;
+  tagStyle.borderColor = game::ui::kColorBorder;
+  tagStyle.borderWidth = game::ui::kBorderWidthThin;
+  m_spotlightTag = CreateText(-1, tagStyle);
+  m_spotlightTag.SetText(L"[1]");
 
   m_content = {};
   m_spotlightTarget = TutorialSpotlight::None;
@@ -235,11 +241,11 @@ void TutorialGuidePanel::Initialize(core::GameContext &ctx) {
   m_capturingPointer = false;
   m_visible = true;
   m_initialized = true;
-  Layout(ctx);
+  Layout();
 }
 
-void TutorialGuidePanel::Shutdown(core::GameContext &ctx) {
-  m_entityOwner.DestroyAll(ctx.world);
+void TutorialGuidePanel::Shutdown() {
+  m_parts.DestroyAll();
   m_texts.clear();
   m_placed.clear();
   m_panelRect = {};
@@ -250,34 +256,33 @@ void TutorialGuidePanel::Shutdown(core::GameContext &ctx) {
 }
 
 void TutorialGuidePanel::SetContent(
-    core::GameContext &ctx, const game::utils::TutorialGuideContent &content) {
+    const game::utils::TutorialGuideContent &content) {
   if (!m_initialized || content == m_content) {
     return;
   }
   m_content = content;
   m_enterTimer = 0.0f;
   m_stepCleared = false;
-  Layout(ctx);
+  Layout();
 }
 
-void TutorialGuidePanel::SetSpotlight(core::GameContext &ctx,
-                                      TutorialSpotlight spotlight) {
+void TutorialGuidePanel::SetSpotlight(TutorialSpotlight spotlight) {
   if (m_spotlightTarget == spotlight) {
     return;
   }
   m_spotlightTarget = spotlight;
-  UpdateSpotlight(ctx);
+  UpdateSpotlight();
 }
 
-void TutorialGuidePanel::PlayStepClear(core::GameContext &ctx) {
+void TutorialGuidePanel::PlayStepClear() {
   if (!m_initialized || m_stepCleared) {
     return;
   }
   m_stepCleared = true;
-  Layout(ctx);
+  Layout();
 }
 
-void TutorialGuidePanel::SetVisible(core::GameContext &ctx, bool visible) {
+void TutorialGuidePanel::SetVisible(bool visible) {
   if (m_visible == visible) {
     return;
   }
@@ -293,80 +298,68 @@ void TutorialGuidePanel::SetVisible(core::GameContext &ctx, bool visible) {
   if (visible) {
     m_enterTimer = 0.0f;
   }
-  Layout(ctx);
+  Layout();
 }
 
-void TutorialGuidePanel::HideAll(core::GameContext &ctx) {
-  for (const ecs::Entity entity : m_texts) {
-    if (entity == m_spotlight || entity == m_spotlightTag) {
+void TutorialGuidePanel::HideAll() {
+  for (game::ui::TextPart &part : m_texts) {
+    if (part == m_spotlight || part == m_spotlightTag) {
       continue; // 枠は UpdateSpotlight が受け持つ
     }
-    if (auto *text = ctx.world.Get<UIText>(entity)) {
-      text->visible = false;
-    }
+    part.SetVisible(false);
   }
   m_placed.clear();
 }
 
-void TutorialGuidePanel::Place(core::GameContext &ctx, ecs::Entity entity,
-                               float x, float y, float width, float height) {
-  auto *text = ctx.world.Get<UIText>(entity);
-  if (!text || width <= 0.0f || height <= 0.0f) {
+void TutorialGuidePanel::Place(game::ui::TextPart &part, float x, float y,
+                               float width, float height) {
+  if (!part.IsValid() || width <= 0.0f || height <= 0.0f) {
     return;
   }
-  text->x = x;
-  text->y = y;
-  text->width = width;
-  text->height = height;
-  text->visible = true;
-  m_placed.push_back(entity);
+  part.SetBounds(x, y, width, height);
+  part.SetVisible(true);
+  m_placed.push_back(part);
 }
 
-void TutorialGuidePanel::Layout(core::GameContext &ctx) {
-  HideAll(ctx);
+void TutorialGuidePanel::Layout() {
+  HideAll();
   m_panelRect = {};
   m_toggleRect = {};
   if (!m_visible || m_content.headline.empty()) {
-    UpdateSpotlight(ctx);
+    UpdateSpotlight();
     return;
   }
 
   float bottom = 0.0f;
   if (m_collapsed) {
-    bottom = LayoutCollapsed(ctx);
+    bottom = LayoutCollapsed();
   } else {
-    bottom = LayoutExpanded(ctx, false);
+    bottom = LayoutExpanded(false);
     if (bottom > kMaxBottom) {
-      HideAll(ctx);
-      bottom = LayoutExpanded(ctx, true);
+      HideAll();
+      bottom = LayoutExpanded(true);
     }
   }
 
   m_panelRect = {kPanelX, kPanelY, kPanelWidth, bottom - kPanelY};
-  Place(ctx, m_background, m_panelRect.x, m_panelRect.y, m_panelRect.width,
+  Place(m_background, m_panelRect.x, m_panelRect.y, m_panelRect.width,
         m_panelRect.height);
   if (m_collapsed) {
     // 縮めた表示は小さいので、どこを押しても開く。
     m_toggleRect = m_panelRect;
   }
 
-  ApplyColors(ctx);
-  ApplyOpacity(ctx);
-  UpdateSpotlight(ctx);
+  ApplyColors();
+  ApplyOpacity();
+  UpdateSpotlight();
 }
 
-float TutorialGuidePanel::LayoutExpanded(core::GameContext &ctx,
-                                         bool compact) {
-  const auto setText = [&](ecs::Entity entity, const std::wstring &value) {
-    if (auto *text = ctx.world.Get<UIText>(entity)) {
-      text->text = value;
-    }
+float TutorialGuidePanel::LayoutExpanded(bool compact) {
+  const auto setText = [](game::ui::TextPart &part, const std::wstring &value) {
+    part.SetText(value);
   };
-  const auto styleOf = [&](ecs::Entity entity) {
-    return ctx.world.Get<UIText>(entity)->style;
-  };
-  const auto lineHeight = [&](ecs::Entity entity) {
-    return MeasureHeight(ctx, L"あ", styleOf(entity), 1000.0f);
+  const auto lineHeight = [&](const game::ui::TextPart &part) {
+    return MeasureHeight(m_textRenderer, L"あ", StyleOf(part), 1000.0f);
   };
 
   float y = kPanelY + kPaddingY;
@@ -374,10 +367,10 @@ float TutorialGuidePanel::LayoutExpanded(core::GameContext &ctx,
   // 題の行：「目次」と［隠す］
   setText(m_title, L"目次");
   const float titleHeight = lineHeight(m_title);
-  Place(ctx, m_title, kContentX, y, kContentWidth, titleHeight + 2.0f);
+  Place(m_title, kContentX, y, kContentWidth, titleHeight + 2.0f);
   setText(m_toggle, L"[隠す]");
   const float toggleHeight = lineHeight(m_toggle);
-  Place(ctx, m_toggle, kContentX + kContentWidth - kToggleWidth,
+  Place(m_toggle, kContentX + kContentWidth - kToggleWidth,
         y + (titleHeight - toggleHeight) * 0.5f, kToggleWidth,
         toggleHeight + 2.0f);
   y += titleHeight + 6.0f;
@@ -392,16 +385,16 @@ float TutorialGuidePanel::LayoutExpanded(core::GameContext &ctx,
   const float rowHeight = lineHeight(m_chapters[0].title) + 3.0f;
   if (first > 0) {
     setText(m_moreAbove, L"…");
-    Place(ctx, m_moreAbove, kContentX, y, kNumberColumn, rowHeight);
+    Place(m_moreAbove, kContentX, y, kNumberColumn, rowHeight);
     y += rowHeight;
   }
 
   for (int i = first; i <= last; ++i) {
-    const auto &row = m_chapters[static_cast<std::size_t>(i)];
+    auto &row = m_chapters[static_cast<std::size_t>(i)];
     setText(row.number, std::to_wstring(i + 1));
-    Place(ctx, row.number, kContentX, y, kNumberColumn, rowHeight);
+    Place(row.number, kContentX, y, kNumberColumn, rowHeight);
     setText(row.title, game::utils::GetTutorialChapterTitle(i));
-    Place(ctx, row.title, kContentX + kNumberColumn, y,
+    Place(row.title, kContentX + kNumberColumn, y,
           kContentWidth - kNumberColumn, rowHeight);
     y += rowHeight;
 
@@ -423,21 +416,21 @@ float TutorialGuidePanel::LayoutExpanded(core::GameContext &ctx,
     const float headlineWidth = itemWidth - kSectionNumberWidth;
     setText(m_headline, m_content.headline);
     const float headlineHeight = MeasureHeight(
-        ctx, m_content.headline, styleOf(m_headline), headlineWidth);
+        m_textRenderer, m_content.headline, StyleOf(m_headline), headlineWidth);
     const float headlineLine = lineHeight(m_headline);
     const float numberLine = lineHeight(m_sectionNumber);
-    Place(ctx, m_sectionNumber, itemX,
+    Place(m_sectionNumber, itemX,
           itemY + (headlineLine - numberLine) * 0.5f, kSectionNumberWidth,
           numberLine + 2.0f);
-    Place(ctx, m_headline, itemX + kSectionNumberWidth, itemY, headlineWidth,
+    Place(m_headline, itemX + kSectionNumberWidth, itemY, headlineWidth,
           headlineHeight + 4.0f);
     itemY += headlineHeight + 4.0f;
 
     if (!m_content.detail.empty()) {
       setText(m_detail, m_content.detail);
       const float detailHeight = MeasureHeight(
-          ctx, m_content.detail, styleOf(m_detail), itemWidth);
-      Place(ctx, m_detail, itemX, itemY, itemWidth, detailHeight + 4.0f);
+          m_textRenderer, m_content.detail, StyleOf(m_detail), itemWidth);
+      Place(m_detail, itemX, itemY, itemWidth, detailHeight + 4.0f);
       itemY += detailHeight + 6.0f;
     }
 
@@ -448,28 +441,28 @@ float TutorialGuidePanel::LayoutExpanded(core::GameContext &ctx,
     const float smallLine = lineHeight(m_keyRows[0].joiner);
     for (std::size_t k = 0; k < keyCount; ++k) {
       const auto &key = m_content.keys[k];
-      const auto &row = m_keyRows[k];
+      auto &row = m_keyRows[k];
       float x = itemX;
       const std::wstring joiner = k > 0 ? JoinerText(key.joiner) : L"";
       if (!joiner.empty()) {
         const float joinerWidth =
             EstimateTextWidth(joiner, kSmallFontSize) + 8.0f;
         setText(row.joiner, joiner);
-        Place(ctx, row.joiner, x, itemY + (bodyLine - smallLine) * 0.5f,
+        Place(row.joiner, x, itemY + (bodyLine - smallLine) * 0.5f,
               joinerWidth, smallLine + 2.0f);
         x += joinerWidth;
       }
       const float keyWidth = EstimateTextWidth(key.key, kBodyFontSize) + 12.0f;
       setText(row.key, key.key);
-      Place(ctx, row.key, x, itemY, keyWidth, bodyLine + 2.0f);
+      Place(row.key, x, itemY, keyWidth, bodyLine + 2.0f);
       x += keyWidth;
       float rowBottom = bodyLine;
       if (!key.caption.empty()) {
         const float captionWidth = itemX + itemWidth - x;
         setText(row.caption, key.caption);
         const float captionHeight = MeasureHeight(
-            ctx, key.caption, styleOf(row.caption), captionWidth);
-        Place(ctx, row.caption, x, itemY, captionWidth, captionHeight + 2.0f);
+            m_textRenderer, key.caption, StyleOf(row.caption), captionWidth);
+        Place(row.caption, x, itemY, captionWidth, captionHeight + 2.0f);
         rowBottom = std::max(rowBottom, captionHeight);
       }
       itemY += rowBottom + 3.0f;
@@ -480,17 +473,17 @@ float TutorialGuidePanel::LayoutExpanded(core::GameContext &ctx,
         game::utils::GetTutorialSpotlightLabel(m_content.spotlight);
     if (!lookAt.empty()) {
       setText(m_lookAt, L"見る場所：" + lookAt + L" [1]");
-      Place(ctx, m_lookAt, itemX, itemY + 1.0f, itemWidth, smallLine + 2.0f);
+      Place(m_lookAt, itemX, itemY + 1.0f, itemWidth, smallLine + 2.0f);
       itemY += smallLine + 4.0f;
     }
 
-    Place(ctx, m_sectionRule, kContentX + 9.0f, top, 1.0f, itemY - top);
+    Place(m_sectionRule, kContentX + 9.0f, top, 1.0f, itemY - top);
     y = itemY + 6.0f;
   }
 
   if (last < game::utils::kTutorialChapterCount - 1 && compact) {
     setText(m_moreBelow, L"…");
-    Place(ctx, m_moreBelow, kContentX, y, kNumberColumn, rowHeight);
+    Place(m_moreBelow, kContentX, y, kNumberColumn, rowHeight);
     y += rowHeight;
   }
 
@@ -498,29 +491,24 @@ float TutorialGuidePanel::LayoutExpanded(core::GameContext &ctx,
     setText(m_hint, m_content.hint);
     const float hintHeight = lineHeight(m_hint);
     y += 2.0f;
-    Place(ctx, m_hint, kContentX, y, kContentWidth, hintHeight + 2.0f);
+    Place(m_hint, kContentX, y, kContentWidth, hintHeight + 2.0f);
     y += hintHeight + 2.0f;
   }
   return y + kPaddingY;
 }
 
-float TutorialGuidePanel::LayoutCollapsed(core::GameContext &ctx) {
-  const auto lineHeight = [&](ecs::Entity entity) {
-    return MeasureHeight(ctx, L"あ", ctx.world.Get<UIText>(entity)->style,
-                         1000.0f);
+float TutorialGuidePanel::LayoutCollapsed() {
+  const auto lineHeight = [&](const game::ui::TextPart &part) {
+    return MeasureHeight(m_textRenderer, L"あ", StyleOf(part), 1000.0f);
   };
   float y = kPanelY + kPaddingY;
 
-  if (auto *title = ctx.world.Get<UIText>(m_title)) {
-    title->text = L"目次";
-  }
+  m_title.SetText(L"目次");
   const float titleHeight = lineHeight(m_title);
-  Place(ctx, m_title, kContentX, y, kContentWidth, titleHeight + 2.0f);
-  if (auto *toggle = ctx.world.Get<UIText>(m_toggle)) {
-    toggle->text = L"[表示]";
-  }
+  Place(m_title, kContentX, y, kContentWidth, titleHeight + 2.0f);
+  m_toggle.SetText(L"[表示]");
   const float toggleHeight = lineHeight(m_toggle);
-  Place(ctx, m_toggle, kContentX + kContentWidth - kToggleWidth,
+  Place(m_toggle, kContentX + kContentWidth - kToggleWidth,
         y + (titleHeight - toggleHeight) * 0.5f, kToggleWidth,
         toggleHeight + 2.0f);
   y += titleHeight + 4.0f;
@@ -533,47 +521,37 @@ float TutorialGuidePanel::LayoutCollapsed(core::GameContext &ctx) {
                                                   m_content.pageInChapter) +
                 L"　";
   const std::wstring line = prefix + m_content.headline;
-  auto *collapsed = ctx.world.Get<UIText>(m_collapsedLine);
-  if (!collapsed) {
+  if (!m_collapsedLine.IsValid()) {
     return y + kPaddingY;
   }
-  collapsed->text = line;
+  m_collapsedLine.SetText(line);
   const float lineHeightValue =
-      MeasureHeight(ctx, line, collapsed->style, kContentWidth);
-  Place(ctx, m_collapsedLine, kContentX, y, kContentWidth,
-        lineHeightValue + 2.0f);
+      MeasureHeight(m_textRenderer, line, StyleOf(m_collapsedLine),
+                    kContentWidth);
+  Place(m_collapsedLine, kContentX, y, kContentWidth, lineHeightValue + 2.0f);
   y += lineHeightValue + 2.0f;
   return y + kPaddingY;
 }
 
-void TutorialGuidePanel::ApplyOpacity(core::GameContext &ctx) {
+void TutorialGuidePanel::ApplyOpacity() {
   // 内容が替わるときは短いフェードだけにする（横へ滑らせたり弾ませたりしない）。
   const float eased = EaseOutCubic(m_enterTimer / kEnterSeconds);
-  for (const ecs::Entity entity : m_placed) {
-    if (auto *text = ctx.world.Get<UIText>(entity)) {
-      text->opacity = entity == m_background ? 1.0f : eased;
-    }
+  for (game::ui::TextPart &part : m_placed) {
+    part.SetOpacity(part == m_background ? 1.0f : eased);
   }
 }
 
-void TutorialGuidePanel::ApplyColors(core::GameContext &ctx) {
-  const auto setColor = [&](ecs::Entity entity,
-                            const DirectX::XMFLOAT4 &color) {
-    if (auto *text = ctx.world.Get<UIText>(entity)) {
-      text->style.color = color;
-    }
-  };
-
+void TutorialGuidePanel::ApplyColors() {
   const int current = m_content.chapterIndex;
   for (int i = 0; i < game::utils::kTutorialChapterCount; ++i) {
-    const auto &row = m_chapters[static_cast<std::size_t>(i)];
+    auto &row = m_chapters[static_cast<std::size_t>(i)];
     DirectX::XMFLOAT4 color = game::ui::kColorAccent; // これからの章
     if (m_content.celebrate || i < current) {
       color = kColorVisitedLink; // 済んだ章
     } else if (i == current) {
       color = game::ui::kColorTextPrimary; // いまの章
     }
-    setColor(row.title, color);
+    row.title.SetColor(color);
   }
 
   DirectX::XMFLOAT4 numberColor = game::ui::kColorTextSub;
@@ -582,63 +560,58 @@ void TutorialGuidePanel::ApplyColors(core::GameContext &ctx) {
   } else if (m_stepCleared) {
     numberColor = game::ui::kColorSuccess;
   }
-  setColor(m_sectionNumber, numberColor);
+  m_sectionNumber.SetColor(numberColor);
 
   // できた操作は、訪問済みのリンクと同じ紫に変える。
   const DirectX::XMFLOAT4 keyColor =
       m_stepCleared ? kColorVisitedLink : game::ui::kColorAccent;
-  for (const auto &row : m_keyRows) {
-    setColor(row.key, keyColor);
+  for (auto &row : m_keyRows) {
+    row.key.SetColor(keyColor);
   }
 
-  setColor(m_toggle, m_toggleHovered ? kColorActiveLink
-                                     : game::ui::kColorAccent);
+  m_toggle.SetColor(m_toggleHovered ? kColorActiveLink
+                                    : game::ui::kColorAccent);
 }
 
-void TutorialGuidePanel::UpdateSpotlight(core::GameContext &ctx) {
-  auto *spotlight = ctx.world.Get<UIText>(m_spotlight);
-  auto *tag = ctx.world.Get<UIText>(m_spotlightTag);
-  if (!spotlight || !tag) {
+void TutorialGuidePanel::UpdateSpotlight() {
+  if (!m_spotlight.IsValid() || !m_spotlightTag.IsValid()) {
     return;
   }
   const SpotlightRect rect = GetSpotlightRect(m_spotlightTarget);
   if (!m_visible || rect.width <= 0.0f || m_content.headline.empty()) {
-    spotlight->visible = false;
-    tag->visible = false;
+    m_spotlight.SetVisible(false);
+    m_spotlightTag.SetVisible(false);
     return;
   }
-  spotlight->x = rect.x;
-  spotlight->y = rect.y;
-  spotlight->width = rect.width;
-  spotlight->height = rect.height;
-  spotlight->opacity = 1.0f;
-  spotlight->visible = true;
+  m_spotlight.SetBounds(rect.x, rect.y, rect.width, rect.height);
+  m_spotlight.SetOpacity(1.0f);
+  m_spotlight.SetVisible(true);
 
   // 番号札は枠の左上の外に出す。画面の上端に近い部品では枠の内側に入れる。
   constexpr float kTagWidth = 30.0f;
   constexpr float kTagHeight = 20.0f;
   const bool roomAbove = rect.y >= kTagHeight + 2.0f;
-  tag->x = roomAbove ? rect.x : rect.x + 3.0f;
-  tag->y = roomAbove ? rect.y - kTagHeight - 1.0f : rect.y + 3.0f;
-  tag->width = kTagWidth;
-  tag->height = kTagHeight;
-  tag->opacity = 1.0f;
-  tag->visible = true;
+  m_spotlightTag.SetBounds(
+      roomAbove ? rect.x : rect.x + 3.0f,
+      roomAbove ? rect.y - kTagHeight - 1.0f : rect.y + 3.0f, kTagWidth,
+      kTagHeight);
+  m_spotlightTag.SetOpacity(1.0f);
+  m_spotlightTag.SetVisible(true);
 }
 
-void TutorialGuidePanel::UpdatePointer(core::GameContext &ctx) {
+void TutorialGuidePanel::UpdatePointer(const core::Input &input) {
   m_capturingPointer = false;
   if (!m_visible || m_panelRect.width <= 0.0f) {
     m_pressOnPanel = false;
     m_pressOnToggle = false;
     if (m_toggleHovered) {
       m_toggleHovered = false;
-      ApplyColors(ctx);
+      ApplyColors();
     }
     return;
   }
 
-  const auto mouse = ctx.input.GetMousePosition();
+  const auto mouse = input.GetMousePosition();
   const float mouseX = static_cast<float>(mouse.x);
   const float mouseY = static_cast<float>(mouse.y);
   const bool insidePanel = m_panelRect.Contains(mouseX, mouseY);
@@ -647,23 +620,23 @@ void TutorialGuidePanel::UpdatePointer(core::GameContext &ctx) {
   bool anyDown = false;
   bool anyHeld = false;
   for (int button = 0; button < 3; ++button) {
-    anyDown = anyDown || ctx.input.GetMouseButtonDown(button);
-    anyHeld = anyHeld || ctx.input.GetMouseButton(button);
+    anyDown = anyDown || input.GetMouseButtonDown(button);
+    anyHeld = anyHeld || input.GetMouseButton(button);
   }
 
   if (anyDown && insidePanel && !m_pressOnPanel) {
     m_pressOnPanel = true;
-    m_pressOnToggle = insideToggle && ctx.input.GetMouseButtonDown(0);
+    m_pressOnToggle = insideToggle && input.GetMouseButtonDown(0);
   }
 
   if (m_pressOnPanel) {
     // 押してから離すまで、ほかの操作へ渡さない（パネル上でのクリックで
     // 打ったり、視点が回ったりしないようにする）。
     m_capturingPointer = true;
-    if (ctx.input.GetMouseButtonUp(0) && m_pressOnToggle && insideToggle) {
+    if (input.GetMouseButtonUp(0) && m_pressOnToggle && insideToggle) {
       m_collapsed = !m_collapsed;
       m_pressOnToggle = false;
-      Layout(ctx);
+      Layout();
     }
     if (!anyHeld) {
       m_pressOnPanel = false;
@@ -674,21 +647,21 @@ void TutorialGuidePanel::UpdatePointer(core::GameContext &ctx) {
   const bool hovered = m_toggleRect.Contains(mouseX, mouseY);
   if (hovered != m_toggleHovered) {
     m_toggleHovered = hovered;
-    ApplyColors(ctx);
+    ApplyColors();
   }
 }
 
-void TutorialGuidePanel::Update(core::GameContext &ctx) {
+void TutorialGuidePanel::Update(const core::Input &input, float dt) {
   if (!m_initialized) {
     return;
   }
-  UpdatePointer(ctx);
+  UpdatePointer(input);
   if (!m_visible) {
     return;
   }
   if (m_enterTimer < kEnterSeconds) {
-    m_enterTimer = std::min(m_enterTimer + ctx.dt, kEnterSeconds);
-    ApplyOpacity(ctx);
+    m_enterTimer = std::min(m_enterTimer + dt, kEnterSeconds);
+    ApplyOpacity();
   }
 }
 

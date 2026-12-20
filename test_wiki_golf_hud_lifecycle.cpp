@@ -122,7 +122,7 @@ int main() {
   core::GameContext context(resources, world, graphics, input);
   game::controllers::WikiGolfHUD hud;
 
-  hud.Initialize(context);
+  hud.Initialize(world, context.textRenderer);
 
   const std::size_t initialEntityCount = world.GetEntityCount();
   const std::size_t initialImageCount =
@@ -158,7 +158,7 @@ int main() {
   state.par = 6;
   state.moveCount = 2;
   const std::vector<game::controllers::ClubUIData> clubs;
-  hud.Update(context, 0.016f, state,
+  hud.Update(0.016f, state,
              game::components::ShotState::Phase::Idle, false, 0.0f, 0.0f,
              0.5f, 0.5f, 3.0f, {1.0f, 0.0f}, 0.0f, clubs, -1, 0.0f, 0.0f,
              nullptr);
@@ -179,7 +179,7 @@ int main() {
              "風表示の座布団へフェアウェイ画像を反映する");
 
   state.currentMaterial = game::components::TerrainMaterial::Water;
-  hud.Update(context, 0.016f, state,
+  hud.Update(0.016f, state,
              game::components::ShotState::Phase::Idle, false, 0.0f, 0.0f,
              0.5f, 0.5f, 3.0f, {1.0f, 0.0f}, 0.0f, clubs, -1, 0.0f, 0.0f,
              nullptr);
@@ -192,7 +192,7 @@ int main() {
       {"Club 2", "Assets/textures/Clubs/7I_iron.png", "IR", "Iron", 1.0f, 120.0f},
       {"Club 3", "Assets/textures/Clubs/SW_sand_wedge.png", "SW", "Wedge", 1.0f, 130.0f},
       {"Club 4", "Assets/textures/Clubs/PT_putter.png", "PT", "Putter", 1.0f, 140.0f}};
-  hud.Update(context, 0.016f, state,
+  hud.Update(0.016f, state,
              game::components::ShotState::Phase::Idle, false, 0.0f, 0.0f,
              0.5f, 0.5f, 3.0f, {1.0f, 0.0f}, 0.0f, clubsWithIcon, 2, 0.0f,
              0.0f, nullptr);
@@ -212,7 +212,7 @@ int main() {
              "選択中クラブ固有の画像を使用する");
 
   const std::size_t singleClubEntityCount = world.GetEntityCount();
-  hud.Update(context, 0.016f, state,
+  hud.Update(0.016f, state,
              game::components::ShotState::Phase::Idle, false, 0.0f, 0.0f,
              0.5f, 0.5f, 3.0f, {1.0f, 0.0f}, 0.0f, clubsWithIcon, 3, 0.0f,
              0.0f, nullptr);
@@ -222,12 +222,12 @@ int main() {
   CHECK_TRUE(world.GetEntityCount() == singleClubEntityCount,
              "クラブ切替を繰り返してもHUD Entity数を増やさない");
 
-  hud.Update(context, 0.016f, state,
+  hud.Update(0.016f, state,
              game::components::ShotState::Phase::Idle, false, 0.0f, 0.0f,
              0.5f, 0.5f, 3.0f, {1.0f, 0.0f}, 0.0f, clubsWithIcon, 2, 0.0f,
              0.0f, nullptr);
 
-  hud.SetShotPhaseUIVisible(context, true);
+  hud.SetShotPhaseUIVisible(true);
   CHECK_TRUE(!FindText(world, L"Club 2")->visible,
              "ショット中は単一クラブ表示を隠す");
   CHECK_TRUE(!FindText(world, L"中クリック  照準ピン設置")->visible,
@@ -238,7 +238,7 @@ int main() {
                  !FindText(world, L"N\n▲")->visible,
              "ショット中はゲージ以外の通常HUDをすべて隠す");
 
-  hud.Update(context, 0.1f, state,
+  hud.Update(0.1f, state,
              game::components::ShotState::Phase::ShowResult, false, 0.0f,
              0.0f, 0.5f, 0.5f, 3.0f, {1.0f, 0.0f}, 0.0f, clubsWithIcon, 2,
              0.0f, 0.0f, nullptr);
@@ -246,7 +246,7 @@ int main() {
                  FindText(world, L"Club 2")->opacity > 0.0f &&
                  FindText(world, L"Club 2")->opacity < 1.0f,
              "打球後は通常HUDを途中透明度でフェード表示する");
-  hud.Update(context, game::ui::kNormalHudFadeDuration, state,
+  hud.Update(game::ui::kNormalHudFadeDuration, state,
              game::components::ShotState::Phase::ShowResult, false, 0.0f,
              0.0f, 0.5f, 0.5f, 3.0f, {1.0f, 0.0f}, 0.0f, clubsWithIcon, 2,
              0.0f, 0.0f, nullptr);
@@ -254,12 +254,12 @@ int main() {
                  FindText(world, L"現在")->opacity == 1.0f,
              "フェード時間経過後に通常HUDを完全表示する");
 
-  hud.SetShotPhaseUIVisible(context, true);
+  hud.SetShotPhaseUIVisible(true);
   game::components::AimPinState aimPin;
   aimPin.active = true;
   aimPin.requiredPowerRatio = 0.72f;
   aimPin.reachable = true;
-  hud.Update(context, 0.016f, state,
+  hud.Update(0.016f, state,
              game::components::ShotState::Phase::PowerCharging, false, 0.5f,
              0.0f, 0.5f, 0.5f, 3.0f, {1.0f, 0.0f}, 0.0f, clubsWithIcon, 2,
              0.0f, 0.0f, &aimPin);
@@ -278,15 +278,15 @@ int main() {
                  !ContainsText(world, L"パワー調整"),
              "手順番号と見出しのパネルを表示しない");
 
-  hud.UpdatePowerGauge(context, 50.0f, 30.0f, 0.0f, 100.0f);
+  hud.UpdatePowerGauge(50.0f, 30.0f, 0.0f, 100.0f);
   CHECK_TRUE(gauge->value == 0.5f && gauge->markerValue == 0.5f,
              "パワーゲージの値とマーカーを正規化する");
 
-  hud.Update(context, 0.016f, state,
+  hud.Update(0.016f, state,
              game::components::ShotState::Phase::ImpactTiming, false, 0.5f,
              0.5f, 0.5f, 0.5f, 3.0f, {1.0f, 0.0f}, 0.0f, clubsWithIcon, 2,
              0.0f, 0.0f, &aimPin);
-  hud.UpdatePowerGauge(context, 50.0f, 40.0f, 0.0f, 100.0f);
+  hud.UpdatePowerGauge(50.0f, 40.0f, 0.0f, 100.0f);
   CHECK_TRUE(gauge->mode == game::components::UIBarGaugeMode::Impact &&
                  gauge->showImpactZones && gauge->markerValue == 0.4f &&
                  gauge->value == 0.5f,
@@ -297,7 +297,7 @@ int main() {
   CHECK_TRUE(gauge->showAimPinMarker,
              "インパクト調整中も定規へ照準ピンを立てる");
 
-  hud.Update(context, 0.016f, state,
+  hud.Update(0.016f, state,
              game::components::ShotState::Phase::ImpactTiming, false, 0.5f,
              0.5f, 0.5f, 0.5f, 3.0f, {1.0f, 0.0f}, 0.0f, clubsWithIcon, 2,
              0.0f, 0.0f, nullptr);
@@ -306,7 +306,7 @@ int main() {
 
   aimPin.requiredPowerRatio = 1.2f;
   aimPin.reachable = false;
-  hud.Update(context, 0.016f, state,
+  hud.Update(0.016f, state,
              game::components::ShotState::Phase::PowerCharging, false, 0.5f,
              0.0f, 0.5f, 0.5f, 3.0f, {1.0f, 0.0f}, 0.0f, clubsWithIcon, 2,
              0.0f, 0.0f, &aimPin);
@@ -314,14 +314,14 @@ int main() {
                  SameColor(gauge->aimPinMarkerColor, game::ui::kColorError),
              "到達不能な照準ピン位置は定規の右端へ収めて赤色で表示する");
 
-  hud.Update(context, 0.016f, state,
+  hud.Update(0.016f, state,
              game::components::ShotState::Phase::ImpactTiming, false, 0.5f,
              0.5f, 0.5f, 0.5f, 3.0f, {1.0f, 0.0f}, 0.0f, clubsWithIcon, 2,
              0.0f, 0.0f, &aimPin);
   CHECK_TRUE(!gauge->resultActive, "クリック前は結果演出を始めない");
 
   // インパクト確定: 発射前のスイング中から演出を始める。
-  hud.Update(context, 0.016f, state,
+  hud.Update(0.016f, state,
              game::components::ShotState::Phase::ImpactTiming, true, 0.5f,
              0.5f, 0.5f, 0.5f, 3.0f, {1.0f, 0.0f}, 0.0f, clubsWithIcon, 2,
              0.0f, 0.0f, &aimPin);
@@ -333,20 +333,20 @@ int main() {
              "距離札を判定込みの最終距離へ更新し、ピンを消す");
 
   // 発射後にShotStateが初期値へ戻っても、確定時の結果を表示し続ける。
-  hud.Update(context, 0.016f, state,
+  hud.Update(0.016f, state,
              game::components::ShotState::Phase::Executing, false, 0.0f, 0.0f,
              0.5f, 0.5f, 3.0f, {1.0f, 0.0f}, 0.0f, clubsWithIcon, 2, 0.0f,
              0.0f, nullptr);
   CHECK_TRUE(gauge->isVisible && gauge->chipYards == 60 && gauge->value == 0.5f &&
                  gauge->markerValue == 0.5f,
              "発射後も確定時の距離と針の位置を保持する");
-  hud.Update(context, game::ui::kGaugeHoldDuration + 0.1f, state,
+  hud.Update(game::ui::kGaugeHoldDuration + 0.1f, state,
              game::components::ShotState::Phase::Executing, false, 0.0f, 0.0f,
              0.5f, 0.5f, 3.0f, {1.0f, 0.0f}, 0.0f, clubsWithIcon, 2, 0.0f,
              0.0f, nullptr);
   CHECK_TRUE(gauge->isVisible && gauge->opacity > 0.0f && gauge->opacity < 1.0f,
              "保持時間の後はフェードアウトする");
-  hud.Update(context, game::ui::kGaugeFadeDuration, state,
+  hud.Update(game::ui::kGaugeFadeDuration, state,
              game::components::ShotState::Phase::Executing, false, 0.0f, 0.0f,
              0.5f, 0.5f, 3.0f, {1.0f, 0.0f}, 0.0f, clubsWithIcon, 2, 0.0f,
              0.0f, nullptr);
@@ -354,37 +354,37 @@ int main() {
              "保持時間とフェード時間の経過後にゲージを隠す");
 
   // 演出中にHUDを隠した場合（カップインの演出など）は再表示しない。
-  hud.Update(context, 0.016f, state,
+  hud.Update(0.016f, state,
              game::components::ShotState::Phase::ImpactTiming, false, 0.5f,
              0.5f, 0.5f, 0.5f, 3.0f, {1.0f, 0.0f}, 0.0f, clubsWithIcon, 2,
              0.0f, 0.0f, nullptr);
-  hud.Update(context, 0.016f, state,
+  hud.Update(0.016f, state,
              game::components::ShotState::Phase::ImpactTiming, true, 0.5f,
              0.5f, 0.5f, 0.5f, 3.0f, {1.0f, 0.0f}, 0.0f, clubsWithIcon, 2,
              0.0f, 0.0f, nullptr);
-  hud.SetVisible(context, false);
-  hud.Update(context, 0.016f, state,
+  hud.SetVisible(false);
+  hud.Update(0.016f, state,
              game::components::ShotState::Phase::Executing, false, 0.0f, 0.0f,
              0.5f, 0.5f, 3.0f, {1.0f, 0.0f}, 0.0f, clubsWithIcon, 2, 0.0f,
              0.0f, nullptr);
   CHECK_TRUE(!gauge->isVisible, "HUD非表示後は結果演出を再表示しない");
-  hud.SetVisible(context, true);
+  hud.SetVisible(true);
 
-  hud.UpdateJudge(context, L"GREAT", game::ui::kColorSuccess);
+  hud.UpdateJudge(L"GREAT", game::ui::kColorSuccess);
   CHECK_TRUE(ContainsText(world, L"GREAT"),
              "ショット判定文字を反映する");
-  hud.ResetShotUI(context);
+  hud.ResetShotUI();
   CHECK_TRUE(!gauge->isVisible && gauge->value == 0.0f &&
                  gauge->mode == game::components::UIBarGaugeMode::Power &&
                  !gauge->showImpactZones && !gauge->resultActive &&
                  !gauge->showAimPinMarker && gauge->aimPinValue == 0.0f,
              "ショットUIのリセットでゲージを初期状態へ戻す");
 
-  hud.SetVisible(context, false);
+  hud.SetVisible(false);
   CHECK_TRUE(AreAllHudElementsHidden(world),
              "HUD非表示時にすべてのUI Componentを非表示にする");
 
-  hud.Shutdown(context);
+  hud.Shutdown();
   CHECK_TRUE(world.GetEntityCount() == 0,
              "HUD終了時に生成したEntityをすべて破棄する");
 

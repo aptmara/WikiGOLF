@@ -69,6 +69,8 @@ const char *EntityAliveLabel(const ecs::World &world, ecs::Entity entity) {
 void WikiGolfScene::OnEnter(core::GameContext &ctx) {
   PROFILE_SCOPE("WikiGolf.OnEnter");
   LOG_INFO("WikiGolf", "OnEnter");
+  // 物理が共有データを必須とするため、world を作り直す経路の後にここで置く
+  game::systems::PreparePhysics(ctx.world);
   PROFILE_SECTIONS(sections);
   PROFILE_SECTION(sections, "OnEnter.ScreenFade");
 
@@ -521,7 +523,7 @@ void WikiGolfScene::OnEnter(core::GameContext &ctx) {
 
   PROFILE_SECTION(sections, "OnEnter.HUD");
   m_hud = std::make_unique<game::controllers::WikiGolfHUD>();
-  m_hud->Initialize(ctx);
+  m_hud->Initialize(ctx.world, ctx.textRenderer);
 
   PROFILE_SECTION(sections, "OnEnter.ClubController");
   m_clubController = std::make_unique<game::controllers::ClubController>();
@@ -565,7 +567,7 @@ void WikiGolfScene::OnEnter(core::GameContext &ctx) {
   if (m_transitionController) {
       m_phase = ScenePhase::Transitioning;
       // ロード中は地球儀のみ表示するためHUD/ミニマップを非表示
-      if (m_hud) m_hud->SetVisible(ctx, false);
+      if (m_hud) m_hud->SetVisible(false);
       if (m_minimapController) m_minimapController->SetVisible(ctx, false);
       if (m_shotGuide) m_shotGuide->Hide(ctx);
       m_slopeVisualization.ForceHide(ctx);

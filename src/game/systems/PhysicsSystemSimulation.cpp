@@ -4,11 +4,7 @@
 */
 
 #include "PhysicsSystemInternals.h"
-#include "AchievementEvent.h"
-#include "AchievementEventBus.h"
 #include "CollisionDebugInfo.h"
-#include "GameJuiceSystem.h"
-#include "../../audio/AudioSystem.h"
 #include "../../core/Logger.h"
 #include "../../core/Profiler.h"
 #include "../utils/GameplayPhysicsConstants.h"
@@ -34,21 +30,15 @@ constexpr float kMaxBodySpeed = 300.0f;
 /// めり込み解消の押し出し量の上限（球の半径に対する倍率）
 constexpr float kMaxPushOutRadiusRatio = 2.0f;
 
-// ---- 着地の演出・効果音 ----
-/// 地面への法線方向の衝突速度 [m/s] がこれを超えたら着地演出と効果音を出す
+// ---- 着地の出来事 ----
+/// 地面への法線方向の衝突速度 [m/s] がこれを超えたら着地の出来事を送る
 constexpr float kImpactEffectMinSpeed = 2.0f;
-/// 着地演出の強さ（0..1）が最大になるまでの衝突速度の幅 [m/s]
+/// 着地の強さ（0..1）が最大になるまでの衝突速度の幅 [m/s]
 constexpr float kImpactStrengthSpeedRange = 10.0f;
-/// 衝突速度 [m/s] がこれを超えたら波紋を出す（バンカーを除く）
-constexpr float kRippleMinImpactSpeed = 3.0f;
-/// 波紋の半径 = 球の半径 * この倍率
-constexpr float kRippleRadiusScale = 8.0f;
-/// ラフに落ちたときの効果音の音量倍率
-constexpr float kRoughImpactVolumeScale = 0.8f;
-/// グリーンに落ちたときの効果音のピッチ（硬い地面らしく高めにする）
-constexpr float kGreenImpactPitch = 1.1f;
+/// 転がりの出来事を送る間隔の下限 [s]（30Hz）
+constexpr float kRollingEventInterval = 1.0f / 30.0f;
 
-// ---- カップへの吸い込みとスロー演出 ----
+// ---- カップへの吸い込み ----
 /// 吸い込みの対象にするカップとの高さの差の上限 [m]
 constexpr float kHoleSuctionMaxHeightDiff = 1.0f;
 /// 吸い込みの対象にするカップとの水平距離の二乗の下限 [m^2]（真上では無効）
@@ -65,15 +55,7 @@ constexpr float kHoleSuctionEaseExponent = 2.2f;
 constexpr float kHoleSuctionEaseWeight = 0.75f;
 /// 吸い込みの強さの係数の上限
 constexpr float kHoleSuctionMaxFactor = 1.1f;
-/// スローモーションの速度倍率の基準値（カップの中心で最小）
-constexpr float kHoleSlowScaleBase = 0.35f;
-/// スローモーションの速度倍率が、カップの縁に向かって増える幅
-constexpr float kHoleSlowScaleRange = 0.25f;
-/// スローモーションの継続時間の基準値 [s]
-constexpr float kHoleSlowDurationBase = 0.5f;
-/// スローモーションの継続時間が、カップの中心に近いほど延びる幅 [s]
-constexpr float kHoleSlowDurationRange = 0.4f;
-/// スローモーションを再び起動できるまでの間隔 [s]
+/// カップ接近の出来事を再び送るまでの間隔 [s]
 constexpr float kHoleSlowMotionCooldownSeconds = 0.25f;
 
 // ---- 斜面での動き出しと静止摩擦 ----
@@ -166,7 +148,6 @@ bool ResolveCupContacts(const game::physics::GolfCupShape &cup, XMVECTOR &pos,
 } // namespace
 
 void SimulatePhysicsSubsteps(PhysicsUpdateContext &frame) {
-  auto &ctx = frame.gameContext;
   const float subDt = frame.subDt;
   const int subSteps = frame.subSteps;
   const XMVECTOR gravity = frame.gravity;
@@ -188,7 +169,7 @@ void SimulatePhysicsSubsteps(PhysicsUpdateContext &frame) {
     for (auto &body : dynamicBodies) {
       Transform &t = *body.t;
       RigidBody &rb = *body.rb;
-      Collider &col = *body.c;
+      const Collider &col = *body.c;
 
       XMVECTOR pos = XMLoadFloat3(&t.position);
       XMVECTOR vel = XMLoadFloat3(&rb.velocity);
@@ -215,12 +196,7 @@ void SimulatePhysicsSubsteps(PhysicsUpdateContext &frame) {
             golfState->isOB = true;
             LOG_INFO("Physics", "Ball stopped in OB terrain. material={}",
                      static_cast<int>(currentMaterial));
-            if (ctx.achievementEvents) {
-              AchievementEvent hazardEntered;
-              hazardEntered.type = AchievementEventType::HazardEntered;
-              hazardEntered.material = currentMaterial;
-              ctx.achievementEvents->Publish(hazardEntered);
-            }
+            frame.hazards.Send(BallStoppedInHazard{currentMaterial});
           }
         }
       }
@@ -324,59 +300,19 @@ void SimulatePhysicsSubsteps(PhysicsUpdateContext &frame) {
                     XMVectorScale(tangentialVelocity, retention));
               }
 
-              // 一定の速度以上で衝突した際にバウンド演出および効果音を再生
+              // 一定の速度以上で衝突した際に着地の出来事を送る（音・演出は物理の外で決める）
               if (impactSpeed > kImpactEffectMinSpeed) {
                 float strength = std::clamp(
                     (impactSpeed - kImpactEffectMinSpeed) /
                         kImpactStrengthSpeedRange,
                     0.0f, 1.0f);
 
-                // マテリアルエフェクト
-                auto **juiceSlot =
-                    ctx.world.GetGlobal<GameJuiceSystem *>();
-                if (juiceSlot && *juiceSlot) {
-                  XMFLOAT3 impactPosition = {XMVectorGetX(pos),
-                                             visualSurfaceHeight,
-                                             XMVectorGetZ(pos)};
-                  (*juiceSlot)->TriggerMaterialEffect(
-                      ctx, impactPosition, static_cast<TerrainMaterial>(mat),
-                      strength);
-                  if (impactSpeed > kRippleMinImpactSpeed &&
-                      static_cast<TerrainMaterial>(mat) !=
-                          TerrainMaterial::Bunker) {
-                    float rippleRadius = col.radius * kRippleRadiusScale;
-                    (*juiceSlot)->TriggerRippleEffect(
-                        ctx, impactPosition, rippleRadius, strength,
-                        static_cast<TerrainMaterial>(mat));
-                  }
-                }
-
-                // SE再生
-                std::string seName = "se_shot_soft";
-                float volume = strength;
-                float pitch = 1.0f;
-
-                switch (static_cast<TerrainMaterial>(mat)) {
-                case TerrainMaterial::Bunker:
-                  seName = "se_Bunker";
-                  break;
-                case TerrainMaterial::Rough:
-                  seName = "se_Rough";
-                  volume *= kRoughImpactVolumeScale;
-                  break;
-                case TerrainMaterial::Green:
-                  seName = "se_Fairway";
-                  pitch = kGreenImpactPitch; // グリーンは硬め
-                  break;
-                default: // Fairway
-                  seName = "se_Fairway";
-                  break;
-                }
-
-                if (ctx.audio) {
-                  ctx.audio->PlaySE(ctx, seName, volume, pitch);
-                }
-                // なければ volumeのみ。
+                XMFLOAT3 impactPosition = {XMVectorGetX(pos),
+                                           visualSurfaceHeight,
+                                           XMVectorGetZ(pos)};
+                frame.landings.Send(
+                    BallLanded{impactPosition, surfaceMaterial, strength,
+                               impactSpeed, col.radius});
               }
             }
 
@@ -445,15 +381,8 @@ void SimulatePhysicsSubsteps(PhysicsUpdateContext &frame) {
                                      ease * kHoleSuctionEaseWeight),
                                     0.0f, kHoleSuctionMaxFactor);
             if (holeSlowMotionCooldown <= 0.0f) {
-              auto **juiceSlot =
-                  ctx.world.GetGlobal<GameJuiceSystem *>();
-              if (juiceSlot && *juiceSlot) {
-                float slowScale = kHoleSlowScaleBase + normalized * kHoleSlowScaleRange;
-                float slowDuration = kHoleSlowDurationBase +
-                    (1.0f - normalized) * kHoleSlowDurationRange;
-                (*juiceSlot)->TriggerSlowMotion(slowDuration, slowScale);
-                holeSlowMotionCooldown = kHoleSlowMotionCooldownSeconds;
-              }
+              frame.cupApproaches.Send(BallNearedCup{normalized});
+              holeSlowMotionCooldown = kHoleSlowMotionCooldownSeconds;
             }
             acc = XMVectorAdd(acc, XMVectorScale(dir, hole.gravity * factor));
           }
@@ -637,10 +566,14 @@ void SimulatePhysicsSubsteps(PhysicsUpdateContext &frame) {
         }
       }
 
-      UpdateRollingAudio(frame, body, isGrounded, speedFinal, mat, step);
+      if (body.entity == ballEntity && step == subSteps - 1 &&
+          rollingAudioTimer >= kRollingEventInterval) {
+        frame.rolls.Send(BallRolled{isGrounded, speedFinal,
+                                    static_cast<TerrainMaterial>(mat)});
+      }
     }
 
-    if (step == subSteps - 1 && rollingAudioTimer >= (1.0f / 30.0f)) {
+    if (step == subSteps - 1 && rollingAudioTimer >= kRollingEventInterval) {
       rollingAudioTimer = 0.0f;
     }
 

@@ -6,22 +6,11 @@
 #include "ShotController.h"
 #include "../../core/Input.h"
 #include "../../core/Logger.h"
-#include "../../ecs/World.h"
-#include "../../audio/AudioSystem.h"
 #include "../components/PhysicsComponents.h"
 #include "../components/WikiComponents.h"
 #include "../components/Transform.h"
-#include "../systems/AchievementEvent.h"
-#include "../systems/AchievementEventBus.h"
-#include "../systems/GrassFieldRenderer.h"
-#include "../systems/GrassImpulseRules.h"
-#include "../systems/TimeOfDaySystem.h"
 #include "../utils/CarryDistanceTable.h"
-#include "../utils/JudgeFeedback.h"
 #include "../utils/ShotGaugeRules.h"
-#include "../utils/UIConstants.h"
-#include "WikiGolfHUD.h"
-#include "../utils/SoundCues.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -48,17 +37,16 @@ constexpr int kAimClickMoveThreshold = 6;
 
 } // namespace
 
-ShotController::ShotEvent ShotController::ProcessShot(core::GameContext& ctx, bool canAim, WikiGolfHUD* hud, ClubController* clubCtrl) {
-    ShotEvent eventOut;
-    auto* state = ctx.world.GetGlobal<game::components::GolfGameState>();
-    auto* shot = ctx.world.GetGlobal<game::components::ShotState>();
-    if (!state || !shot) return eventOut;
-
-    const float dt = ctx.dt;
+ShotInputResult ShotController::ProcessShot(float dt, bool canAim, const core::Input& input,
+                                            game::components::GolfGameState& state,
+                                            game::components::ShotState& shotState,
+                                            const DirectX::XMFLOAT3& ballPosition) {
+    ShotInputResult result;
+    auto* shot = &shotState;
 
     bool debugClick = false;
 #ifdef WIKIGOLF_DEBUG_TOOLS
-    debugClick = UpdateDebugAutoShot(ctx, canAim);
+    debugClick = UpdateDebugAutoShot(*shot, dt, canAim);
 #endif
 
     switch (shot->phase) {
@@ -73,14 +61,12 @@ ShotController::ShotEvent ShotController::ProcessShot(core::GameContext& ctx, bo
             shot->phase = game::components::ShotState::Phase::PowerCharging;
             shot->powerGaugePos = 0.0f;
             shot->powerGaugeDir = 1.0f;
-            if (ctx.audio) {
-                ctx.audio->PlaySE(ctx, "se_shot_charge.mp3", game::sound_volume::kShotChargeStart);
-            }
+            result.chargeStarted = true;
             break;
         }
 
-        if (ctx.input.GetMouseButtonDown(0)) {
-            const auto pos = ctx.input.GetMousePosition();
+        if (input.GetMouseButtonDown(0)) {
+            const auto pos = input.GetMousePosition();
             shot->aimClickTracking = true;
             shot->aimClickPressX = pos.x;
             shot->aimClickPressY = pos.y;
@@ -89,9 +75,9 @@ ShotController::ShotEvent ShotController::ProcessShot(core::GameContext& ctx, bo
         // 押下から動かさずに離した場合だけ「クリック」として扱う。
         // しきい値以上動いた場合はCameraController側の視点回転ドラッグ
         // として消費されており、ここではチャージを開始しない。
-        if (shot->aimClickTracking && ctx.input.GetMouseButtonUp(0)) {
+        if (shot->aimClickTracking && input.GetMouseButtonUp(0)) {
             shot->aimClickTracking = false;
-            const auto pos = ctx.input.GetMousePosition();
+            const auto pos = input.GetMousePosition();
             const int dx = pos.x - shot->aimClickPressX;
             const int dy = pos.y - shot->aimClickPressY;
             if (dx * dx + dy * dy <= kAimClickMoveThreshold * kAimClickMoveThreshold) {
@@ -99,10 +85,7 @@ ShotController::ShotEvent ShotController::ProcessShot(core::GameContext& ctx, bo
                 shot->phase = game::components::ShotState::Phase::PowerCharging;
                 shot->powerGaugePos = 0.0f;
                 shot->powerGaugeDir = 1.0f;
-
-                if (ctx.audio) {
-                    ctx.audio->PlaySE(ctx, "se_shot_charge.mp3", game::sound_volume::kShotChargeStart);
-                }
+                result.chargeStarted = true;
             }
         }
         break;
@@ -110,7 +93,7 @@ ShotController::ShotEvent ShotController::ProcessShot(core::GameContext& ctx, bo
 
     case game::components::ShotState::Phase::PowerCharging: {
         // パワー決定
-        if (ctx.input.GetMouseButtonDown(0) || debugClick) {
+        if (input.GetMouseButtonDown(0) || debugClick) {
             shot->confirmedPower = shot->powerGaugePos;
             shot->phase = game::components::ShotState::Phase::ImpactTiming;
             shot->impactGaugePos = 0.0f;
@@ -119,22 +102,14 @@ ShotController::ShotEvent ShotController::ProcessShot(core::GameContext& ctx, bo
             // 100%で止めたら中心も100%(狙った距離と判定中心をずらさない)。
             shot->impactPerfectCenter =
                 game::utils::ResolveImpactPerfectCenter(shot->confirmedPower);
-
-            if (hud) {
-                hud->SetImpactZonesVisible(ctx, true);
-            }
-
-            if (ctx.audio) {
-                ctx.audio->PlaySE(ctx, "se_shot_charge.mp3", game::sound_volume::kShotChargeImpactStage);
-            }
+            result.powerDecided = true;
             break;
         }
 
         // 右クリックキャンセル
-        if (ctx.input.GetMouseButtonDown(1)) {
+        if (input.GetMouseButtonDown(1)) {
             shot->Reset();
-            if (hud) hud->ResetShotUI(ctx);
-            if (ctx.audio) ctx.audio->PlaySE(ctx, "se_cancel.mp3", game::sound_volume::kCancel);
+            result.cancelled = true;
             break;
         }
 
@@ -151,7 +126,7 @@ ShotController::ShotEvent ShotController::ProcessShot(core::GameContext& ctx, bo
         }
 
         // インパクト決定
-        if (ctx.input.GetMouseButtonDown(0) || debugClick) {
+        if (input.GetMouseButtonDown(0) || debugClick) {
             shot->confirmedImpact = shot->impactGaugePos;
             shot->swingCommitted = true;
 
@@ -159,39 +134,15 @@ ShotController::ShotEvent ShotController::ProcessShot(core::GameContext& ctx, bo
             shot->judgement = game::utils::EvaluateImpactJudgement(
                 shot->confirmedImpact, shot->impactPerfectCenter);
 
-            if (ctx.achievementEvents) {
-                game::systems::AchievementEvent shotJudged;
-                shotJudged.type = game::systems::AchievementEventType::ShotJudged;
-                shotJudged.judgement = shot->judgement;
-                ctx.achievementEvents->Publish(shotJudged);
-            }
-
-            if (shot->judgement == game::components::ShotJudgement::Special) {
-                if (hud) hud->UpdateJudge(ctx, L"", game::ui::kColorSpecial);
-            } else if (shot->judgement == game::components::ShotJudgement::Great) {
-                if (hud) hud->UpdateJudge(ctx, L"", game::ui::kColorSuccess);
-            } else if (shot->judgement == game::components::ShotJudgement::Nice) {
-                if (hud) hud->UpdateJudge(ctx, L"", game::ui::kColorAccent);
-            } else {
-                if (hud) hud->UpdateJudge(ctx, L"", game::ui::kColorError);
-            }
-
-            // 判定音の再生
-            auto feedback = game::utils::BuildJudgeFeedback(shot->judgement);
-            if (ctx.audio && !feedback.soundPath.empty()) {
-                ctx.audio->PlaySE(ctx, feedback.soundPath, feedback.soundVolume);
-            }
-
-            state->lastShotPosition = ctx.world.Get<game::components::Transform>(state->ballEntity)->position;
-            eventOut.shotFired = true;
+            state.lastShotPosition = ballPosition;
+            result.shotFired = true;
             break;
         }
 
         // キャンセル
-        if (ctx.input.GetMouseButtonDown(1)) {
+        if (input.GetMouseButtonDown(1)) {
             shot->Reset();
-            if (hud) hud->ResetShotUI(ctx);
-            if (ctx.audio) ctx.audio->PlaySE(ctx, "se_cancel.mp3", game::sound_volume::kCancel);
+            result.cancelled = true;
             break;
         }
 
@@ -205,11 +156,11 @@ ShotController::ShotEvent ShotController::ProcessShot(core::GameContext& ctx, bo
         break;
     }
 
-    return eventOut;
+    return result;
 }
 
 #ifdef WIKIGOLF_DEBUG_TOOLS
-bool ShotController::UpdateDebugAutoShot(core::GameContext& ctx, bool canAim) {
+bool ShotController::UpdateDebugAutoShot(const game::components::ShotState& shotState, float dt, bool canAim) {
     if (!m_debugAutoShotRead) {
         m_debugAutoShotRead = true;
         char* value = nullptr;
@@ -222,18 +173,14 @@ bool ShotController::UpdateDebugAutoShot(core::GameContext& ctx, bool canAim) {
     if (!(m_debugAutoShotWait > 0.0f)) {
         return false;
     }
-    const auto* shot = ctx.world.GetGlobal<game::components::ShotState>();
-    if (!shot) {
-        return false;
-    }
+    const auto* shot = &shotState;
 
     const int phase = static_cast<int>(shot->phase);
     if (phase != m_debugAutoShotPhase) {
         m_debugAutoShotPhase = phase;
         m_debugAutoShotTimer = 0.0f;
     }
-    m_debugAutoShotTimer += ctx.dt;
-
+    m_debugAutoShotTimer += dt;
     using Phase = game::components::ShotState::Phase;
     constexpr float kTargetPower = 0.7f;
     constexpr float kImpactWindow = 0.04f;
@@ -264,28 +211,22 @@ bool ShotController::UpdateDebugAutoShot(core::GameContext& ctx, bool canAim) {
 }
 #endif
 
-void ShotController::ExecuteShot(core::GameContext& ctx,
-                                 ecs::Entity ballEntity,
-                                 const DirectX::XMFLOAT3& shotDir,
-                                 const ClubController::Club& club,
-                                 game::systems::TimeOfDaySystem* timeOfDay,
-                                 WikiGolfHUD* hud) {
-    auto* state = ctx.world.GetGlobal<game::components::GolfGameState>();
-    auto* shot = ctx.world.GetGlobal<game::components::ShotState>();
-    if (!state || !shot) return;
-
-    state->shotCount++;
-    state->totalShotCount++;
-
-    auto feedback = game::utils::BuildJudgeFeedback(shot->judgement);
+StruckBall ShotController::ExecuteShot(game::components::GolfGameState& state,
+                                       game::components::ShotState& shot,
+                                       game::components::RigidBody* ballBody,
+                                       const game::components::Transform* ballTransform,
+                                       const DirectX::XMFLOAT3& shotDir,
+                                       const ClubController::Club& club) {
+    state.shotCount++;
+    state.totalShotCount++;
 
     // 「基本飛距離からの変位」でショットの強さを決定する。
     // ゲージ比率と判定結果を距離の倍率として基準飛距離に掛け、
     // 目標飛距離をクラブごとのキャリー距離テーブルで初速へ逆引きする。
     const float distanceRatio = game::utils::ClampGaugeValue(
-        shot->confirmedPower > 0.0f ? shot->confirmedPower : shot->powerGaugePos);
+        shot.confirmedPower > 0.0f ? shot.confirmedPower : shot.powerGaugePos);
     const float judgementMultiplier =
-        game::utils::GetJudgementDistanceMultiplier(shot->judgement);
+        game::utils::GetJudgementDistanceMultiplier(shot.judgement);
     const float targetDistance =
         club.baseCarryDistance * distanceRatio * judgementMultiplier;
     const float power =
@@ -297,46 +238,28 @@ void ShotController::ExecuteShot(core::GameContext& ctx,
 
     // インパクト確定後は針が止まるので、impactGaugeDir は確定した瞬間の向きのまま。
     const bool impactLate = game::utils::IsImpactLate(
-        shot->confirmedImpact, shot->impactPerfectCenter, shot->impactGaugeDir);
+        shot.confirmedImpact, shot.impactPerfectCenter, shot.impactGaugeDir);
     const DirectX::XMFLOAT3 finalDir = game::utils::ApplyImpactSideError(
-        shotDir, shot->judgement, impactLate);
+        shotDir, shot.judgement, impactLate);
 
-    auto* rb = ctx.world.Get<game::components::RigidBody>(ballEntity);
-    if (rb) {
-        rb->velocity = {finalDir.x * vxz, vy, finalDir.z * vxz};
-        rb->angularVelocity = {0.0f, 0.0f, 0.0f}; // simplified
+    if (ballBody) {
+        ballBody->velocity = {finalDir.x * vxz, vy, finalDir.z * vxz};
+        ballBody->angularVelocity = {0.0f, 0.0f, 0.0f}; // simplified
     }
-    state->isBallGrounded = false;
-    state->currentBallSpeed = power;
+    state.isBallGrounded = false;
+    state.currentBallSpeed = power;
 
-    if (const auto* ballTransform = ctx.world.Get<game::components::Transform>(ballEntity)) {
-        const float length = std::sqrt(finalDir.x * finalDir.x + finalDir.z * finalDir.z);
-        game::components::GrassImpulse impulse;
-        impulse.kind = game::components::GrassImpulseKind::Swing;
-        impulse.position = ballTransform->position;
-        if (length > 1.0e-4f) {
-            impulse.direction = {finalDir.x / length, finalDir.z / length};
-        }
-        impulse.strength = game::systems::GrassSwingStrength(power);
-        game::systems::AddGrassImpulse(ctx, impulse);
+    shot.phase = game::components::ShotState::Phase::Executing;
+    // ゲージの可視性（インパクト確定後の保持表示含む）は HUD 側で一元管理する。
+
+    StruckBall struck;
+    struck.speed = power;
+    struck.direction = finalDir;
+    if (ballTransform) {
+        struck.hasPosition = true;
+        struck.position = ballTransform->position;
     }
-
-    shot->phase = game::components::ShotState::Phase::Executing;
-
-    if (ctx.audio) {
-        if (power > 40.0f) {
-            ctx.audio->PlaySE(ctx, "se_shot_hard.mp3", game::sound_volume::kShotHardHit);
-        } else if (power < 15.0f) {
-            ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", game::sound_volume::kShotSoftHit);
-        } else {
-            ctx.audio->PlaySE(ctx, "se_shot.mp3", game::sound_volume::kShotNormalHit);
-        }
-    }
-
-    if (timeOfDay) {
-        timeOfDay->OnShot(0.5f);
-    }
-    // ゲージの可視性（インパクト確定後の保持表示含む）は WikiGolfHUD 側で一元管理する。
+    return struck;
 }
 
 } // namespace game::controllers

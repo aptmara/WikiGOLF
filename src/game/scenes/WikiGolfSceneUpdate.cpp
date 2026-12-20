@@ -11,6 +11,7 @@
 #include "../../core/Logger.h"
 #include "../../core/Profiler.h"
 #include "../../core/SceneManager.h"
+#include "../../ecs/RunSystem.h"
 #include "../../ecs/World.h"
 #include "../components/Camera.h"
 #include "../components/MeshRenderer.h"
@@ -23,7 +24,10 @@
 #include "../controllers/AimPinController.h"
 #include "../controllers/ClubController.h"
 #include "../controllers/MinimapController.h"
+#include "../controllers/ShotFeedback.h"
 #include "../controllers/TutorialOverlayController.h"
+#include "../systems/AchievementEventBus.h"
+#include "../systems/BallReactions.h"
 #include "../systems/PhysicsSystem.h"
 #include "../utils/BallStopRules.h"
 #include "../utils/GameplayPhysicsConstants.h"
@@ -111,7 +115,7 @@ void WikiGolfScene::SetupTutorialOverlayAfterTransition(core::GameContext &ctx) 
       m_tutorialOverlay->GetPresentationPolicy();
   if (m_hud) {
       m_hud->SetTutorialPresentation(
-          ctx, true, tutorialPresentation.courseInfo,
+          true, tutorialPresentation.courseInfo,
           tutorialPresentation.club,
           tutorialPresentation.minimap);
   }
@@ -149,7 +153,7 @@ void WikiGolfScene::OnTransitionFinished(core::GameContext &ctx) {
   // 持ち越さず、ドライバーに戻す
   if (m_clubController) m_clubController->ResetToFirstClub(ctx);
   // ロード完了: HUD/ミニマップを再表示する
-  if (m_hud) m_hud->SetVisible(ctx, true);
+  if (m_hud) m_hud->SetVisible(true);
   if (m_minimapController) m_minimapController->SetVisible(ctx, true);
   if (m_tutorialOverlay) m_tutorialOverlay->SetVisible(ctx, true);
   if (m_cameraController) {
@@ -563,7 +567,15 @@ void WikiGolfScene::UpdateShotInput(core::GameContext &ctx,
   if (m_shotController && (!m_isTutorial || tutorial.policy.shot) &&
       !view.isMapView && !view.pointerOverHudControls) {
       PROFILE_SCOPE("WikiGolf.Shot");
-      auto event = m_shotController->ProcessShot(ctx, state.canShoot, m_hud.get(), m_clubController.get());
+      // 球の位置が取れないときは、前回の打った位置をそのまま渡して更新を省く
+      DirectX::XMFLOAT3 ballPosition = state.lastShotPosition;
+      if (const auto *ballTransform =
+              ctx.world.Get<game::components::Transform>(state.ballEntity)) {
+          ballPosition = ballTransform->position;
+      }
+      const auto event = m_shotController->ProcessShot(ctx.dt, state.canShoot, ctx.input,
+                                                       state, shot, ballPosition);
+      game::controllers::ApplyShotInputFeedback(ctx, m_hud.get(), event, shot);
       if (event.shotFired) {
           state.canShoot = false;
           m_cupApproachEffectTriggered = false;
@@ -614,7 +626,8 @@ void WikiGolfScene::UpdateShotInput(core::GameContext &ctx,
  * @brief クラブが最下点に達したタイミングでボールを発射します。
 */
 void WikiGolfScene::LaunchPendingShot(core::GameContext &ctx,
-                                      const game::components::ShotState &shot,
+                                      game::components::GolfGameState &state,
+                                      game::components::ShotState &shot,
                                       float dt) {
   if (m_pendingLaunchTimer >= 0.0f) {
       m_pendingLaunchTimer -= dt;
@@ -624,9 +637,12 @@ void WikiGolfScene::LaunchPendingShot(core::GameContext &ctx,
               // スタートティーピンによる固定は、実際にボールへ初速が加わる
               // この瞬間まで維持する。
               if (m_pageLoader) m_pageLoader->ClearStartPin(ctx, m_ballEntity);
-              m_shotController->ExecuteShot(ctx, m_ballEntity, m_pendingShotDirection,
-                                            m_clubController->GetCurrentClub(),
-                                            &m_timeOfDay, m_hud.get());
+              const auto struck = game::controllers::ShotController::ExecuteShot(
+                  state, shot,
+                  ctx.world.Get<game::components::RigidBody>(m_ballEntity),
+                  ctx.world.Get<game::components::Transform>(m_ballEntity),
+                  m_pendingShotDirection, m_clubController->GetCurrentClub());
+              game::controllers::ApplyStruckBallFeedback(ctx, &m_timeOfDay, struck);
           }
       }
   }
@@ -665,8 +681,18 @@ void WikiGolfScene::StepPhysics(core::GameContext &ctx,
   if (simulationTimeScale < 1.0f) {
     physicsTimeMultiplier = simulationTimeScale;
   }
-  game::systems::PhysicsSystem(
-      ctx, dt * physicsTimeMultiplier);
+  if (ecs::RunSystem(ctx.world, game::systems::MoveBalls,
+                     dt * physicsTimeMultiplier)) {
+    ecs::RunSystem(ctx.world, game::systems::PlayBallSounds, ctx);
+    if (m_gameJuice) {
+      ecs::RunSystem(ctx.world, game::systems::ShowBallEffects, ctx,
+                     *m_gameJuice);
+    }
+    if (ctx.achievementEvents) {
+      ecs::RunSystem(ctx.world, game::systems::ReportBallAchievements,
+                     *ctx.achievementEvents);
+    }
+  }
   m_fastForwardIndicator.Update(ctx, dt, m_fastForwardTimer.GetCurrentTier());
 }
 
@@ -869,7 +895,7 @@ void WikiGolfScene::UpdateShotResultPhases(core::GameContext &ctx,
       shot.resultDisplayTime <= 0.0f) {
       if (m_cameraController) m_cameraController->RestoreAfterFade(ctx);
       shot.Reset();
-      if (m_hud) m_hud->ResetShotUI(ctx);
+      if (m_hud) m_hud->ResetShotUI();
   }
 }
 
@@ -924,7 +950,7 @@ void WikiGolfScene::OnUpdate(core::GameContext &ctx) {
   UpdateShotInput(ctx, *state, *shot, tutorial, view);
 
   // クラブの振りとボールの発射
-  LaunchPendingShot(ctx, *shot, dt);
+  LaunchPendingShot(ctx, *state, *shot, dt);
   UpdateClubAnimation(ctx, dt);
 
   // 物理と、物理後の追従カメラ

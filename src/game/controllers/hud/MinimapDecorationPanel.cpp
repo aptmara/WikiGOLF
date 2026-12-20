@@ -4,21 +4,20 @@
  */
 
 #include "MinimapDecorationPanel.h"
-#include "../../../core/GameContext.h"
-#include "../../../ecs/World.h"
 #include "../../components/UIText.h"
 #include "../../utils/UIConstants.h"
 
 namespace game::controllers::hud {
 
-void MinimapDecorationPanel::Initialize(core::GameContext &ctx) {
+void MinimapDecorationPanel::Initialize(game::ui::UiParts parts) {
+  m_parts.DestroyAll();
+  m_parts = std::move(parts);
   const float x = game::ui::kMinimapX;
   const float y = game::ui::kMinimapY;
   const float width = game::ui::kMinimapWidth;
   const float height = game::ui::kMinimapHeight;
 
-  ecs::Entity entity = m_entityOwner.Create(ctx.world);
-  auto &panel = ctx.world.Add<game::components::UIText>(entity);
+  game::components::UIText panel;
   panel.x = x - game::ui::kMinimapFrameInset;
   panel.y = y - game::ui::kMinimapFrameInset;
   panel.width = width + game::ui::kMinimapFrameInset * 2.0f;
@@ -31,9 +30,9 @@ void MinimapDecorationPanel::Initialize(core::GameContext &ctx) {
   panel.style.shadowColor = {0.0f, 0.0f, 0.0f, 0.45f};
   panel.style.shadowOffsetY = 3.0f;
   panel.layer = game::ui::kLayerMinimap - 1;
+  m_parts.AddText(panel);
 
-  entity = m_entityOwner.Create(ctx.world);
-  auto &north = ctx.world.Add<game::components::UIText>(entity);
+  game::components::UIText north;
   north.text = L"N\n▲";
   north.x = x + 10.0f;
   north.y = y + 10.0f;
@@ -43,26 +42,17 @@ void MinimapDecorationPanel::Initialize(core::GameContext &ctx) {
   north.style.fontFamily = "Barlow Condensed Black";
   north.style.fontSize = 13.0f;
   north.layer = game::ui::kLayerMinimap + 4;
+  m_parts.AddText(north);
 }
 
-void MinimapDecorationPanel::SetVisible(core::GameContext &ctx,
-                                        bool visible) {
-  ctx.world.Query<game::components::UIText>().Each(
-      [&](ecs::Entity entity, game::components::UIText &text) {
-        if (m_entityOwner.Owns(entity)) text.visible = visible;
-      });
+void MinimapDecorationPanel::SetVisible(bool visible) {
+  m_parts.SetVisible(visible);
 }
 
-void MinimapDecorationPanel::SetOpacity(core::GameContext &ctx,
-                                        float opacity) {
-  ctx.world.Query<game::components::UIText>().Each(
-      [&](ecs::Entity entity, game::components::UIText &text) {
-        if (m_entityOwner.Owns(entity)) text.opacity = opacity;
-      });
+void MinimapDecorationPanel::SetOpacity(float opacity) {
+  m_parts.SetOpacity(opacity);
 }
 
-void MinimapDecorationPanel::Shutdown(core::GameContext &ctx) {
-  m_entityOwner.DestroyAll(ctx.world);
-}
+void MinimapDecorationPanel::Shutdown() { m_parts.DestroyAll(); }
 
 } // namespace game::controllers::hud

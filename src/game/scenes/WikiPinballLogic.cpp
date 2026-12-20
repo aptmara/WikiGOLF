@@ -8,6 +8,7 @@
 #include "../../core/Input.h"
 #include "../../core/Logger.h"
 #include "../../core/StringUtils.h"
+#include "../../ecs/RunSystem.h"
 #include "../../ecs/World.h"
 #include "../components/Camera.h"
 #include "../components/MeshRenderer.h"
@@ -16,6 +17,7 @@
 #include "../components/UIText.h"
 #include "../components/WikiComponents.h"
 #include "../systems/PhysicsSystem.h"
+#include "../utils/GameplayPhysicsConstants.h"
 #include "../systems/WikiClient.h"
 #include "../systems/WikiGameSystem.h"
 #include "WikiPinballScene.h"
@@ -64,6 +66,7 @@ static void CreateWall(core::GameContext &ctx, float x, float y, float z,
 void WikiPinballScene::OnEnter(core::GameContext &ctx) {
   LOG_INFO("WikiPinball", "OnEnter");
   ctx.world.Reset();
+  game::systems::PreparePhysics(ctx.world);
 
   ctx.resource.LoadShader("Basic", L"Assets/shaders/BasicVS.hlsl",
                           L"Assets/shaders/BasicPS.hlsl");
@@ -177,6 +180,46 @@ void WikiPinballScene::OnEnter(core::GameContext &ctx) {
   ctx.world.SetGlobal(state);
 }
 
+namespace {
+
+/**
+ * @brief フリッパーをキー入力に合わせて動かします（左: Z、右: /）。
+*/
+void UpdateFlippers(core::GameContext &ctx) {
+  using namespace game::components;
+  const float flipperSpeed =
+      15.0f * std::min(ctx.dt, game::physics::kMaxSimulationDeltaTime);
+  ctx.world.Query<Transform, Flipper>().Each(
+      [&](ecs::Entity, Transform &t, Flipper &f) {
+        bool pressed = false;
+        if (f.side == Flipper::Left && ctx.input.GetKey('Z'))
+          pressed = true;
+        if (f.side == Flipper::Right && ctx.input.GetKey(VK_OEM_2))
+          pressed = true;
+
+        float target = 0.0f;
+        if (pressed) {
+          target = 1.0f;
+        }
+        if (f.currentParam < target) {
+          f.currentParam = std::min(f.currentParam + flipperSpeed, 1.0f);
+        } else {
+          f.currentParam = std::max(f.currentParam - flipperSpeed, 0.0f);
+        }
+
+        float angleDeg = f.currentParam * f.maxAngle;
+        if (f.side == Flipper::Left)
+          angleDeg *= -1.0f;
+
+        DirectX::XMVECTOR q = DirectX::XMQuaternionRotationAxis(
+            DirectX::XMVectorSet(0, 1, 0, 0),
+            DirectX::XMConvertToRadians(angleDeg));
+        DirectX::XMStoreFloat4(&t.rotation, q);
+      });
+}
+
+} // namespace
+
 void WikiPinballScene::OnUpdate(core::GameContext &ctx) {
   auto *state = ctx.world.GetGlobal<WikiGameState>();
 
@@ -189,7 +232,8 @@ void WikiPinballScene::OnUpdate(core::GameContext &ctx) {
 
   // 物理演算とゲームロジックの更新
   // 物理挙動はPhysicsSystem、ルールやスコアはWikiGameSystemで処理
-  game::systems::PhysicsSystem(ctx, ctx.dt);
+  UpdateFlippers(ctx);
+  ecs::RunSystem(ctx.world, game::systems::MoveBalls, ctx.dt);
   game::systems::WikiGameSystem(ctx);
 
   if (!state || state->gameCleared)

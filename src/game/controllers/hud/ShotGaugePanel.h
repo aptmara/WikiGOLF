@@ -5,15 +5,10 @@
 */
 
 #include "ClubSelectionPanel.h"
-#include "../../../ecs/Entity.h"
-#include "../../../ecs/EntityOwner.h"
 #include "../../components/WikiComponents.h"
+#include "../../ui/UiParts.h"
 #include <DirectXMath.h>
 #include <string>
-
-namespace core {
-struct GameContext;
-}
 
 namespace game::controllers::hud {
 
@@ -24,8 +19,8 @@ namespace game::controllers::hud {
 */
 class ShotGaugePanel {
 public:
-  /** @brief ゲージパネルと判定表示を生成します。*/
-  void Initialize(core::GameContext &ctx);
+  /** @brief 受け取った入れ物にゲージパネルと判定表示を作ります。*/
+  void Initialize(game::ui::UiParts parts);
 
   /**
    * @brief 現在のショットフェーズを表示へ反映します。
@@ -35,7 +30,7 @@ public:
    * @param swingCommitted インパクトが確定し、スイング中か。立ち上がった瞬間に
    *        揺れや祝いの演出を始める。
 */
-  void Update(core::GameContext &ctx, float deltaTime,
+  void Update(float deltaTime,
               game::components::ShotState::Phase phase, float currentPower,
               float confirmedPower, float confirmedImpact, float impactCenter,
               const ClubUIData &currentClub,
@@ -46,39 +41,34 @@ public:
   bool IsResultAnimating() const { return m_resultActive; }
 
   /** @brief 外部で計算されたゲージ位置を0～1へ正規化します。*/
-  void UpdatePowerGauge(core::GameContext &ctx, float fillValue,
-                        float markerValue, float minPower, float maxPower);
+  void UpdatePowerGauge(float fillValue, float markerValue, float minPower,
+                        float maxPower);
 
   /** @brief 判定文字と意味色を表示します。*/
-  void UpdateJudge(core::GameContext &ctx, const std::wstring &text,
-                   const DirectX::XMFLOAT4 &color);
+  void UpdateJudge(const std::wstring &text, const DirectX::XMFLOAT4 &color);
 
   /** @brief ゲージと判定を次のショット用の状態へ戻します。*/
-  void Reset(core::GameContext &ctx);
+  void Reset();
 
   /** @brief ゲージ本体の表示状態を直接変更します。*/
-  void SetGaugeVisible(core::GameContext &ctx, bool visible);
+  void SetGaugeVisible(bool visible);
 
   /** @brief インパクト判定帯の表示状態を直接変更します。*/
-  void SetImpactZonesVisible(core::GameContext &ctx, bool visible);
+  void SetImpactZonesVisible(bool visible);
 
   /** @brief HUD全体を隠すときにショット表示を確実に隠します。*/
-  void SetVisible(core::GameContext &ctx, bool visible);
+  void SetVisible(bool visible);
 
-  /** @brief 生成したすべてのEntityを破棄します。*/
-  void Shutdown(core::GameContext &ctx);
+  /** @brief 生成したすべての部品を破棄します。*/
+  void Shutdown();
 
 private:
-  struct Entities {
-    ecs::Entity gauge = UINT32_MAX;
-    ecs::Entity judge = UINT32_MAX;
-  };
-
   /** @brief 打撃の反応に関わるタイマーを初期状態へ戻します。*/
   void ResetTimers();
 
-  Entities m_entities;
-  ecs::EntityOwner m_entityOwner;
+  game::ui::UiParts m_parts;
+  game::ui::BarGaugePart m_gauge;
+  game::ui::TextPart m_judge;
   game::components::ShotState::Phase m_previousPhase =
       game::components::ShotState::Phase::Idle;
   float m_entranceElapsed = 99.0f;

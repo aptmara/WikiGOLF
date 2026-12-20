@@ -4,8 +4,7 @@
  * @brief チュートリアルの案内パネル（画面左の「目次」とHUD部品の枠）
 */
 
-#include "../../../ecs/Entity.h"
-#include "../../../ecs/EntityOwner.h"
+#include "../../ui/UiParts.h"
 #include "../../utils/RectRules.h"
 #include "../../utils/TutorialGuideRules.h"
 #include <array>
@@ -13,7 +12,11 @@
 #include <vector>
 
 namespace core {
-struct GameContext;
+class Input;
+}
+
+namespace graphics {
+class TextRenderer;
 }
 
 namespace game::controllers::hud {
@@ -30,24 +33,26 @@ public:
   /** @brief 段階を終えた合図を出しておく秒数。進行側の待ち時間と共有します。*/
   static constexpr float kStepClearSeconds = 0.55f;
 
-  void Initialize(core::GameContext &ctx);
-  void Shutdown(core::GameContext &ctx);
+  /**
+   * @brief 受け取った入れ物に案内パネルの部品を作ります。
+   * @param textRenderer 文字の高さを測る描画器です。nullptrなら文字数から見積もります。
+*/
+  void Initialize(game::ui::UiParts parts, graphics::TextRenderer *textRenderer);
+  void Shutdown();
 
   /** @brief 表示内容を差し替えます。同じ内容なら何もしません。*/
-  void SetContent(core::GameContext &ctx,
-                  const game::utils::TutorialGuideContent &content);
+  void SetContent(const game::utils::TutorialGuideContent &content);
 
   /** @brief 枠で示すHUD部品を切り替えます。*/
-  void SetSpotlight(core::GameContext &ctx,
-                    game::utils::TutorialSpotlight spotlight);
+  void SetSpotlight(game::utils::TutorialSpotlight spotlight);
 
   /** @brief 段階を終えた合図（節番号を緑の ✓ に替える）を出します。*/
-  void PlayStepClear(core::GameContext &ctx);
+  void PlayStepClear();
 
   /** @brief クリックの受け付けと、表示の切り替わりの動きを進めます。*/
-  void Update(core::GameContext &ctx);
+  void Update(const core::Input &input, float dt);
 
-  void SetVisible(core::GameContext &ctx, bool visible);
+  void SetVisible(bool visible);
 
   /**
    * @brief このフレームのマウス操作をパネルが使ったかを返します。
@@ -62,15 +67,15 @@ public:
 private:
   static constexpr std::size_t kMaxKeyRows = 3;
 
-  struct KeyRowEntities {
-    ecs::Entity joiner = UINT32_MAX;  ///< 直前とのつなぎ（→ など）
-    ecs::Entity key = UINT32_MAX;     ///< キーの名前（リンクの青）
-    ecs::Entity caption = UINT32_MAX; ///< その操作で起きること
+  struct KeyRowParts {
+    game::ui::TextPart joiner;  ///< 直前とのつなぎ（→ など）
+    game::ui::TextPart key;     ///< キーの名前（リンクの青）
+    game::ui::TextPart caption; ///< その操作で起きること
   };
 
-  struct ChapterRowEntities {
-    ecs::Entity number = UINT32_MAX; ///< 章番号
-    ecs::Entity title = UINT32_MAX;  ///< 章の名前
+  struct ChapterRowParts {
+    game::ui::TextPart number; ///< 章番号
+    game::ui::TextPart title;  ///< 章の名前
   };
 
   struct Rect {
@@ -83,44 +88,45 @@ private:
     }
   };
 
-  ecs::Entity CreateText(core::GameContext &ctx, int layerOffset);
-  void HideAll(core::GameContext &ctx);
-  void Layout(core::GameContext &ctx);
+  game::ui::TextPart CreateText(int layerOffset,
+                                const graphics::TextStyle &style);
+  void HideAll();
+  void Layout();
   /** @brief 開いた目次を並べ、下端のy座標を返します。*/
-  float LayoutExpanded(core::GameContext &ctx, bool compact);
+  float LayoutExpanded(bool compact);
   /** @brief 縮めた表示を並べ、下端のy座標を返します。*/
-  float LayoutCollapsed(core::GameContext &ctx);
-  void Place(core::GameContext &ctx, ecs::Entity entity, float x, float y,
-             float width, float height);
-  void ApplyOpacity(core::GameContext &ctx);
-  void ApplyColors(core::GameContext &ctx);
-  void UpdateSpotlight(core::GameContext &ctx);
-  void UpdatePointer(core::GameContext &ctx);
+  float LayoutCollapsed();
+  void Place(game::ui::TextPart &part, float x, float y, float width,
+             float height);
+  void ApplyOpacity();
+  void ApplyColors();
+  void UpdateSpotlight();
+  void UpdatePointer(const core::Input &input);
 
-  ecs::EntityOwner m_entityOwner;
-  std::vector<ecs::Entity> m_texts; ///< このパネルが持つ全テキスト部品
-  ecs::Entity m_background = UINT32_MAX;
-  ecs::Entity m_title = UINT32_MAX;
-  ecs::Entity m_toggle = UINT32_MAX;
-  std::array<ChapterRowEntities, game::utils::kTutorialChapterCount>
-      m_chapters{};
-  ecs::Entity m_moreAbove = UINT32_MAX; ///< 縮めた目次で、上に章があることを示す「…」
-  ecs::Entity m_moreBelow = UINT32_MAX; ///< 縮めた目次で、下に章があることを示す「…」
-  ecs::Entity m_sectionRule = UINT32_MAX; ///< 開いた節の左の細い線
-  ecs::Entity m_sectionNumber = UINT32_MAX;
-  ecs::Entity m_headline = UINT32_MAX;
-  ecs::Entity m_detail = UINT32_MAX;
-  std::array<KeyRowEntities, kMaxKeyRows> m_keyRows{};
-  ecs::Entity m_lookAt = UINT32_MAX; ///< 「見る場所：ミニマップ [1]」
-  ecs::Entity m_hint = UINT32_MAX;
-  ecs::Entity m_collapsedLine = UINT32_MAX; ///< 縮めたときの、いますること
-  ecs::Entity m_spotlight = UINT32_MAX;
-  ecs::Entity m_spotlightTag = UINT32_MAX; ///< 枠の角に付ける「[1]」
+  game::ui::UiParts m_parts;
+  graphics::TextRenderer *m_textRenderer = nullptr;
+  std::vector<game::ui::TextPart> m_texts; ///< このパネルが持つ全テキスト部品
+  game::ui::TextPart m_background;
+  game::ui::TextPart m_title;
+  game::ui::TextPart m_toggle;
+  std::array<ChapterRowParts, game::utils::kTutorialChapterCount> m_chapters{};
+  game::ui::TextPart m_moreAbove; ///< 縮めた目次で、上に章があることを示す「…」
+  game::ui::TextPart m_moreBelow; ///< 縮めた目次で、下に章があることを示す「…」
+  game::ui::TextPart m_sectionRule; ///< 開いた節の左の細い線
+  game::ui::TextPart m_sectionNumber;
+  game::ui::TextPart m_headline;
+  game::ui::TextPart m_detail;
+  std::array<KeyRowParts, kMaxKeyRows> m_keyRows{};
+  game::ui::TextPart m_lookAt; ///< 「見る場所：ミニマップ [1]」
+  game::ui::TextPart m_hint;
+  game::ui::TextPart m_collapsedLine; ///< 縮めたときの、いますること
+  game::ui::TextPart m_spotlight;
+  game::ui::TextPart m_spotlightTag; ///< 枠の角に付ける「[1]」
 
   game::utils::TutorialGuideContent m_content;
   game::utils::TutorialSpotlight m_spotlightTarget =
       game::utils::TutorialSpotlight::None;
-  std::vector<ecs::Entity> m_placed; ///< いまの内容で表示している部品
+  std::vector<game::ui::TextPart> m_placed; ///< いまの内容で表示している部品
   Rect m_panelRect;  ///< パネル全体（クリックを受ける範囲）
   Rect m_toggleRect; ///< 押すと開閉する範囲
   float m_enterTimer = 0.0f; ///< 内容が替わってからの秒数

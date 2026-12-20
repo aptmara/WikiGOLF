@@ -5,28 +5,16 @@
 
 #include "GameplayControlsPanel.h"
 #include "HudStyles.h"
-#include "../../../core/GameContext.h"
-#include "../../../ecs/World.h"
 #include "../../components/UIText.h"
 #include "../../utils/UIConstants.h"
 
 namespace game::controllers::hud {
-namespace {
 
-void SetTextVisible(ecs::World &world, ecs::Entity entity, bool visible) {
-  auto *text = world.Get<game::components::UIText>(entity);
-  if (!text) {
-    return;
-  }
-  text->visible = visible;
-}
+void GameplayControlsPanel::Initialize(game::ui::UiParts parts) {
+  m_parts.DestroyAll();
+  m_parts = std::move(parts);
 
-} // namespace
-
-void GameplayControlsPanel::Initialize(core::GameContext &ctx) {
-  m_shotButtonBackground = m_entityOwner.Create(ctx.world);
-  auto &background =
-      ctx.world.Add<game::components::UIText>(m_shotButtonBackground);
+  game::components::UIText background;
   background.x = game::ui::kShotBtnX;
   background.y = game::ui::kShotBtnY;
   background.width = game::ui::kShotBtnW;
@@ -39,10 +27,9 @@ void GameplayControlsPanel::Initialize(core::GameContext &ctx) {
   background.style.hasShadow = false;
   background.visible = true;
   background.layer = game::ui::kLayerShotButton;
+  m_shotButtonBackground = m_parts.AddText(background);
 
-  m_shotButtonText = m_entityOwner.Create(ctx.world);
-  auto &buttonText =
-      ctx.world.Add<game::components::UIText>(m_shotButtonText);
+  game::components::UIText buttonText;
   buttonText.text = L"クリックでショット";
   buttonText.x = game::ui::kShotBtnX;
   buttonText.y = game::ui::kShotBtnY + 22.0f;
@@ -58,9 +45,9 @@ void GameplayControlsPanel::Initialize(core::GameContext &ctx) {
   buttonText.style.borderWidth = 0.0f;
   buttonText.visible = true;
   buttonText.layer = game::ui::kLayerShotButton + 1;
+  m_shotButtonText = m_parts.AddText(buttonText);
 
-  m_controlHint = m_entityOwner.Create(ctx.world);
-  auto &hint = ctx.world.Add<game::components::UIText>(m_controlHint);
+  game::components::UIText hint;
   hint.text = L"Q/E クラブ切替   LMB/RMBドラッグ カメラ回転(Shiftで微調整)   ホイール ズーム   中クリック 照準ピン設置   M マップ表示   ESC ポーズ";
   hint.x = game::ui::kControlHintX;
   hint.y = game::ui::kControlHintY;
@@ -73,32 +60,29 @@ void GameplayControlsPanel::Initialize(core::GameContext &ctx) {
   hint.style.bgColor.w = 0.72f;
   hint.visible = true;
   hint.layer = game::ui::kLayerControlHint;
+  m_controlHint = m_parts.AddText(hint);
 }
 
-void GameplayControlsPanel::SetShotPhaseVisible(core::GameContext &ctx,
-                                                bool shotPhase) {
+void GameplayControlsPanel::SetShotPhaseVisible(bool shotPhase) {
   const bool visible = !shotPhase;
-  SetVisible(ctx, visible);
+  SetVisible(visible);
 }
 
-void GameplayControlsPanel::SetVisible(core::GameContext &ctx, bool visible) {
+void GameplayControlsPanel::SetVisible(bool visible) {
   visible = visible && !m_tutorialMode;
-  SetTextVisible(ctx.world, m_shotButtonBackground, visible);
-  SetTextVisible(ctx.world, m_shotButtonText, visible);
-  SetTextVisible(ctx.world, m_controlHint, visible);
+  m_parts.SetVisible(visible);
 }
 
-void GameplayControlsPanel::SetTutorialMode(core::GameContext &ctx,
-                                            bool enabled) {
+void GameplayControlsPanel::SetTutorialMode(bool enabled) {
   m_tutorialMode = enabled;
-  SetVisible(ctx, !enabled);
+  SetVisible(!enabled);
 }
 
-void GameplayControlsPanel::Shutdown(core::GameContext &ctx) {
-  m_entityOwner.DestroyAll(ctx.world);
-  m_shotButtonBackground = UINT32_MAX;
-  m_shotButtonText = UINT32_MAX;
-  m_controlHint = UINT32_MAX;
+void GameplayControlsPanel::Shutdown() {
+  m_parts.DestroyAll();
+  m_shotButtonBackground = {};
+  m_shotButtonText = {};
+  m_controlHint = {};
 }
 
 } // namespace game::controllers::hud

@@ -177,7 +177,7 @@ void TutorialOverlayController::Update(core::GameContext& ctx,
                                        ShotController* shotCtrl,
                                        MinimapController* minimapCtrl,
                                        ecs::Entity skyboxEntity) {
-    m_panel.Update(ctx);
+    m_panel.Update(ctx.input, ctx.dt);
     if (m_step == TutorialStep::Done) return;
 
     if (m_stepClearPending) {
@@ -395,7 +395,7 @@ void TutorialOverlayController::UpdateSpotlight(core::GameContext& ctx,
             target = TutorialSpotlight::None;
         }
     }
-    m_panel.SetSpotlight(ctx, target);
+    m_panel.SetSpotlight(target);
 }
 
 } // namespace game::controllers

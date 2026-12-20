@@ -7,14 +7,9 @@
  *          消えると次のトーストが繰り上がる＝「上から順に消える」演出になる。
 */
 
-#include "../../../ecs/Entity.h"
-#include "../../../ecs/EntityOwner.h"
+#include "../../ui/UiParts.h"
 #include <string>
 #include <vector>
-
-namespace core {
-struct GameContext;
-}
 
 namespace graphics {
 class TextRenderer;
@@ -25,25 +20,27 @@ namespace game::controllers::hud {
 /** @brief 右下スタック型の実績解除トースト通知。*/
 class AchievementToastPanel {
 public:
+  /** @brief トーストの部品を作る入れ物を先に受け取ります。部品はPushToastで作ります。*/
+  void SetParts(game::ui::UiParts parts);
+
   /** @brief 新規解除トーストをスタック最前面へ追加します。*/
-  void PushToast(core::GameContext &ctx, const std::wstring &name,
-                 const std::wstring &description);
+  void PushToast(const std::wstring &name, const std::wstring &description);
 
   /** @brief 毎フレーム呼び出し、位置・明るさ・表示タイマーを更新します。*/
-  void Update(core::GameContext &ctx, float dt);
+  void Update(float dt);
 
   /** @brief 全UI描画パス・シーンオーバーレイの後に呼び出し、
    *         どの要素よりも手前へ直接描画します。*/
-  void Render(core::GameContext &ctx, graphics::TextRenderer &renderer) const;
+  void Render(graphics::TextRenderer &renderer) const;
 
-  /** @brief 生成した全エンティティを破棄します。*/
-  void Shutdown(core::GameContext &ctx);
+  /** @brief 生成した全部品を破棄します。*/
+  void Shutdown();
 
 private:
   struct ToastEntry {
-    ecs::Entity background = UINT32_MAX;
-    ecs::Entity title = UINT32_MAX;
-    ecs::Entity description = UINT32_MAX;
+    game::ui::TextPart background;
+    game::ui::TextPart title;
+    game::ui::TextPart description;
     std::wstring name;
     std::wstring descriptionText;
     float age = 0.0f;         ///< 先頭に立ってからの経過時間
@@ -53,13 +50,13 @@ private:
     float currentBrightness = 1.0f; ///< 補間中の明るさ倍率
   };
 
-  void SpawnEntities(core::GameContext &ctx, ToastEntry &entry);
-  void ApplyVisualState(core::GameContext &ctx, ToastEntry &entry,
-                        float targetY, float targetBrightness, float dt);
-  void DestroyEntry(core::GameContext &ctx, ToastEntry &entry);
+  void SpawnParts(ToastEntry &entry);
+  void ApplyVisualState(ToastEntry &entry, float targetY,
+                        float targetBrightness, float dt);
+  void DestroyEntry(ToastEntry &entry);
 
   std::vector<ToastEntry> m_active;
-  ecs::EntityOwner m_entityOwner;
+  game::ui::UiParts m_parts;
 };
 
 } // namespace game::controllers::hud

@@ -5,8 +5,6 @@
 
 #include "AimDistancePanel.h"
 #include "HudStyles.h"
-#include "../../../core/GameContext.h"
-#include "../../../ecs/World.h"
 #include "../../components/UIImage.h"
 #include "../../components/UIText.h"
 #include "../../utils/UIConstants.h"
@@ -19,6 +17,8 @@ namespace game::controllers::hud {
 
 namespace {
 
+constexpr float kPinLineHeight = 3.0f;
+
 /** @brief バーの塗り色をパワー割合に応じて選びます。*/
 DirectX::XMFLOAT4 FillColorForRatio(float ratio) {
   if (ratio >= 0.75f) {
@@ -30,28 +30,17 @@ DirectX::XMFLOAT4 FillColorForRatio(float ratio) {
   return game::ui::kColorAccent;
 }
 
-void SetTextVisible(ecs::World &world, ecs::Entity entity, bool visible) {
-  if (auto *text = world.Get<game::components::UIText>(entity)) {
-    text->visible = visible;
-  }
-}
-
-void SetImageVisible(ecs::World &world, ecs::Entity entity, bool visible) {
-  if (auto *image = world.Get<game::components::UIImage>(entity)) {
-    image->visible = visible;
-  }
-}
-
 } // namespace
 
-void AimDistancePanel::Initialize(core::GameContext &ctx) {
+void AimDistancePanel::Initialize(game::ui::UiParts parts) {
+  m_parts.DestroyAll();
+  m_parts = std::move(parts);
   const float x = game::ui::kAimGraphX;
   const float y = game::ui::kAimGraphY;
   const float w = game::ui::kAimGraphWidth;
   const float h = game::ui::kAimGraphHeight;
 
-  m_entities.track = m_entityOwner.Create(ctx.world);
-  auto &track = ctx.world.Add<game::components::UIText>(m_entities.track);
+  game::components::UIText track;
   track.x = x;
   track.y = y;
   track.width = w;
@@ -59,9 +48,9 @@ void AimDistancePanel::Initialize(core::GameContext &ctx) {
   ApplySurfaceStyle(track.style, game::ui::kRadiusBar);
   track.visible = false;
   track.layer = game::ui::kLayerShotPanel - 1;
+  m_track = m_parts.AddText(track);
 
-  m_entities.fill = m_entityOwner.Create(ctx.world);
-  auto &fill = ctx.world.Add<game::components::UIText>(m_entities.fill);
+  game::components::UIText fill;
   fill.x = x + 2.0f;
   fill.y = y + h - 2.0f;
   fill.width = w - 4.0f;
@@ -70,9 +59,9 @@ void AimDistancePanel::Initialize(core::GameContext &ctx) {
   fill.style.cornerRadius = game::ui::kRadiusBar * 0.7f;
   fill.visible = false;
   fill.layer = game::ui::kLayerShotPanel;
+  m_fill = m_parts.AddText(fill);
 
-  m_entities.maxLabel = m_entityOwner.Create(ctx.world);
-  auto &maxLabel = ctx.world.Add<game::components::UIText>(m_entities.maxLabel);
+  game::components::UIText maxLabel;
   maxLabel.x = x - 30.0f;
   maxLabel.y = y - 20.0f;
   maxLabel.width = w + 60.0f;
@@ -81,10 +70,9 @@ void AimDistancePanel::Initialize(core::GameContext &ctx) {
   maxLabel.style.align = graphics::TextAlign::Center;
   maxLabel.visible = false;
   maxLabel.layer = game::ui::kLayerShotPanel + 1;
+  m_maxLabel = m_parts.AddText(maxLabel);
 
-  m_entities.valueLabel = m_entityOwner.Create(ctx.world);
-  auto &valueLabel =
-      ctx.world.Add<game::components::UIText>(m_entities.valueLabel);
+  game::components::UIText valueLabel;
   valueLabel.x = x - 30.0f;
   valueLabel.width = w + 60.0f;
   valueLabel.height = 16.0f;
@@ -95,31 +83,30 @@ void AimDistancePanel::Initialize(core::GameContext &ctx) {
   valueLabel.style.shadowColor = {0.0f, 0.0f, 0.0f, 0.5f};
   valueLabel.visible = false;
   valueLabel.layer = game::ui::kLayerShotPanel + 2;
+  m_valueLabel = m_parts.AddText(valueLabel);
 
   // ピン距離の高さを示す横線（バーいっぱいの幅、細い帯）
-  m_entities.pinLine = m_entityOwner.Create(ctx.world);
-  auto &pinLine = ctx.world.Add<game::components::UIText>(m_entities.pinLine);
+  game::components::UIText pinLine;
   pinLine.x = x - 4.0f;
   pinLine.width = w + 8.0f;
-  pinLine.height = 3.0f;
+  pinLine.height = kPinLineHeight;
   pinLine.style.bgColor = game::ui::kColorSpecial;
   pinLine.visible = false;
   pinLine.layer = game::ui::kLayerShotPanel + 1;
+  m_pinLine = m_parts.AddText(pinLine);
 
   // ピンマーカー: 既存の風向き矢印アイコンを横向きに倒して転用し、
   // バーの高さ位置を指す「刺さったピン」の代わりとする。
-  m_entities.pinMarker = m_entityOwner.Create(ctx.world);
-  auto &pinMarker =
-      ctx.world.Add<game::components::UIImage>(m_entities.pinMarker);
-  pinMarker = game::components::UIImage::Create("Assets/textures/ui_wind_arrow.png", 0, 0);
+  game::components::UIImage pinMarker = game::components::UIImage::Create(
+      "Assets/textures/ui_wind_arrow.png", 0, 0);
   pinMarker.width = game::ui::kAimGraphMarkerSize;
   pinMarker.height = game::ui::kAimGraphMarkerSize;
   pinMarker.rotation = -DirectX::XM_PIDIV2; // 左向き = バーを指す
   pinMarker.visible = false;
   pinMarker.layer = game::ui::kLayerShotPanel + 2;
+  m_pinMarker = m_parts.AddImage(pinMarker);
 
-  m_entities.pinLabel = m_entityOwner.Create(ctx.world);
-  auto &pinLabel = ctx.world.Add<game::components::UIText>(m_entities.pinLabel);
+  game::components::UIText pinLabel;
   pinLabel.width = 170.0f; // 距離に加えて高低差・射程外の注記まで入る幅
   pinLabel.height = 16.0f;
   pinLabel.style = graphics::TextStyle::CardLabel();
@@ -127,10 +114,10 @@ void AimDistancePanel::Initialize(core::GameContext &ctx) {
   pinLabel.style.align = graphics::TextAlign::Left;
   pinLabel.visible = false;
   pinLabel.layer = game::ui::kLayerShotPanel + 2;
+  m_pinLabel = m_parts.AddText(pinLabel);
 }
 
-void AimDistancePanel::Update(core::GameContext &ctx,
-                              game::components::ShotState::Phase phase,
+void AimDistancePanel::Update(game::components::ShotState::Phase phase,
                               float currentPower, float confirmedPower,
                               const game::components::AimPinState *aimPin,
                               const ClubUIData &currentClub) {
@@ -143,21 +130,11 @@ void AimDistancePanel::Update(core::GameContext &ctx,
                           (powerPhase || impactPhase) &&
                           currentClub.baseCarryDistance > 0.0f;
 
-  auto setAllVisible = [&](bool visible) {
-    SetTextVisible(ctx.world, m_entities.track, visible);
-    SetTextVisible(ctx.world, m_entities.fill, visible);
-    SetTextVisible(ctx.world, m_entities.maxLabel, visible);
-    SetTextVisible(ctx.world, m_entities.valueLabel, visible);
-    SetTextVisible(ctx.world, m_entities.pinLine, visible);
-    SetImageVisible(ctx.world, m_entities.pinMarker, visible);
-    SetTextVisible(ctx.world, m_entities.pinLabel, visible);
-  };
-
   if (!shouldShow) {
-    setAllVisible(false);
+    m_parts.SetVisible(false);
     return;
   }
-  setAllVisible(true);
+  m_parts.SetVisible(true);
 
   // ImpactTiming中は「強さ決定時のバー」＝確定パワーの高さで静止表示する。
   float ratio = powerPhase ? currentPower : confirmedPower;
@@ -169,35 +146,25 @@ void AimDistancePanel::Update(core::GameContext &ctx,
   const float h = game::ui::kAimGraphHeight;
   const float innerH = h - 4.0f;
 
-  auto *fill = ctx.world.Get<game::components::UIText>(m_entities.fill);
-  auto *maxLabel = ctx.world.Get<game::components::UIText>(m_entities.maxLabel);
-  auto *valueLabel =
-      ctx.world.Get<game::components::UIText>(m_entities.valueLabel);
-  auto *pinLine = ctx.world.Get<game::components::UIText>(m_entities.pinLine);
-  auto *pinMarker =
-      ctx.world.Get<game::components::UIImage>(m_entities.pinMarker);
-  auto *pinLabel = ctx.world.Get<game::components::UIText>(m_entities.pinLabel);
-  if (!fill || !maxLabel || !valueLabel || !pinLine || !pinMarker ||
-      !pinLabel) {
-    return;
-  }
-
   const float fillHeight = innerH * ratio;
-  fill->height = fillHeight;
-  fill->y = y + h - 2.0f - fillHeight;
-  fill->style.bgColor = FillColorForRatio(ratio);
+  const float fillY = y + h - 2.0f - fillHeight;
+  m_fill.Edit([&](game::components::UIText &fill) {
+    fill.height = fillHeight;
+    fill.y = fillY;
+  });
+  m_fill.SetBackgroundColor(FillColorForRatio(ratio));
 
   const int maxYards =
       std::clamp(static_cast<int>(std::round(currentClub.baseCarryDistance)),
                 0, 9999);
-  maxLabel->text = std::format(L"最大 {}y", maxYards);
+  m_maxLabel.SetText(std::format(L"最大 {}y", maxYards));
 
   const int currentYards = std::clamp(
       static_cast<int>(std::round(currentClub.baseCarryDistance * ratio)), 0,
       9999);
-  valueLabel->text = std::format(L"{}y", currentYards);
-  valueLabel->y = fill->y - 20.0f;
-  valueLabel->style.color = FillColorForRatio(ratio);
+  m_valueLabel.SetText(std::format(L"{}y", currentYards));
+  m_valueLabel.SetY(fillY - 20.0f);
+  m_valueLabel.SetColor(FillColorForRatio(ratio));
 
   // ピン位置は「水平距離 ÷ 最大飛距離」ではなく、高低差と風を織り込んで
   // 求めた必要パワー比の高さに出す。打ち上げならバーの上、打ち下ろしなら
@@ -208,11 +175,13 @@ void AimDistancePanel::Update(core::GameContext &ctx,
   const DirectX::XMFLOAT4 pinColor =
       outOfRange ? game::ui::kColorError : game::ui::kColorSpecial;
 
-  pinLine->y = pinY - pinLine->height * 0.5f;
-  pinLine->style.bgColor = pinColor;
+  m_pinLine.SetY(pinY - kPinLineHeight * 0.5f);
+  m_pinLine.SetBackgroundColor(pinColor);
 
-  pinMarker->x = x + w + 6.0f;
-  pinMarker->y = pinY - game::ui::kAimGraphMarkerSize * 0.5f;
+  m_pinMarker.Edit([&](game::components::UIImage &marker) {
+    marker.x = x + w + 6.0f;
+    marker.y = pinY - game::ui::kAimGraphMarkerSize * 0.5f;
+  });
 
   const int pinYards = std::clamp(
       static_cast<int>(std::round(aimPin->distanceFromBall)), 0, 9999);
@@ -227,29 +196,31 @@ void AimDistancePanel::Update(core::GameContext &ctx,
   if (outOfRange) {
     pinText += L" 届かない";
   }
-  pinLabel->text = pinText;
-  pinLabel->style.color = pinColor;
-  pinLabel->x = x + w + 6.0f + game::ui::kAimGraphMarkerSize + 4.0f;
-  pinLabel->y = pinY - 8.0f;
+  m_pinLabel.SetText(pinText);
+  m_pinLabel.SetColor(pinColor);
+  m_pinLabel.Edit([&](game::components::UIText &label) {
+    label.x = x + w + 6.0f + game::ui::kAimGraphMarkerSize + 4.0f;
+    label.y = pinY - 8.0f;
+  });
 }
 
-void AimDistancePanel::SetVisible(core::GameContext &ctx, bool visible) {
+void AimDistancePanel::SetVisible(bool visible) {
   m_manuallyHidden = !visible;
   if (visible) {
     return; // 実際の表示可否は次回Updateの条件判定に委ねる
   }
-  SetTextVisible(ctx.world, m_entities.track, false);
-  SetTextVisible(ctx.world, m_entities.fill, false);
-  SetTextVisible(ctx.world, m_entities.maxLabel, false);
-  SetTextVisible(ctx.world, m_entities.valueLabel, false);
-  SetTextVisible(ctx.world, m_entities.pinLine, false);
-  SetImageVisible(ctx.world, m_entities.pinMarker, false);
-  SetTextVisible(ctx.world, m_entities.pinLabel, false);
+  m_parts.SetVisible(false);
 }
 
-void AimDistancePanel::Shutdown(core::GameContext &ctx) {
-  m_entityOwner.DestroyAll(ctx.world);
-  m_entities = Entities{};
+void AimDistancePanel::Shutdown() {
+  m_parts.DestroyAll();
+  m_track = {};
+  m_fill = {};
+  m_maxLabel = {};
+  m_valueLabel = {};
+  m_pinLine = {};
+  m_pinMarker = {};
+  m_pinLabel = {};
   m_manuallyHidden = false;
 }
 

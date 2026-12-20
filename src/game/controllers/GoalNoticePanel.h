@@ -4,16 +4,11 @@
  * @brief 記事到着の演出中に右上へ出す、ゲーム中と同じ現在地・ゴールの表示
 */
 
-#include "../../ecs/Entity.h"
-#include "../../ecs/EntityOwner.h"
+#include "../ui/UiParts.h"
 #include "../utils/GoalNoticeRules.h"
 #include "hud/CourseInfoPanel.h"
 #include <string>
 #include <vector>
-
-namespace core {
-struct GameContext;
-}
 
 namespace game::controllers {
 
@@ -32,21 +27,25 @@ public:
     std::wstring goalTitle;
   };
 
-  /** @brief UI Entityを生成します。*/
-  void Initialize(core::GameContext &ctx, const Content &content);
+  /**
+   * @brief 右上の表示と、必要なら紙の代わりの幕を作ります。
+   * @param courseInfoParts 右上の現在地・ゴール表示の部品を作る入れ物です。
+   * @param veilParts 紙の代わりの幕を作る入れ物です。
+*/
+  void Initialize(game::ui::UiParts courseInfoParts,
+                  game::ui::UiParts veilParts, const Content &content);
 
   /** @brief 経過時間に合わせて、右上の表示を出し、紙の代わりの幕を薄くします。*/
-  void Update(core::GameContext &ctx, float elapsed,
-              const utils::ArticleArrivalTiming &timing);
+  void Update(float elapsed, const utils::ArticleArrivalTiming &timing);
 
-  /** @brief 生成したEntityをすべて破棄します。*/
-  void Shutdown(core::GameContext &ctx);
+  /** @brief 生成した部品をすべて破棄します。*/
+  void Shutdown();
 
 private:
   hud::CourseInfoPanel m_courseInfo;
   float m_courseInfoOpacity = 1.0f; ///< 右上のゴール表示の不透明度
-  ecs::EntityOwner m_entityOwner;
-  ecs::Entity m_veil = UINT32_MAX;
+  game::ui::UiParts m_veilParts;
+  game::ui::TextPart m_veil;
 };
 
 } // namespace game::controllers

@@ -4,10 +4,6 @@
 */
 
 #include "ShotGaugePanel.h"
-#include "ShotGaugePanelInternals.h"
-#include "../../../core/GameContext.h"
-#include "../../../ecs/World.h"
-#include "../../components/UIText.h"
 
 
 namespace game::controllers::hud {
@@ -21,59 +17,50 @@ void ShotGaugePanel::ResetTimers() {
   m_resultElapsed = 0.0f;
 }
 
-void ShotGaugePanel::Reset(core::GameContext &ctx) {
-  UpdateJudge(ctx, L"", {1.0f, 1.0f, 1.0f, 1.0f});
-  auto *gauge =
-      ctx.world.Get<game::components::UIBarGauge>(m_entities.gauge);
-  if (gauge) {
-    gauge->value = 0.0f;
-    gauge->markerValue = 0.0f;
-    gauge->isVisible = false;
-    gauge->mode = game::components::UIBarGaugeMode::Power;
-    gauge->showImpactZones = false;
-    gauge->showAimPinMarker = false;
-    gauge->aimPinValue = 0.0f;
-    gauge->resultActive = false;
-    gauge->confirmElapsed = 99.0f;
-    gauge->opacity = 1.0f;
-  }
+void ShotGaugePanel::Reset() {
+  UpdateJudge(L"", {1.0f, 1.0f, 1.0f, 1.0f});
+  m_gauge.Edit([](game::components::UIBarGauge &gauge) {
+    gauge.value = 0.0f;
+    gauge.markerValue = 0.0f;
+    gauge.isVisible = false;
+    gauge.mode = game::components::UIBarGaugeMode::Power;
+    gauge.showImpactZones = false;
+    gauge.showAimPinMarker = false;
+    gauge.aimPinValue = 0.0f;
+    gauge.resultActive = false;
+    gauge.confirmElapsed = 99.0f;
+    gauge.opacity = 1.0f;
+  });
   ResetTimers();
   m_previousPhase = game::components::ShotState::Phase::Idle;
 }
 
-void ShotGaugePanel::SetGaugeVisible(core::GameContext &ctx, bool visible) {
-  auto *gauge =
-      ctx.world.Get<game::components::UIBarGauge>(m_entities.gauge);
-  if (gauge) {
-    gauge->isVisible = visible;
-  }
+void ShotGaugePanel::SetGaugeVisible(bool visible) {
+  m_gauge.SetVisible(visible);
 }
 
-void ShotGaugePanel::SetImpactZonesVisible(core::GameContext &ctx,
-                                           bool visible) {
-  auto *gauge =
-      ctx.world.Get<game::components::UIBarGauge>(m_entities.gauge);
-  if (gauge) {
-    gauge->showImpactZones = visible;
-  }
+void ShotGaugePanel::SetImpactZonesVisible(bool visible) {
+  m_gauge.Edit([&](game::components::UIBarGauge &gauge) {
+    gauge.showImpactZones = visible;
+  });
 }
 
-void ShotGaugePanel::SetVisible(core::GameContext &ctx, bool visible) {
+void ShotGaugePanel::SetVisible(bool visible) {
   if (visible) {
     return;
   }
   // 残っている結果表示を止めないと、次の更新でゲージが再表示されてしまう。
   m_resultActive = false;
-  SetGaugeVisible(ctx, false);
-  shot_gauge_detail::SetTextVisible(ctx.world, m_entities.judge, false);
+  SetGaugeVisible(false);
+  m_judge.SetVisible(false);
 }
 
-void ShotGaugePanel::Shutdown(core::GameContext &ctx) {
-  m_entityOwner.DestroyAll(ctx.world);
-  m_entities = Entities{};
+void ShotGaugePanel::Shutdown() {
+  m_parts.DestroyAll();
+  m_gauge = {};
+  m_judge = {};
   ResetTimers();
   m_previousPhase = game::components::ShotState::Phase::Idle;
 }
 
 } // namespace game::controllers::hud
-

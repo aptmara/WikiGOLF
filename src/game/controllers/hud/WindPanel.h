@@ -4,14 +4,9 @@
  * @brief 風速とカメラ相対の風向きを表示するHUDパネル
 */
 
-#include "../../../ecs/Entity.h"
-#include "../../../ecs/EntityOwner.h"
 #include "../../components/WikiComponents.h"
+#include "../../ui/UiParts.h"
 #include <DirectXMath.h>
-
-namespace core {
-struct GameContext;
-}
 
 namespace game::controllers::hud {
 
@@ -20,38 +15,38 @@ namespace game::controllers::hud {
 */
 class WindPanel {
 public:
-  /** @brief 風情報を構成するUI Entityを生成します。*/
-  void Initialize(core::GameContext &ctx);
+  /** @brief 受け取った入れ物に風情報を構成する部品を作ります。*/
+  void Initialize(game::ui::UiParts parts);
 
   /**
    * @brief 風速とカメラ相対方向を表示へ反映します。
-   * @param ctx ゲーム全体の共有コンテキストです。
    * @param elapsedTime HUD開始からの経過時間です。
    * @param windSpeed 風速です。
    * @param windDirection ワールド座標上の風向きです。
    * @param cameraYaw カメラのヨー角です。
+   * @param terrain ボールが乗っている地形です。
 */
-  void Update(core::GameContext &ctx, float elapsedTime, float windSpeed,
+  void Update(float elapsedTime, float windSpeed,
               const DirectX::XMFLOAT2 &windDirection, float cameraYaw,
               game::components::TerrainMaterial terrain);
 
   /** @brief パネル全体の表示状態を変更します。*/
-  void SetVisible(core::GameContext &ctx, bool visible);
+  void SetVisible(bool visible);
 
   /** @brief パネル全体へフェード透明度を適用します。*/
-  void SetOpacity(core::GameContext &ctx, float opacity);
+  void SetOpacity(float opacity);
 
-  /** @brief パネルが生成したすべてのEntityを破棄します。*/
-  void Shutdown(core::GameContext &ctx);
+  /** @brief パネルが生成したすべての部品を破棄します。*/
+  void Shutdown();
 
 private:
-  ecs::Entity m_background = UINT32_MAX;
-  ecs::Entity m_surfaceTexture = UINT32_MAX;
-  ecs::Entity m_label = UINT32_MAX;
-  ecs::Entity m_value = UINT32_MAX;
-  ecs::Entity m_directionAndUnit = UINT32_MAX;
-  ecs::Entity m_rule = UINT32_MAX;
-  ecs::EntityOwner m_entityOwner;
+  game::ui::UiParts m_parts;
+  game::ui::TextPart m_background;
+  game::ui::ImagePart m_surfaceTexture;
+  game::ui::TextPart m_label;
+  game::ui::TextPart m_value;
+  game::ui::TextPart m_directionAndUnit;
+  game::ui::TextPart m_rule;
 };
 
 } // namespace game::controllers::hud

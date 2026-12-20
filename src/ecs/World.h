@@ -185,6 +185,15 @@ public:
         return View<Ts...>(GetPool<Ts>()...);
     }
 
+    /**
+     * @brief コンポーネントプールを取得する（まだ作られていなければnullptr）
+     * @details EntitiesWith など、型を限定した読み書き窓口の生成に使う。
+     */
+    template<typename T>
+    ComponentPool<T>* FindPool() {
+        return GetPool<T>();
+    }
+
     // 統計情報 (ヘルスチェック)
 
     void DumpStatistics() const {

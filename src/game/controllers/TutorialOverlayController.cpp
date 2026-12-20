@@ -58,14 +58,14 @@ void TutorialOverlayController::Initialize(core::GameContext& ctx) {
         shotState->impactGaugeSpeed = 0.9f;
     }
 
-    m_panel.Initialize(ctx);
+    m_panel.Initialize(game::ui::UiParts(ctx.world), ctx.textRenderer);
     UpdateUI(ctx);
 }
 
 void TutorialOverlayController::SetVisible(core::GameContext& ctx,
                                            bool visible) {
     m_visible = visible;
-    m_panel.SetVisible(ctx, visible);
+    m_panel.SetVisible(visible);
 }
 
 // -------------------------------------------------------
@@ -82,7 +82,7 @@ void TutorialOverlayController::Shutdown(core::GameContext& ctx) {
         shotState->impactGaugeSpeed = 1.0f;
     }
 
-    m_panel.Shutdown(ctx);
+    m_panel.Shutdown();
 }
 
 // -------------------------------------------------------

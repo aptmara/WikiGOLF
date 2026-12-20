@@ -995,6 +995,7 @@ add_executable(test_wiki_golf_hud_lifecycle
     src/game/controllers/hud/ShotGaugePanelUpdate.cpp
     src/game/controllers/hud/ShotGaugePanelVisibility.cpp
     src/game/controllers/hud/WindPanel.cpp
+    src/game/ui/UiParts.cpp
     # ClubSelectionPanel がクラブ名の幅を測るため
     src/graphics/TextRenderer.cpp
     src/graphics/TextRendererImage.cpp
@@ -1008,6 +1009,19 @@ if(MSVC)
     target_compile_options(test_wiki_golf_hud_lifecycle PRIVATE /utf-8 /Zc:__cplusplus)
 endif()
 add_test(NAME wiki_golf_hud_lifecycle COMMAND test_wiki_golf_hud_lifecycle)
+
+# HUDパネルが使う文字・画像・ゲージ部品の作成・書き換え・破棄
+add_executable(test_ui_parts
+    test_ui_parts.cpp
+    src/game/ui/UiParts.cpp)
+target_precompile_headers(test_ui_parts REUSE_FROM wikigolf_pch)
+target_include_directories(test_ui_parts PRIVATE src)
+target_link_libraries(test_ui_parts PRIVATE wikigolf_common)
+if(MSVC)
+    target_compile_definitions(test_ui_parts PRIVATE -DUNICODE -D_UNICODE -DNOMINMAX -DWIN32_LEAN_AND_MEAN)
+    target_compile_options(test_ui_parts PRIVATE /utf-8 /Zc:__cplusplus)
+endif()
+add_test(NAME ui_parts COMMAND test_ui_parts)
 
 add_executable(test_wiki_page_layout
     test_wiki_page_layout.cpp
@@ -1086,6 +1100,63 @@ if(MSVC)
     target_compile_options(test_physics_system_rules PRIVATE /utf-8 /Zc:__cplusplus)
 endif()
 add_test(NAME physics_system_rules COMMAND test_physics_system_rules)
+
+add_executable(test_run_system test_run_system.cpp)
+target_precompile_headers(test_run_system REUSE_FROM wikigolf_pch)
+target_include_directories(test_run_system PRIVATE src)
+target_link_libraries(test_run_system PRIVATE wikigolf_common)
+if(MSVC)
+    target_compile_definitions(test_run_system PRIVATE -DUNICODE -D_UNICODE -DNOMINMAX -DWIN32_LEAN_AND_MEAN)
+    target_compile_options(test_run_system PRIVATE /utf-8 /Zc:__cplusplus)
+endif()
+add_test(NAME run_system COMMAND test_run_system)
+
+# 物理は音・演出・実績へ依存しないため、物理本体のソースだけでリンクできる
+add_executable(test_physics_events
+    test_physics_events.cpp
+    src/game/systems/PhysicsSystem.cpp
+    src/game/systems/PhysicsSystemCollision.cpp
+    src/game/systems/PhysicsSystemSimulation.cpp
+    src/game/systems/PhysicsSystemSpatial.cpp
+    src/game/systems/PhysicsSystemStaticCollision.cpp
+    src/core/Profiler.cpp
+    src/core/ProfilerMetrics.cpp
+    src/core/ProfilerReports.cpp)
+target_precompile_headers(test_physics_events REUSE_FROM wikigolf_pch)
+target_include_directories(test_physics_events PRIVATE src)
+target_link_libraries(test_physics_events PRIVATE psapi wikigolf_common)
+if(MSVC)
+    target_compile_definitions(test_physics_events PRIVATE -DUNICODE -D_UNICODE -DNOMINMAX -DWIN32_LEAN_AND_MEAN)
+    target_compile_options(test_physics_events PRIVATE /utf-8 /Zc:__cplusplus)
+endif()
+add_test(NAME physics_events COMMAND test_physics_events)
+
+# 音や演出を決める規則は副作用がないため、AudioSystem などをリンクせずにテストできる
+add_executable(test_ball_reactions
+    test_ball_reactions.cpp
+    src/game/systems/BallReactionRules.cpp)
+target_precompile_headers(test_ball_reactions REUSE_FROM wikigolf_pch)
+target_include_directories(test_ball_reactions PRIVATE src)
+if(MSVC)
+    target_compile_definitions(test_ball_reactions PRIVATE -DUNICODE -D_UNICODE -DNOMINMAX -DWIN32_LEAN_AND_MEAN)
+    target_compile_options(test_ball_reactions PRIVATE /utf-8 /Zc:__cplusplus)
+endif()
+add_test(NAME ball_reactions COMMAND test_ball_reactions)
+
+# 入力とゲージの進行は音・HUD・実績に依存しないため、ShotController 本体と入力だけでリンクできる
+add_executable(test_shot_controller
+    test_shot_controller.cpp
+    src/game/controllers/ShotController.cpp
+    src/game/controllers/ShotFeedbackRules.cpp
+    src/core/Input.cpp
+    src/core/Logger.cpp)
+target_precompile_headers(test_shot_controller REUSE_FROM wikigolf_pch)
+target_include_directories(test_shot_controller PRIVATE src)
+if(MSVC)
+    target_compile_definitions(test_shot_controller PRIVATE -DUNICODE -D_UNICODE -DNOMINMAX -DWIN32_LEAN_AND_MEAN)
+    target_compile_options(test_shot_controller PRIVATE /utf-8 /Zc:__cplusplus)
+endif()
+add_test(NAME shot_controller COMMAND test_shot_controller)
 
 add_executable(test_graphics_device_settings test_graphics_device_settings.cpp)
 target_precompile_headers(test_graphics_device_settings REUSE_FROM wikigolf_pch)

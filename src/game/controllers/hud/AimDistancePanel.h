@@ -13,20 +13,15 @@
 */
 
 #include "ClubSelectionPanel.h"
-#include "../../../ecs/Entity.h"
-#include "../../../ecs/EntityOwner.h"
 #include "../../components/WikiComponents.h"
-
-namespace core {
-struct GameContext;
-}
+#include "../../ui/UiParts.h"
 
 namespace game::controllers::hud {
 
 class AimDistancePanel {
 public:
-  /** @brief バー・ラベル・ピンマーカーのEntityを生成します。*/
-  void Initialize(core::GameContext &ctx);
+  /** @brief 受け取った入れ物にバー・ラベル・ピンマーカーを作ります。*/
+  void Initialize(game::ui::UiParts parts);
 
   /**
    * @brief 現在のショット状態に合わせて表示を更新します。
@@ -36,30 +31,25 @@ public:
    * @param aimPin 設置中のエイムピン状態（nullptrまたはactive=falseなら非表示）
    * @param currentClub 現在選択中クラブの表示用データ
 */
-  void Update(core::GameContext &ctx, game::components::ShotState::Phase phase,
-              float currentPower, float confirmedPower,
-              const game::components::AimPinState *aimPin,
+  void Update(game::components::ShotState::Phase phase, float currentPower,
+              float confirmedPower, const game::components::AimPinState *aimPin,
               const ClubUIData &currentClub);
 
   /** @brief パネル全体の表示状態を変更します。*/
-  void SetVisible(core::GameContext &ctx, bool visible);
+  void SetVisible(bool visible);
 
-  /** @brief 生成したすべてのEntityを破棄します。*/
-  void Shutdown(core::GameContext &ctx);
+  /** @brief 生成したすべての部品を破棄します。*/
+  void Shutdown();
 
 private:
-  struct Entities {
-    ecs::Entity track = UINT32_MAX;      ///< バー背景（枠）
-    ecs::Entity fill = UINT32_MAX;       ///< 現在のパワー位置までの塗り
-    ecs::Entity maxLabel = UINT32_MAX;   ///< 上端: クラブの最大飛距離
-    ecs::Entity valueLabel = UINT32_MAX; ///< 塗り上端に追従する現在距離
-    ecs::Entity pinLine = UINT32_MAX;    ///< ピン距離の高さを示す横線
-    ecs::Entity pinMarker = UINT32_MAX;  ///< バー右のピン形マーカー（画像）
-    ecs::Entity pinLabel = UINT32_MAX;   ///< ピンまでの距離テキスト
-  };
-
-  Entities m_entities;
-  ecs::EntityOwner m_entityOwner;
+  game::ui::UiParts m_parts;
+  game::ui::TextPart m_track;       ///< バー背景（枠）
+  game::ui::TextPart m_fill;        ///< 現在のパワー位置までの塗り
+  game::ui::TextPart m_maxLabel;    ///< 上端: クラブの最大飛距離
+  game::ui::TextPart m_valueLabel;  ///< 塗り上端に追従する現在距離
+  game::ui::TextPart m_pinLine;     ///< ピン距離の高さを示す横線
+  game::ui::ImagePart m_pinMarker;  ///< バー右のピン形マーカー（画像）
+  game::ui::TextPart m_pinLabel;    ///< ピンまでの距離テキスト
   bool m_manuallyHidden = false; ///< SetVisible(false)中はUpdateでも表示しない
 };
 

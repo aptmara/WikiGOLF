@@ -82,7 +82,7 @@ void WikiGolfScene::UpdateHudAndEffects(
                 m_tutorialOverlay->GetPresentationPolicy();
         }
         m_hud->SetTutorialPresentation(
-            ctx, m_isTutorial, tutorialPresentation.courseInfo,
+            m_isTutorial, tutorialPresentation.courseInfo,
             tutorialPresentation.club, tutorialPresentation.minimap);
         float currentPower = shot.powerGaugePos;
         if (shot.phase == game::components::ShotState::Phase::ImpactTiming || shot.confirmedPower > 0.0f) {
@@ -144,7 +144,7 @@ void WikiGolfScene::UpdateHudAndEffects(
           }
           const auto* aimPin =
               ctx.world.GetGlobal<game::components::AimPinState>();
-          m_hud->Update(ctx, hudDt, state,
+          m_hud->Update(hudDt, state,
                           shot.phase, shot.swingCommitted,
                           currentPower, shot.confirmedPower,
                           shot.confirmedImpact, shot.impactPerfectCenter,
@@ -158,11 +158,11 @@ void WikiGolfScene::UpdateHudAndEffects(
         // HUDへのパワーゲージ更新
         if (shot.phase == game::components::ShotState::Phase::PowerCharging ||
             shot.phase == game::components::ShotState::Phase::ImpactTiming) {
-            m_hud->UpdatePowerGauge(ctx, currentPower, currentImpact, 0.0f, 1.0f);
+            m_hud->UpdatePowerGauge(currentPower, currentImpact, 0.0f, 1.0f);
         }
 
         // 通常時 <-> ショット時 UI 切り替え
-        m_hud->SetShotPhaseUIVisible(ctx, isShotPhase);
+        m_hud->SetShotPhaseUIVisible(isShotPhase);
         if (m_minimapController) {
             const float opacity = m_hud->GetNormalHudOpacity();
             const bool tutorialAllowsMinimap =

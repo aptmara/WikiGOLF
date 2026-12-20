@@ -425,7 +425,7 @@ void WikiGolfScene::TransitionToPage(core::GameContext &ctx,
     shot->Reset();
   }
   if (m_hud) {
-    m_hud->ResetShotUI(ctx);
+    m_hud->ResetShotUI();
   }
 
   // ページ移動時間進行 (2時間)
@@ -444,7 +444,7 @@ void WikiGolfScene::TransitionToPage(core::GameContext &ctx,
   if (m_transitionController && m_pageLoader) {
     m_phase = ScenePhase::Transitioning;
     // ロード中は地球儀のみ表示するためHUD/ミニマップを非表示
-    if (m_hud) m_hud->SetVisible(ctx, false);
+    if (m_hud) m_hud->SetVisible(false);
     if (m_minimapController) m_minimapController->SetVisible(ctx, false);
     if (m_tutorialOverlay) m_tutorialOverlay->SetVisible(ctx, false);
     // 遷移中は更新が呼ばれなくなるため、予測表示もここで消しておく
@@ -563,7 +563,7 @@ void WikiGolfScene::OnExit(core::GameContext &ctx) {
 
   // HUDは生成元でEntityを破棄し、再入場時に状態を持ち越さない。
   if (m_hud) {
-    m_hud->Shutdown(ctx);
+    m_hud->Shutdown();
   }
 
   if (m_minimapController) {

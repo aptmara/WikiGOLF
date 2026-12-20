@@ -4,7 +4,6 @@
  * @brief ゲーム画面のHUD表示要素を管理するクラス
 */
 
-#include "../../core/GameContext.h"
 #include "../components/WikiComponents.h"
 #include "../../graphics/TextStyle.h"
 #include "hud/CourseInfoPanel.h"
@@ -16,20 +15,27 @@
 #include <vector>
 #include <string>
 
+namespace ecs {
+class World;
+}
+
+namespace graphics {
+class TextRenderer;
+}
+
 namespace game::controllers {
 
 class WikiGolfHUD {
 public:
     /**
-     * @brief HUD用の初期化処理を行います。
+     * @brief HUD用の初期化処理を行います。パネルごとの部品を作るためにWorldを受け取ります。
+     * @param world 部品のエンティティを作るWorldです。
+     * @param textRenderer クラブ名の文字の高さを測る描画器です。nullptrなら測りません。
 */
-    void Initialize(core::GameContext& ctx);
+    void Initialize(ecs::World& world, graphics::TextRenderer* textRenderer);
 
-    /**
-     * @brief HUDが生成したすべてのEntityを破棄し、内部状態を初期化します。
-     * @param ctx ゲーム全体の共有コンテキストです。
-*/
-    void Shutdown(core::GameContext& ctx);
+    /** @brief HUDが生成したすべての部品を破棄し、内部状態を初期化します。*/
+    void Shutdown();
 
     /**
      * @brief 毎フレーム更新
@@ -38,7 +44,7 @@ public:
      * @param impactCenter インパクトゲージの「パーフェクト」中心位置 (0.0〜1.0)
      * @param aimPin 設置中のエイムピン状態（nullptrまたはactive=falseなら非表示）
 */
-    void Update(core::GameContext& ctx, float dt,
+    void Update(float dt,
                 const game::components::GolfGameState& state,
                 game::components::ShotState::Phase shotPhase,
                 bool swingCommitted,
@@ -53,39 +59,39 @@ public:
     /**
      * @brief パワーゲージの値を更新します。
 */
-    void UpdatePowerGauge(core::GameContext& ctx, float fillValue, float markerValue, float minPower, float maxPower);
+    void UpdatePowerGauge(float fillValue, float markerValue, float minPower, float maxPower);
 
     /**
      * @brief 打球判定結果を表示します。
 */
-    void UpdateJudge(core::GameContext& ctx, const std::wstring& text, const DirectX::XMFLOAT4& color);
+    void UpdateJudge(const std::wstring& text, const DirectX::XMFLOAT4& color);
 
     /**
      * @brief ショット関連のUI表示をリセットします。
 */
-    void ResetShotUI(core::GameContext& ctx);
+    void ResetShotUI();
 
     /**
      * @brief ゲージUIの表示・非表示を切り替えます。
 */
-    void SetGaugeVisible(core::GameContext& ctx, bool visible);
+    void SetGaugeVisible(bool visible);
 
     /**
      * @brief インパクトゾーンの表示・非表示を切り替えます。
 */
-    void SetImpactZonesVisible(core::GameContext& ctx, bool visible);
+    void SetImpactZonesVisible(bool visible);
 
     /** @brief 通常時 (Idle) <-> ショット時の UI 切り替え*/
-    void SetShotPhaseUIVisible(core::GameContext& ctx, bool shotPhase);
+    void SetShotPhaseUIVisible(bool shotPhase);
 
     /**
      * @brief HUD全体の表示/非表示を切り替える（ロード中は非表示にするため）
      * @param visible true=表示, false=非表示
 */
-    void SetVisible(core::GameContext& ctx, bool visible);
+    void SetVisible(bool visible);
 
     /** @brief チュートリアル中に、その時点で関係する通常HUDだけを表示します。*/
-    void SetTutorialPresentation(core::GameContext& ctx, bool enabled,
+    void SetTutorialPresentation(bool enabled,
                                  bool showCourseInfo,
                                  bool showClubSelection,
                                  bool showMinimapDecoration);
@@ -102,15 +108,15 @@ public:
 
 private:
     void UpdateNormalHudTransition(
-        core::GameContext& ctx, float dt,
-        game::components::ShotState::Phase shotPhase);
-    void ApplyNormalHudOpacity(core::GameContext& ctx);
+        float dt, game::components::ShotState::Phase shotPhase);
+    void ApplyNormalHudOpacity();
 
     hud::CourseInfoPanel m_courseInfoPanel;
     hud::ClubSelectionPanel m_clubSelectionPanel;
     hud::MinimapDecorationPanel m_minimapDecorationPanel;
     hud::ShotGaugePanel m_shotGaugePanel;
     hud::WindPanel m_windPanel;
+    graphics::TextRenderer* m_textRenderer = nullptr;
 
     float m_elapsedTime = 0.0f;
     float m_normalHudOpacity = 1.0f;

@@ -30,7 +30,7 @@ void TutorialOverlayController::UpdateUI(core::GameContext& ctx) {
 
     const auto content = game::utils::BuildTutorialGuideContent(state);
     m_spotlight = content.spotlight;
-    m_panel.SetContent(ctx, content);
+    m_panel.SetContent(content);
 }
 
 const std::vector<TutorialOverlayController::EventCameraTarget>&
@@ -45,14 +45,14 @@ void TutorialOverlayController::TriggerStepClear(core::GameContext& ctx,
                                                  bool achieved) {
     if (m_stepClearPending) return;
     m_stepClearPending = true;
-    m_panel.SetSpotlight(ctx, game::utils::TutorialSpotlight::None);
+    m_panel.SetSpotlight(game::utils::TutorialSpotlight::None);
     if (!achieved) {
         // Enterで送ったときは待たせない。
         m_stepClearTimer = hud::TutorialGuidePanel::kStepClearSeconds;
         return;
     }
     m_stepClearTimer = 0.0f;
-    m_panel.PlayStepClear(ctx);
+    m_panel.PlayStepClear();
     // 打球音と聞き分けられるよう、高めの音程で短く鳴らす。
     if (ctx.audio) ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", game::sound_volume::kTutorialStepClear, 0.6f);
 }

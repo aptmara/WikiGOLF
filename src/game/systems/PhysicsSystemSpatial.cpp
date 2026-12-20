@@ -32,16 +32,16 @@ void HoleSpatialGrid::Build(const std::vector<HoleInfo> &source) {
   }
 }
 
-void StaticBodySpatialGrid::Build(ecs::World &world,
+void StaticBodySpatialGrid::Build(const PhysicsBodies &bodyAccess,
                                   const std::vector<ecs::Entity> &source) {
   bodies = source;
   cells.clear();
   cells.reserve(source.size() * 2 + 1);
   for (uint32_t index = 0; index < static_cast<uint32_t>(source.size());
        ++index) {
-    auto *transform = world.Get<Transform>(source[index]);
-    auto *rigidBody = world.Get<RigidBody>(source[index]);
-    auto *collider = world.Get<Collider>(source[index]);
+    auto *transform = bodyAccess.Get<Transform>(source[index]);
+    auto *rigidBody = bodyAccess.Get<RigidBody>(source[index]);
+    auto *collider = bodyAccess.Get<Collider>(source[index]);
     if (!transform || !rigidBody || !rigidBody->isStatic || !collider ||
         collider->type != ColliderType::Box) {
       continue;

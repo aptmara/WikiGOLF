@@ -260,7 +260,8 @@ private:
 
   /** @brief クラブが最下点に達したタイミングでボールを発射します。*/
   void LaunchPendingShot(core::GameContext &ctx,
-                         const game::components::ShotState &shot, float dt);
+                         game::components::GolfGameState &state,
+                         game::components::ShotState &shot, float dt);
 
   /** @brief クラブのアニメーションを更新します。*/
   void UpdateClubAnimation(core::GameContext &ctx, float dt);

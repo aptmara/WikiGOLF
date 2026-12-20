@@ -134,7 +134,7 @@ bool WikiGolfScene::CheckCupIn(core::GameContext &ctx) {
         state->isBallGrounded = true;
         state->canShoot = true;
         if (auto* shot = ctx.world.GetGlobal<ShotState>()) shot->Reset();
-        if (m_hud) m_hud->ResetShotUI(ctx);
+        if (m_hud) m_hud->ResetShotUI();
         if (m_aimPinController) m_aimPinController->ClearPin(ctx);
         if (m_cameraController) {
           m_cameraController->ResetForTransition(scene_detail::kFieldScale);
@@ -374,7 +374,7 @@ void WikiGolfScene::BeginCupInCelebration(core::GameContext &ctx,
   m_pendingLaunchTimer = -1.0f;
 
   // 演出を見せるためHUD類は隠す（遷移完了時/リザルトで元に戻る）
-  if (m_hud) m_hud->SetVisible(ctx, false);
+  if (m_hud) m_hud->SetVisible(false);
   if (m_minimapController) m_minimapController->SetVisible(ctx, false);
   m_slopeVisualization.ForceHide(ctx);
   if (m_shotGuide) m_shotGuide->Hide(ctx);

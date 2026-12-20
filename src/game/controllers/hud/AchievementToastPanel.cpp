@@ -4,8 +4,6 @@
 */
 
 #include "AchievementToastPanel.h"
-#include "../../../core/GameContext.h"
-#include "../../../ecs/World.h"
 #include "../../../graphics/TextRenderer.h"
 #include "../../components/UIText.h"
 #include "../../../core/ScreenConstants.h"
@@ -46,22 +44,25 @@ float LerpTo(float current, float target, float speed, float dt) {
 
 } // namespace
 
-void AchievementToastPanel::PushToast(core::GameContext &ctx,
-                                      const std::wstring &name,
+void AchievementToastPanel::SetParts(game::ui::UiParts parts) {
+  m_parts.DestroyAll();
+  m_active.clear();
+  m_parts = std::move(parts);
+}
+
+void AchievementToastPanel::PushToast(const std::wstring &name,
                                       const std::wstring &description) {
   ToastEntry entry;
   entry.name = name;
   entry.descriptionText = description;
   entry.currentY = kBaseY + 24.0f; // 画面下から滑り上がるように初期配置
   entry.currentBrightness = 1.0f;
-  SpawnEntities(ctx, entry);
+  SpawnParts(entry);
   m_active.insert(m_active.begin(), std::move(entry));
 }
 
-void AchievementToastPanel::SpawnEntities(core::GameContext &ctx,
-                                          ToastEntry &entry) {
-  entry.background = m_entityOwner.Create(ctx.world);
-  auto &background = ctx.world.Add<game::components::UIText>(entry.background);
+void AchievementToastPanel::SpawnParts(ToastEntry &entry) {
+  game::components::UIText background;
   background.x = kBaseX;
   background.y = entry.currentY;
   background.width = kPanelWidth;
@@ -72,9 +73,9 @@ void AchievementToastPanel::SpawnEntities(core::GameContext &ctx,
   background.style.cornerRadius = 10.0f;
   background.visible = false; // Render()で個別に描画するため通常パスからは隠す
   background.layer = kLayerAchievementToast;
+  entry.background = m_parts.AddText(background);
 
-  entry.title = m_entityOwner.Create(ctx.world);
-  auto &title = ctx.world.Add<game::components::UIText>(entry.title);
+  game::components::UIText title;
   title.text = L"実績解除: " + entry.name;
   title.x = kBaseX + 14.0f;
   title.y = entry.currentY + 8.0f;
@@ -85,9 +86,9 @@ void AchievementToastPanel::SpawnEntities(core::GameContext &ctx,
   title.style.color = {1.0f, 0.9f, 0.55f, 1.0f};
   title.visible = false; // Render()で個別に描画するため通常パスからは隠す
   title.layer = kLayerAchievementToast + 1;
+  entry.title = m_parts.AddText(title);
 
-  entry.description = m_entityOwner.Create(ctx.world);
-  auto &description = ctx.world.Add<game::components::UIText>(entry.description);
+  game::components::UIText description;
   description.text = entry.descriptionText;
   description.x = kBaseX + 14.0f;
   description.y = entry.currentY + 34.0f;
@@ -98,46 +99,47 @@ void AchievementToastPanel::SpawnEntities(core::GameContext &ctx,
   description.style.color = {0.88f, 0.9f, 0.95f, 1.0f};
   description.visible = false; // Render()で個別に描画するため通常パスからは隠す
   description.layer = kLayerAchievementToast + 1;
+  entry.description = m_parts.AddText(description);
 }
 
-void AchievementToastPanel::ApplyVisualState(core::GameContext &ctx,
-                                              ToastEntry &entry,
-                                              float targetY,
-                                              float targetBrightness,
-                                              float dt) {
+void AchievementToastPanel::ApplyVisualState(ToastEntry &entry, float targetY,
+                                             float targetBrightness,
+                                             float dt) {
   entry.currentY = LerpTo(entry.currentY, targetY, kPositionLerpSpeed, dt);
   entry.currentBrightness =
       LerpTo(entry.currentBrightness, targetBrightness, kBrightnessLerpSpeed, dt);
 
   const float alpha = entry.fadingOut ? (1.0f - entry.fadeProgress) : 1.0f;
 
-  if (auto *background =
-          ctx.world.Get<game::components::UIText>(entry.background)) {
-    background->y = entry.currentY;
-    const DirectX::XMFLOAT4 baseBg = {0.03f, 0.07f, 0.13f, 0.95f};
-    background->style.bgColor = ScaleRgb(baseBg, entry.currentBrightness);
-    background->style.bgColor.w = baseBg.w * alpha;
-    const DirectX::XMFLOAT4 baseBorder = {0.82f, 0.68f, 0.28f, 1.0f};
-    background->style.borderColor =
-        ScaleRgb(baseBorder, entry.currentBrightness);
-    background->style.borderColor.w = alpha;
-  }
-  if (auto *title = ctx.world.Get<game::components::UIText>(entry.title)) {
-    title->y = entry.currentY + 8.0f;
-    const DirectX::XMFLOAT4 baseColor = {1.0f, 0.9f, 0.55f, 1.0f};
-    title->style.color = ScaleRgb(baseColor, entry.currentBrightness);
-    title->style.color.w = alpha;
-  }
-  if (auto *description =
-          ctx.world.Get<game::components::UIText>(entry.description)) {
-    description->y = entry.currentY + 34.0f;
-    const DirectX::XMFLOAT4 baseColor = {0.88f, 0.9f, 0.95f, 1.0f};
-    description->style.color = ScaleRgb(baseColor, entry.currentBrightness);
-    description->style.color.w = alpha;
-  }
+  entry.background.SetY(entry.currentY);
+  const DirectX::XMFLOAT4 baseBg = {0.03f, 0.07f, 0.13f, 0.95f};
+  DirectX::XMFLOAT4 bgColor = ScaleRgb(baseBg, entry.currentBrightness);
+  bgColor.w = baseBg.w * alpha;
+  entry.background.SetBackgroundColor(bgColor);
+  const DirectX::XMFLOAT4 baseBorder = {0.82f, 0.68f, 0.28f, 1.0f};
+  DirectX::XMFLOAT4 borderColor =
+      ScaleRgb(baseBorder, entry.currentBrightness);
+  borderColor.w = alpha;
+  entry.background.Edit([&](game::components::UIText &background) {
+    background.style.borderColor = borderColor;
+  });
+
+  entry.title.SetY(entry.currentY + 8.0f);
+  const DirectX::XMFLOAT4 baseTitleColor = {1.0f, 0.9f, 0.55f, 1.0f};
+  DirectX::XMFLOAT4 titleColor =
+      ScaleRgb(baseTitleColor, entry.currentBrightness);
+  titleColor.w = alpha;
+  entry.title.SetColor(titleColor);
+
+  entry.description.SetY(entry.currentY + 34.0f);
+  const DirectX::XMFLOAT4 baseDescriptionColor = {0.88f, 0.9f, 0.95f, 1.0f};
+  DirectX::XMFLOAT4 descriptionColor =
+      ScaleRgb(baseDescriptionColor, entry.currentBrightness);
+  descriptionColor.w = alpha;
+  entry.description.SetColor(descriptionColor);
 }
 
-void AchievementToastPanel::Update(core::GameContext &ctx, float dt) {
+void AchievementToastPanel::Update(float dt) {
   if (m_active.empty()) {
     return;
   }
@@ -160,25 +162,24 @@ void AchievementToastPanel::Update(core::GameContext &ctx, float dt) {
         (i == 0) ? 1.0f
                  : std::max(kMinBrightness,
                             std::pow(kDarkenPerDepth, static_cast<float>(i)));
-    ApplyVisualState(ctx, m_active[i], targetY, targetBrightness, dt);
+    ApplyVisualState(m_active[i], targetY, targetBrightness, dt);
   }
 
   if (front.fadeProgress >= 1.0f) {
-    DestroyEntry(ctx, front);
+    DestroyEntry(front);
     m_active.erase(m_active.begin());
   }
 }
 
-void AchievementToastPanel::Render(core::GameContext &ctx,
-                                   graphics::TextRenderer &renderer) const {
+void AchievementToastPanel::Render(graphics::TextRenderer &renderer) const {
   // UIText/UIImage/UIButton等の通常描画パス、さらにシーンごとのオーバーレイ
   // （RankingSceneの暗転矩形等）が全て描き終わった後に呼ばれることを前提に、
   // どの要素よりも手前へ直接描画する。
   for (const ToastEntry &entry : m_active) {
-    const ecs::Entity parts[] = {entry.background, entry.title,
-                                 entry.description};
-    for (const ecs::Entity part : parts) {
-      const auto *ui = ctx.world.Get<game::components::UIText>(part);
+    const game::ui::TextPart parts[] = {entry.background, entry.title,
+                                        entry.description};
+    for (const game::ui::TextPart &part : parts) {
+      const auto *ui = part.Read();
       if (!ui) {
         continue;
       }
@@ -189,15 +190,14 @@ void AchievementToastPanel::Render(core::GameContext &ctx,
   }
 }
 
-void AchievementToastPanel::DestroyEntry(core::GameContext &ctx,
-                                          ToastEntry &entry) {
-  ctx.world.DestroyEntity(entry.background);
-  ctx.world.DestroyEntity(entry.title);
-  ctx.world.DestroyEntity(entry.description);
+void AchievementToastPanel::DestroyEntry(ToastEntry &entry) {
+  m_parts.Remove(entry.background);
+  m_parts.Remove(entry.title);
+  m_parts.Remove(entry.description);
 }
 
-void AchievementToastPanel::Shutdown(core::GameContext &ctx) {
-  m_entityOwner.DestroyAll(ctx.world);
+void AchievementToastPanel::Shutdown() {
+  m_parts.DestroyAll();
   m_active.clear();
 }
 

@@ -4,40 +4,38 @@
  * @brief ボールが停止している地形状態を表示するHUDパネル
 */
 
-#include "../../../ecs/Entity.h"
-#include "../../../ecs/EntityOwner.h"
 #include "../../components/WikiComponents.h"
-
-namespace core {
-struct GameContext;
-}
+#include "../../ui/UiParts.h"
 
 namespace game::controllers::hud {
 
 /** @brief 地形種別からライ名、状態説明、意味色を決定します。*/
 class LiePanel {
 public:
-  /** @brief 必要ならEntityを生成し、現在のライを表示へ反映します。*/
-  void Update(core::GameContext &ctx,
-              game::components::TerrainMaterial material);
+  /** @brief 部品を作る入れ物を先に受け取ります。部品は最初のUpdateで作ります。*/
+  void SetParts(game::ui::UiParts parts);
+
+  /** @brief 必要なら部品を生成し、現在のライを表示へ反映します。*/
+  void Update(game::components::TerrainMaterial material);
 
   /** @brief ショット中の表示状態を切り替えます。*/
-  void SetShotPhaseVisible(core::GameContext &ctx, bool shotPhase);
+  void SetShotPhaseVisible(bool shotPhase);
 
   /** @brief パネル全体の表示状態を変更します。*/
-  void SetVisible(core::GameContext &ctx, bool visible);
+  void SetVisible(bool visible);
 
-  /** @brief 生成したすべてのEntityを破棄します。*/
-  void Shutdown(core::GameContext &ctx);
+  /** @brief 生成したすべての部品を破棄します。*/
+  void Shutdown();
 
 private:
-  void Initialize(core::GameContext &ctx);
+  void Initialize();
 
-  ecs::Entity m_background = UINT32_MAX;
-  ecs::Entity m_label = UINT32_MAX;
-  ecs::Entity m_value = UINT32_MAX;
-  ecs::Entity m_condition = UINT32_MAX;
-  ecs::EntityOwner m_entityOwner;
+  game::ui::UiParts m_parts;
+  game::ui::TextPart m_background;
+  game::ui::TextPart m_label;
+  game::ui::TextPart m_value;
+  game::ui::TextPart m_condition;
+  bool m_created = false; ///< 部品を作り済みか。Shutdownまで作り直さない
 };
 
 } // namespace game::controllers::hud

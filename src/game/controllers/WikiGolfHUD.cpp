@@ -29,12 +29,14 @@ namespace controllers {
 // Initialize
 // =====================================================
 
-void WikiGolfHUD::Initialize(core::GameContext& ctx) {
-    m_courseInfoPanel.Initialize(ctx);
-    m_windPanel.Initialize(ctx);
-    m_clubSelectionPanel.Initialize(ctx);
-    m_shotGaugePanel.Initialize(ctx);
-    m_minimapDecorationPanel.Initialize(ctx);
+void WikiGolfHUD::Initialize(ecs::World& world,
+                             graphics::TextRenderer* textRenderer) {
+    m_textRenderer = textRenderer;
+    m_courseInfoPanel.Initialize(game::ui::UiParts(world));
+    m_windPanel.Initialize(game::ui::UiParts(world));
+    m_clubSelectionPanel.Initialize(game::ui::UiParts(world));
+    m_shotGaugePanel.Initialize(game::ui::UiParts(world));
+    m_minimapDecorationPanel.Initialize(game::ui::UiParts(world));
     m_normalHudOpacity = 1.0f;
     m_shotSequenceActive = false;
     m_isVisible = true;
@@ -44,12 +46,13 @@ void WikiGolfHUD::Initialize(core::GameContext& ctx) {
     m_tutorialShowMinimapDecoration = false;
 }
 
-void WikiGolfHUD::Shutdown(core::GameContext& ctx) {
-    m_courseInfoPanel.Shutdown(ctx);
-    m_clubSelectionPanel.Shutdown(ctx);
-    m_minimapDecorationPanel.Shutdown(ctx);
-    m_shotGaugePanel.Shutdown(ctx);
-    m_windPanel.Shutdown(ctx);
+void WikiGolfHUD::Shutdown() {
+    m_courseInfoPanel.Shutdown();
+    m_clubSelectionPanel.Shutdown();
+    m_minimapDecorationPanel.Shutdown();
+    m_shotGaugePanel.Shutdown();
+    m_windPanel.Shutdown();
+    m_textRenderer = nullptr;
     m_elapsedTime = 0.0f;
     m_normalHudOpacity = 1.0f;
     m_shotSequenceActive = false;
@@ -64,7 +67,7 @@ void WikiGolfHUD::Shutdown(core::GameContext& ctx) {
 // Update
 // =====================================================
 
-void WikiGolfHUD::Update(core::GameContext& ctx, float dt,
+void WikiGolfHUD::Update(float dt,
                          const game::components::GolfGameState& state,
                          game::components::ShotState::Phase shotPhase,
                          bool swingCommitted,
@@ -78,24 +81,24 @@ void WikiGolfHUD::Update(core::GameContext& ctx, float dt,
 {
     m_elapsedTime += dt;
 
-    m_courseInfoPanel.Update(ctx, state);
-    m_windPanel.Update(ctx, m_elapsedTime, windSpeed, windDir, cameraYaw,
+    m_courseInfoPanel.Update(state);
+    m_windPanel.Update(m_elapsedTime, windSpeed, windDir, cameraYaw,
                        state.currentMaterial);
-    m_clubSelectionPanel.Update(ctx, m_elapsedTime, clubs, currentClubIndex);
+    m_clubSelectionPanel.Update(m_textRenderer, m_elapsedTime, clubs,
+                                currentClubIndex);
 
     ClubUIData currentClubData;
     if (currentClubIndex >= 0 && currentClubIndex < clubs.size()) {
         currentClubData = clubs[currentClubIndex];
     }
-    m_shotGaugePanel.Update(ctx, dt, shotPhase, currentPower, confirmedPower,
+    m_shotGaugePanel.Update(dt, shotPhase, currentPower, confirmedPower,
                             confirmedImpact, impactCenter, currentClubData,
                             aimPin, swingCommitted);
-    UpdateNormalHudTransition(ctx, dt, shotPhase);
+    UpdateNormalHudTransition(dt, shotPhase);
 }
 
 void WikiGolfHUD::UpdateNormalHudTransition(
-    core::GameContext& ctx, float dt,
-    game::components::ShotState::Phase shotPhase) {
+    float dt, game::components::ShotState::Phase shotPhase) {
     using Phase = game::components::ShotState::Phase;
     const bool active = shotPhase == Phase::PowerCharging ||
                         shotPhase == Phase::ImpactTiming ||
@@ -112,49 +115,47 @@ void WikiGolfHUD::UpdateNormalHudTransition(
         m_normalHudOpacity = std::min(
             1.0f, m_normalHudOpacity + std::max(0.0f, dt) / duration);
     }
-    ApplyNormalHudOpacity(ctx);
+    ApplyNormalHudOpacity();
 }
 
-void WikiGolfHUD::ApplyNormalHudOpacity(core::GameContext& ctx) {
+void WikiGolfHUD::ApplyNormalHudOpacity() {
     const bool visible = m_isVisible && m_normalHudOpacity > 0.001f;
     const bool showAll = !m_tutorialPresentation;
     m_courseInfoPanel.SetVisible(
-        ctx, visible && (showAll || m_tutorialShowCourseInfo));
-    m_windPanel.SetVisible(ctx, visible && showAll);
+        visible && (showAll || m_tutorialShowCourseInfo));
+    m_windPanel.SetVisible(visible && showAll);
     m_clubSelectionPanel.SetVisible(
-        ctx, visible && (showAll || m_tutorialShowClubSelection));
+        visible && (showAll || m_tutorialShowClubSelection));
     m_minimapDecorationPanel.SetVisible(
-        ctx, visible && (showAll || m_tutorialShowMinimapDecoration));
-    m_courseInfoPanel.SetOpacity(ctx, m_normalHudOpacity);
-    m_windPanel.SetOpacity(ctx, m_normalHudOpacity);
-    m_clubSelectionPanel.SetOpacity(ctx, m_normalHudOpacity);
-    m_minimapDecorationPanel.SetOpacity(ctx, m_normalHudOpacity);
+        visible && (showAll || m_tutorialShowMinimapDecoration));
+    m_courseInfoPanel.SetOpacity(m_normalHudOpacity);
+    m_windPanel.SetOpacity(m_normalHudOpacity);
+    m_clubSelectionPanel.SetOpacity(m_normalHudOpacity);
+    m_minimapDecorationPanel.SetOpacity(m_normalHudOpacity);
 }
 
-void WikiGolfHUD::UpdatePowerGauge(core::GameContext& ctx, float fillValue,
-                                    float markerValue, float minPower,
-                                    float maxPower) {
-    m_shotGaugePanel.UpdatePowerGauge(ctx, fillValue, markerValue, minPower,
+void WikiGolfHUD::UpdatePowerGauge(float fillValue, float markerValue,
+                                   float minPower, float maxPower) {
+    m_shotGaugePanel.UpdatePowerGauge(fillValue, markerValue, minPower,
                                       maxPower);
 }
 
-void WikiGolfHUD::UpdateJudge(core::GameContext& ctx,
-                              const std::wstring& text,
+void WikiGolfHUD::UpdateJudge(const std::wstring& text,
                               const DirectX::XMFLOAT4& color) {
-    m_shotGaugePanel.UpdateJudge(ctx, text, color);
+    m_shotGaugePanel.UpdateJudge(text, color);
 }
 
-void WikiGolfHUD::ResetShotUI(core::GameContext& ctx) {
-    m_shotGaugePanel.Reset(ctx);
-    SetShotPhaseUIVisible(ctx, false);
+void WikiGolfHUD::ResetShotUI() {
+    m_shotGaugePanel.Reset();
+    SetShotPhaseUIVisible(false);
 }
 
-void WikiGolfHUD::SetGaugeVisible(core::GameContext& ctx, bool visible) {
-    m_shotGaugePanel.SetGaugeVisible(ctx, visible);
+void WikiGolfHUD::SetGaugeVisible(bool visible) {
+    m_shotGaugePanel.SetGaugeVisible(visible);
 }
 
-void WikiGolfHUD::SetImpactZonesVisible(core::GameContext& ctx, bool visible) {
-    m_shotGaugePanel.SetImpactZonesVisible(ctx, visible);
+void WikiGolfHUD::SetImpactZonesVisible(bool visible) {
+    m_shotGaugePanel.SetImpactZonesVisible(visible);
 }
 
 // -------------------------------------------------------
@@ -163,11 +164,11 @@ void WikiGolfHUD::SetImpactZonesVisible(core::GameContext& ctx, bool visible) {
 // 変更: ショットボタン/操作ヘルプの visible を制御
 // 出力: 各エンティティの visible 変更
 // -------------------------------------------------------
-void WikiGolfHUD::SetShotPhaseUIVisible(core::GameContext& ctx, bool shotPhase) {
+void WikiGolfHUD::SetShotPhaseUIVisible(bool shotPhase) {
     if (shotPhase) {
         m_shotSequenceActive = true;
         m_normalHudOpacity = 0.0f;
-        ApplyNormalHudOpacity(ctx);
+        ApplyNormalHudOpacity();
     }
 
 } // SetShotPhaseUIVisible
@@ -178,21 +179,21 @@ void WikiGolfHUD::SetShotPhaseUIVisible(core::GameContext& ctx, bool shotPhase) 
 // 変更: UIText の visible フラグを一括更新
 // 出力: なし（副作用: ECS UIText コンポーネントの visible 変更）
 // -----------------------------------------------------------------
-void WikiGolfHUD::SetVisible(core::GameContext& ctx, bool visible) {
+void WikiGolfHUD::SetVisible(bool visible) {
     m_isVisible = visible;
-    ApplyNormalHudOpacity(ctx);
-    m_shotGaugePanel.SetVisible(ctx, visible);
+    ApplyNormalHudOpacity();
+    m_shotGaugePanel.SetVisible(visible);
 
 }
 
 void WikiGolfHUD::SetTutorialPresentation(
-    core::GameContext& ctx, bool enabled, bool showCourseInfo,
-    bool showClubSelection, bool showMinimapDecoration) {
+    bool enabled, bool showCourseInfo, bool showClubSelection,
+    bool showMinimapDecoration) {
     m_tutorialPresentation = enabled;
     m_tutorialShowCourseInfo = showCourseInfo;
     m_tutorialShowClubSelection = showClubSelection;
     m_tutorialShowMinimapDecoration = showMinimapDecoration;
-    ApplyNormalHudOpacity(ctx);
+    ApplyNormalHudOpacity();
 }
 
 } // namespace controllers

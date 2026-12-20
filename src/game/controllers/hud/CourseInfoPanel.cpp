@@ -5,9 +5,7 @@
 
 #include "CourseInfoPanel.h"
 #include "HudStyles.h"
-#include "../../../core/GameContext.h"
 #include "../../../core/StringUtils.h"
-#include "../../../ecs/World.h"
 #include "../../components/UIText.h"
 #include "../../components/WikiComponents.h"
 #include "../../utils/UIConstants.h"
@@ -15,24 +13,12 @@
 namespace game::controllers::hud {
 namespace {
 
-void SetTextIfChanged(game::components::UIText &text,
-                      const std::wstring &value) {
-  if (text.text == value) {
+void SetTextIfChanged(game::ui::TextPart &part, const std::wstring &value) {
+  const auto *text = part.Read();
+  if (!text || text->text == value) {
     return;
   }
-  text.text = value;
-}
-
-void SetTextVisible(ecs::World &world, ecs::Entity entity, bool visible) {
-  if (!ecs::IsValidEntity(entity)) {
-    return;
-  }
-
-  auto *text = world.Get<game::components::UIText>(entity);
-  if (!text) {
-    return;
-  }
-  text->visible = visible;
+  part.SetText(value);
 }
 
 /**
@@ -50,16 +36,16 @@ std::wstring FormatScore(int totalShots, int roundPar, int pageShots) {
 
 } // namespace
 
-void CourseInfoPanel::Initialize(core::GameContext &ctx) {
+void CourseInfoPanel::Initialize(game::ui::UiParts parts) {
+  m_parts.DestroyAll();
+  m_parts = std::move(parts);
   const float x = game::ui::kBrowserHudX;
   const float y = game::ui::kBrowserHudY;
   constexpr float kPanelWidth = game::ui::kBrowserHudWidth;
   constexpr float kLabelWidth = game::ui::kBrowserLabelWidth;
   constexpr float kRowHeight = game::ui::kBrowserRowHeight;
 
-  m_entities.currentRule = m_entityOwner.Create(ctx.world);
-  auto &currentRule =
-      ctx.world.Add<game::components::UIText>(m_entities.currentRule);
+  game::components::UIText currentRule;
   currentRule.x = x;
   currentRule.y = y + kRowHeight;
   currentRule.width = kPanelWidth;
@@ -67,10 +53,9 @@ void CourseInfoPanel::Initialize(core::GameContext &ctx) {
   currentRule.style.bgColor = {1.0f, 1.0f, 1.0f, 0.9f};
   currentRule.visible = true;
   currentRule.layer = game::ui::kLayerBrowser;
+  m_currentRule = m_parts.AddText(currentRule);
 
-  m_entities.currentLabel = m_entityOwner.Create(ctx.world);
-  auto &currentLabel =
-      ctx.world.Add<game::components::UIText>(m_entities.currentLabel);
+  game::components::UIText currentLabel;
   currentLabel.text = L"現在";
   currentLabel.x = x;
   currentLabel.y = y + 4.0f;
@@ -79,10 +64,9 @@ void CourseInfoPanel::Initialize(core::GameContext &ctx) {
   ApplyCourseInfoLabelStyle(currentLabel.style);
   currentLabel.visible = true;
   currentLabel.layer = game::ui::kLayerBrowser + 1;
+  m_currentLabel = m_parts.AddText(currentLabel);
 
-  m_entities.currentPage = m_entityOwner.Create(ctx.world);
-  auto &currentPage =
-      ctx.world.Add<game::components::UIText>(m_entities.currentPage);
+  game::components::UIText currentPage;
   currentPage.text = L"読み込み中…";
   currentPage.x = x + kLabelWidth;
   currentPage.y = y;
@@ -91,10 +75,9 @@ void CourseInfoPanel::Initialize(core::GameContext &ctx) {
   ApplyCourseInfoNameStyle(currentPage.style);
   currentPage.visible = true;
   currentPage.layer = game::ui::kLayerBrowser + 1;
+  m_currentPage = m_parts.AddText(currentPage);
 
-  m_entities.targetLabel = m_entityOwner.Create(ctx.world);
-  auto &targetLabel =
-      ctx.world.Add<game::components::UIText>(m_entities.targetLabel);
+  game::components::UIText targetLabel;
   targetLabel.text = L"ゴール";
   targetLabel.x = x;
   targetLabel.y = y + kRowHeight + 8.0f;
@@ -103,10 +86,9 @@ void CourseInfoPanel::Initialize(core::GameContext &ctx) {
   ApplyCourseInfoLabelStyle(targetLabel.style);
   targetLabel.visible = true;
   targetLabel.layer = game::ui::kLayerBrowser + 1;
+  m_targetLabel = m_parts.AddText(targetLabel);
 
-  m_entities.targetPage = m_entityOwner.Create(ctx.world);
-  auto &targetPage =
-      ctx.world.Add<game::components::UIText>(m_entities.targetPage);
+  game::components::UIText targetPage;
   targetPage.text = L"読み込み中…";
   targetPage.x = x + kLabelWidth;
   targetPage.y = y + kRowHeight + 4.0f;
@@ -115,10 +97,9 @@ void CourseInfoPanel::Initialize(core::GameContext &ctx) {
   ApplyCourseInfoNameStyle(targetPage.style);
   targetPage.visible = true;
   targetPage.layer = game::ui::kLayerBrowser + 1;
+  m_targetPage = m_parts.AddText(targetPage);
 
-  m_entities.targetRule = m_entityOwner.Create(ctx.world);
-  auto &targetRule =
-      ctx.world.Add<game::components::UIText>(m_entities.targetRule);
+  game::components::UIText targetRule;
   targetRule.x = x;
   targetRule.y = y + kRowHeight * 2.0f + 4.0f;
   targetRule.width = kPanelWidth;
@@ -126,10 +107,9 @@ void CourseInfoPanel::Initialize(core::GameContext &ctx) {
   targetRule.style.bgColor = {1.0f, 1.0f, 1.0f, 0.9f};
   targetRule.visible = true;
   targetRule.layer = game::ui::kLayerBrowser;
+  m_targetRule = m_parts.AddText(targetRule);
 
-  m_entities.attribution = m_entityOwner.Create(ctx.world);
-  auto &attribution =
-      ctx.world.Add<game::components::UIText>(m_entities.attribution);
+  game::components::UIText attribution;
   attribution.text = game::ui::kArticleAttribution;
   attribution.x = x;
   attribution.y = y + kRowHeight * 2.0f + 8.0f;
@@ -138,11 +118,10 @@ void CourseInfoPanel::Initialize(core::GameContext &ctx) {
   ApplyCourseInfoAttributionStyle(attribution.style);
   attribution.visible = true;
   attribution.layer = game::ui::kLayerBrowser + 1;
+  m_attribution = m_parts.AddText(attribution);
 
   const float scoreY = y + kRowHeight * 2.0f + 32.0f;
-  m_entities.scoreLabel = m_entityOwner.Create(ctx.world);
-  auto &scoreLabel =
-      ctx.world.Add<game::components::UIText>(m_entities.scoreLabel);
+  game::components::UIText scoreLabel;
   scoreLabel.text = L"打数";
   scoreLabel.x = x;
   scoreLabel.y = scoreY + 4.0f;
@@ -151,10 +130,9 @@ void CourseInfoPanel::Initialize(core::GameContext &ctx) {
   ApplyCourseInfoLabelStyle(scoreLabel.style);
   scoreLabel.visible = true;
   scoreLabel.layer = game::ui::kLayerBrowser + 1;
+  m_scoreLabel = m_parts.AddText(scoreLabel);
 
-  m_entities.scoreValue = m_entityOwner.Create(ctx.world);
-  auto &scoreValue =
-      ctx.world.Add<game::components::UIText>(m_entities.scoreValue);
+  game::components::UIText scoreValue;
   scoreValue.text = FormatScore(0, 0, 0);
   scoreValue.x = x + kLabelWidth;
   scoreValue.y = scoreY;
@@ -163,55 +141,38 @@ void CourseInfoPanel::Initialize(core::GameContext &ctx) {
   ApplyCourseInfoNameStyle(scoreValue.style);
   scoreValue.visible = true;
   scoreValue.layer = game::ui::kLayerBrowser + 1;
+  m_scoreValue = m_parts.AddText(scoreValue);
 }
 
-void CourseInfoPanel::Update(
-    core::GameContext &ctx,
-    const game::components::GolfGameState &state) {
-  SetPages(ctx, core::ToWString(state.currentPage),
+void CourseInfoPanel::Update(const game::components::GolfGameState &state) {
+  SetPages(core::ToWString(state.currentPage),
            core::ToWString(state.targetPage));
-  if (auto *text =
-          ctx.world.Get<game::components::UIText>(m_entities.scoreValue)) {
-    SetTextIfChanged(*text, FormatScore(state.totalShotCount, state.roundPar,
-                                        state.shotCount));
-  }
+  SetTextIfChanged(m_scoreValue,
+                   FormatScore(state.totalShotCount, state.roundPar,
+                               state.shotCount));
 }
 
-void CourseInfoPanel::SetPages(core::GameContext &ctx,
-                               const std::wstring &currentPage,
+void CourseInfoPanel::SetPages(const std::wstring &currentPage,
                                const std::wstring &targetPage) {
-  if (auto *text =
-          ctx.world.Get<game::components::UIText>(m_entities.currentPage)) {
-    SetTextIfChanged(*text, currentPage);
-  }
-  if (auto *text =
-          ctx.world.Get<game::components::UIText>(m_entities.targetPage)) {
-    SetTextIfChanged(*text, targetPage);
-  }
+  SetTextIfChanged(m_currentPage, currentPage);
+  SetTextIfChanged(m_targetPage, targetPage);
 }
 
-void CourseInfoPanel::SetVisible(core::GameContext &ctx, bool visible) {
-  SetTextVisible(ctx.world, m_entities.currentRule, visible);
-  SetTextVisible(ctx.world, m_entities.currentLabel, visible);
-  SetTextVisible(ctx.world, m_entities.currentPage, visible);
-  SetTextVisible(ctx.world, m_entities.targetLabel, visible);
-  SetTextVisible(ctx.world, m_entities.targetPage, visible);
-  SetTextVisible(ctx.world, m_entities.targetRule, visible);
-  SetTextVisible(ctx.world, m_entities.attribution, visible);
-  SetTextVisible(ctx.world, m_entities.scoreLabel, visible);
-  SetTextVisible(ctx.world, m_entities.scoreValue, visible);
-}
+void CourseInfoPanel::SetVisible(bool visible) { m_parts.SetVisible(visible); }
 
-void CourseInfoPanel::SetOpacity(core::GameContext &ctx, float opacity) {
-  ctx.world.Query<game::components::UIText>().Each(
-      [&](ecs::Entity entity, game::components::UIText &text) {
-        if (m_entityOwner.Owns(entity)) text.opacity = opacity;
-      });
-}
+void CourseInfoPanel::SetOpacity(float opacity) { m_parts.SetOpacity(opacity); }
 
-void CourseInfoPanel::Shutdown(core::GameContext &ctx) {
-  m_entityOwner.DestroyAll(ctx.world);
-  m_entities = Entities{};
+void CourseInfoPanel::Shutdown() {
+  m_parts.DestroyAll();
+  m_currentRule = {};
+  m_currentLabel = {};
+  m_currentPage = {};
+  m_targetLabel = {};
+  m_targetPage = {};
+  m_targetRule = {};
+  m_attribution = {};
+  m_scoreLabel = {};
+  m_scoreValue = {};
 }
 
 } // namespace game::controllers::hud

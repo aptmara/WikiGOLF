@@ -4,8 +4,6 @@
  */
 
 #include "WindPanel.h"
-#include "../../../core/GameContext.h"
-#include "../../../ecs/World.h"
 #include "../../components/UIImage.h"
 #include "../../components/UIText.h"
 #include "../../components/WikiComponents.h"
@@ -16,18 +14,6 @@
 
 namespace game::controllers::hud {
 namespace {
-
-void SetTextVisible(ecs::World &world, ecs::Entity entity, bool visible) {
-  if (auto *text = world.Get<game::components::UIText>(entity)) {
-    text->visible = visible;
-  }
-}
-
-void SetImageVisible(ecs::World &world, ecs::Entity entity, bool visible) {
-  if (auto *image = world.Get<game::components::UIImage>(entity)) {
-    image->visible = visible;
-  }
-}
 
 const char *SurfaceTexture(game::components::TerrainMaterial terrain) {
   using game::components::TerrainMaterial;
@@ -91,12 +77,13 @@ std::wstring ResolveDirection(float angle) {
 
 } // namespace
 
-void WindPanel::Initialize(core::GameContext &ctx) {
+void WindPanel::Initialize(game::ui::UiParts parts) {
+  m_parts.DestroyAll();
+  m_parts = std::move(parts);
   const float x = game::ui::kWindCardX;
   const float y = game::ui::kWindCardY;
 
-  m_background = m_entityOwner.Create(ctx.world);
-  auto &background = ctx.world.Add<game::components::UIText>(m_background);
+  game::components::UIText background;
   background.x = x + 8.0f;
   background.y = y + 32.0f;
   background.width = 142.0f;
@@ -109,17 +96,16 @@ void WindPanel::Initialize(core::GameContext &ctx) {
   background.style.shadowColor = {0.0f, 0.0f, 0.0f, 0.6f};
   background.style.shadowOffsetY = 3.0f;
   background.layer = game::ui::kLayerWind - 1;
+  m_background = m_parts.AddText(background);
 
-  m_surfaceTexture = m_entityOwner.Create(ctx.world);
-  auto &surface = ctx.world.Add<game::components::UIImage>(m_surfaceTexture);
-  surface = game::components::UIImage::Create(
+  game::components::UIImage surface = game::components::UIImage::Create(
       "Assets/all_terrain_ui_assets/fairway.png", x + 29.0f, y - 5.0f);
   surface.width = 100.0f;
   surface.height = 94.0f;
   surface.layer = game::ui::kLayerWind + 1;
+  m_surfaceTexture = m_parts.AddImage(surface);
 
-  m_label = m_entityOwner.Create(ctx.world);
-  auto &label = ctx.world.Add<game::components::UIText>(m_label);
+  game::components::UIText label;
   label.text = L"フェアウェイ";
   label.x = x + 18.0f;
   label.y = y + 77.0f;
@@ -129,9 +115,9 @@ void WindPanel::Initialize(core::GameContext &ctx) {
   label.style.fontFamily = "Kiwi Maru Medium";
   label.style.fontSize = 18.0f;
   label.layer = game::ui::kLayerWind + 2;
+  m_label = m_parts.AddText(label);
 
-  m_value = m_entityOwner.Create(ctx.world);
-  auto &value = ctx.world.Add<game::components::UIText>(m_value);
+  game::components::UIText value;
   value.text = L"--";
   value.x = x + 168.0f;
   value.y = y + 55.0f;
@@ -142,10 +128,9 @@ void WindPanel::Initialize(core::GameContext &ctx) {
   value.style.fontSize = 29.0f;
   value.style.align = graphics::TextAlign::Right;
   value.layer = game::ui::kLayerWind + 1;
+  m_value = m_parts.AddText(value);
 
-  m_directionAndUnit = m_entityOwner.Create(ctx.world);
-  auto &direction =
-      ctx.world.Add<game::components::UIText>(m_directionAndUnit);
+  game::components::UIText direction;
   direction.text = L"↑ m/s";
   direction.x = x + 250.0f;
   direction.y = y + 61.0f;
@@ -156,40 +141,29 @@ void WindPanel::Initialize(core::GameContext &ctx) {
   direction.style.fontSize = 18.0f;
   direction.style.align = graphics::TextAlign::Left;
   direction.layer = game::ui::kLayerWind + 1;
+  m_directionAndUnit = m_parts.AddText(direction);
 
-  m_rule = m_entityOwner.Create(ctx.world);
-  auto &rule = ctx.world.Add<game::components::UIText>(m_rule);
+  game::components::UIText rule;
   rule.x = x + 158.0f;
   rule.y = y + 96.0f;
   rule.width = game::ui::kWindCardWidth - 158.0f;
   rule.height = 2.0f;
   rule.style.bgColor = {1.0f, 1.0f, 1.0f, 0.9f};
   rule.layer = game::ui::kLayerWind;
+  m_rule = m_parts.AddText(rule);
 }
 
-void WindPanel::Update(core::GameContext &ctx, float elapsedTime,
-                       float windSpeed,
-                       const DirectX::XMFLOAT2 &windDirection,
-                       float cameraYaw,
+void WindPanel::Update(float elapsedTime, float windSpeed,
+                       const DirectX::XMFLOAT2 &windDirection, float cameraYaw,
                        game::components::TerrainMaterial terrain) {
-  if (auto *surface =
-          ctx.world.Get<game::components::UIImage>(m_surfaceTexture)) {
-    surface->texturePath = SurfaceTexture(terrain);
-  }
+  m_surfaceTexture.SetTexture(SurfaceTexture(terrain));
+  m_label.SetText(SurfaceLabel(terrain));
 
-  if (auto *label = ctx.world.Get<game::components::UIText>(m_label)) {
-    label->text = SurfaceLabel(terrain);
-  }
+  wchar_t buffer[32];
+  swprintf(buffer, 32, L"%.1f", windSpeed);
+  m_value.SetText(buffer);
 
-  if (auto *value = ctx.world.Get<game::components::UIText>(m_value)) {
-    wchar_t buffer[32];
-    swprintf(buffer, 32, L"%.1f", windSpeed);
-    value->text = buffer;
-  }
-
-  auto *direction =
-      ctx.world.Get<game::components::UIText>(m_directionAndUnit);
-  if (!direction) return;
+  if (!m_directionAndUnit.IsValid()) return;
 
   const DirectX::XMVECTOR worldDirection =
       DirectX::XMVectorSet(windDirection.x, 0.0f, windDirection.y, 0.0f);
@@ -201,44 +175,29 @@ void WindPanel::Update(core::GameContext &ctx, float elapsedTime,
       &cross, DirectX::XMVector3Cross(cameraForward, worldDirection));
   const float dot = DirectX::XMVectorGetX(
       DirectX::XMVector3Dot(cameraForward, worldDirection));
-  direction->text = ResolveDirection(std::atan2(cross.y, dot)) + L" m/s";
+  m_directionAndUnit.SetText(ResolveDirection(std::atan2(cross.y, dot)) +
+                             L" m/s");
 
   const float speedFactor = std::clamp(windSpeed / 12.0f, 0.0f, 1.0f);
   const float cycle = 0.55f * 1.9f / (1.9f + speedFactor * 4.6f);
   const float phase = std::fmod(elapsedTime, cycle) / cycle;
   const float rise = std::sin(phase * DirectX::XM_PI);
-  direction->y = game::ui::kWindCardY + 61.0f -
-                 rise * (3.0f + std::min(windSpeed, 12.0f) * 0.5f);
+  m_directionAndUnit.SetY(game::ui::kWindCardY + 61.0f -
+                          rise * (3.0f + std::min(windSpeed, 12.0f) * 0.5f));
 }
 
-void WindPanel::SetVisible(core::GameContext &ctx, bool visible) {
-  SetTextVisible(ctx.world, m_background, visible);
-  SetImageVisible(ctx.world, m_surfaceTexture, visible);
-  SetTextVisible(ctx.world, m_label, visible);
-  SetTextVisible(ctx.world, m_value, visible);
-  SetTextVisible(ctx.world, m_directionAndUnit, visible);
-  SetTextVisible(ctx.world, m_rule, visible);
-}
+void WindPanel::SetVisible(bool visible) { m_parts.SetVisible(visible); }
 
-void WindPanel::SetOpacity(core::GameContext &ctx, float opacity) {
-  ctx.world.Query<game::components::UIText>().Each(
-      [&](ecs::Entity entity, game::components::UIText &text) {
-        if (m_entityOwner.Owns(entity)) text.opacity = opacity;
-      });
-  ctx.world.Query<game::components::UIImage>().Each(
-      [&](ecs::Entity entity, game::components::UIImage &image) {
-        if (m_entityOwner.Owns(entity)) image.opacity = opacity;
-      });
-}
+void WindPanel::SetOpacity(float opacity) { m_parts.SetOpacity(opacity); }
 
-void WindPanel::Shutdown(core::GameContext &ctx) {
-  m_entityOwner.DestroyAll(ctx.world);
-  m_background = UINT32_MAX;
-  m_surfaceTexture = UINT32_MAX;
-  m_label = UINT32_MAX;
-  m_value = UINT32_MAX;
-  m_directionAndUnit = UINT32_MAX;
-  m_rule = UINT32_MAX;
+void WindPanel::Shutdown() {
+  m_parts.DestroyAll();
+  m_background = {};
+  m_surfaceTexture = {};
+  m_label = {};
+  m_value = {};
+  m_directionAndUnit = {};
+  m_rule = {};
 }
 
 } // namespace game::controllers::hud

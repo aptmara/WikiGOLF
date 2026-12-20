@@ -14,22 +14,23 @@ namespace game::systems {
 void AchievementManager::Initialize(core::GameContext &ctx,
                                     AchievementEventBus &bus) {
   m_ctx = &ctx;
+  m_toastPanel.SetParts(game::ui::UiParts(ctx.world));
   m_progress = AchievementStore::Load();
   bus.Subscribe(
       [this](const AchievementEvent &event) { HandleEvent(event); });
 }
 
 void AchievementManager::Update(core::GameContext &ctx) {
-  m_toastPanel.Update(ctx, ctx.dt);
+  m_toastPanel.Update(ctx.dt);
 }
 
 void AchievementManager::Render(core::GameContext &ctx,
                                 graphics::TextRenderer &renderer) {
-  m_toastPanel.Render(ctx, renderer);
+  m_toastPanel.Render(renderer);
 }
 
 void AchievementManager::Shutdown(core::GameContext &ctx) {
-  m_toastPanel.Shutdown(ctx);
+  m_toastPanel.Shutdown();
 }
 
 void AchievementManager::HandleEvent(const AchievementEvent &event) {
@@ -190,7 +191,7 @@ bool AchievementManager::TryUnlock(AchievementId id) {
 
   if (m_ctx) {
     if (const AchievementDef *def = FindAchievementDef(id)) {
-      m_toastPanel.PushToast(*m_ctx, def->name, def->description);
+      m_toastPanel.PushToast(def->name, def->description);
     }
   }
   return true;
