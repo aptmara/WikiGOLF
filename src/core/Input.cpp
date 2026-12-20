@@ -23,6 +23,7 @@ void Input::Initialize() {
   m_backspacePressed = false;
   m_cursorVisible = true;
   m_cursorLocked = false;
+  m_cursorShown = true;
 }
 
 void Input::Update() {
@@ -178,9 +179,24 @@ void Input::ReleaseAll() {
 
 float Input::GetMouseScrollDelta() const { return m_scrollDelta; }
 
+void Input::ApplyCursorVisibility() {
+  const bool wantShown = m_cursorVisible && !m_cursorLocked;
+  if (wantShown == m_cursorShown) {
+    return;
+  }
+  if (wantShown) {
+    while (ShowCursor(TRUE) < 0) {
+    }
+  } else {
+    while (ShowCursor(FALSE) >= 0) {
+    }
+  }
+  m_cursorShown = wantShown;
+}
+
 void Input::SetMouseCursorVisible(bool visible) {
   m_cursorVisible = visible;
-  ShowCursor(visible);
+  ApplyCursorVisibility();
 }
 
 void Input::SetMouseCursorLocked(bool locked) {
@@ -210,6 +226,7 @@ void Input::SetMouseCursorLocked(bool locked) {
   }
 
   m_cursorLocked = locked;
+  ApplyCursorVisibility();
 
   if (locked) {
     // ウィンドウハンドルを取得（アクティブウィンドウ）
@@ -238,13 +255,9 @@ void Input::SetMouseCursorLocked(bool locked) {
       m_mousePosition = ClientToVirtual((clientRect.right - clientRect.left) / 2,
                                         (clientRect.bottom - clientRect.top) / 2);
     }
-
-    // カーソルを非表示
-    ShowCursor(FALSE);
   } else {
     // クリップ解除
     ClipCursor(nullptr);
-    ShowCursor(TRUE);
   }
 }
 

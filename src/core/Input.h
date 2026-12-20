@@ -91,6 +91,13 @@ private:
 */
   DirectX::XMINT2 ClientToVirtual(int rawX, int rawY) const;
 
+  /**
+   * @brief 望む表示状態（m_cursorVisible かつ非ロック）に合わせて ShowCursor を呼ぶ。
+   * @details ShowCursor は呼ぶたびに内部カウンタが増減するため、実際の表示状態
+   *          (m_cursorShown) が変わるときだけ、カウンタを 0 以上/-1 以下に揃える形で呼ぶ。
+   */
+  void ApplyCursorVisibility();
+
   std::array<bool, 256> m_keys;
   std::array<bool, 256> m_keysDown; ///< このフレームで押された
   std::array<bool, 256> m_keysUp;   ///< このフレームで離された
@@ -109,6 +116,7 @@ private:
   // カーソル状態管理
   bool m_cursorVisible = true;
   bool m_cursorLocked = false;
+  bool m_cursorShown = true; ///< ShowCursor で実際に表示している状態
 
   int m_windowWidth = static_cast<int>(kVirtualScreenWidth);
   int m_windowHeight = static_cast<int>(kVirtualScreenHeight);
