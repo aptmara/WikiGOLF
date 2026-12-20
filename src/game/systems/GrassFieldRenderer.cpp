@@ -459,14 +459,19 @@ void ClearGrassField(core::GameContext &ctx) {
   }
 }
 
-void AddGrassImpulse(core::GameContext &ctx, components::GrassImpulse impulse) {
-  auto *events = ctx.world.GetGlobal<components::GrassImpulseEvents>();
+components::GrassImpulseEvents &GetOrCreateGrassImpulseEvents(ecs::World &world) {
+  auto *events = world.GetGlobal<components::GrassImpulseEvents>();
   if (!events) {
-    ctx.world.SetGlobal(components::GrassImpulseEvents{});
-    events = ctx.world.GetGlobal<components::GrassImpulseEvents>();
+    world.SetGlobal(components::GrassImpulseEvents{});
+    events = world.GetGlobal<components::GrassImpulseEvents>();
   }
-  impulse.startTime = ctx.time;
-  PushGrassImpulse(*events, impulse);
+  return *events;
+}
+
+void AddGrassImpulse(components::GrassImpulseEvents &events, float time,
+                     components::GrassImpulse impulse) {
+  impulse.startTime = time;
+  PushGrassImpulse(events, impulse);
 }
 
 void RenderGrassField(core::GameContext &ctx, const GrassFieldFrameInput &input) {

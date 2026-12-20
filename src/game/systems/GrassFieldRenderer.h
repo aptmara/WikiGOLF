@@ -43,8 +43,14 @@ void ClearGrassField(core::GameContext &ctx);
 
 /**
  * @brief 芝を揺らす出来事を足します。
- * @details kind・position・direction・strength を設定して渡す。起きた時刻は ctx.time を使う。
+ * @details kind・position・direction・strength を設定して渡す。起きた時刻は time（ゲーム内時刻）を使う。
  */
-void AddGrassImpulse(core::GameContext &ctx, components::GrassImpulse impulse);
+void AddGrassImpulse(components::GrassImpulseEvents &events, float time,
+                     components::GrassImpulse impulse);
+
+/**
+ * @brief 芝を揺らす出来事の置き場を返します。World に無ければ作ります。
+ */
+components::GrassImpulseEvents &GetOrCreateGrassImpulseEvents(ecs::World &world);
 
 } // namespace game::systems

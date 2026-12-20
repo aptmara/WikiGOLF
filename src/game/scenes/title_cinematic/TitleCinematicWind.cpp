@@ -96,7 +96,7 @@ void TitleCinematicDirector::UpdateGrassWindAndImpulses(
     imp.position = {teeX, SampleGroundY(ctx, teeX, teeZ), teeZ};
     imp.direction = {0.20f, 0.98f};
     imp.strength = 1.0f;
-    game::systems::AddGrassImpulse(ctx, imp);
+    game::systems::AddGrassImpulse(game::systems::GetOrCreateGrassImpulseEvents(ctx.world), ctx.time, imp);
   }
   if (previousTime < kGlobeAppearTime && t >= kGlobeAppearTime) {
     components::GrassImpulse imp;
@@ -104,7 +104,7 @@ void TitleCinematicDirector::UpdateGrassWindAndImpulses(
     imp.position = {0.0f, SampleGroundY(ctx, 0.0f, 0.0f), 0.0f};
     imp.direction = {0.0f, 1.0f};
     imp.strength = 1.0f;
-    game::systems::AddGrassImpulse(ctx, imp);
+    game::systems::AddGrassImpulse(game::systems::GetOrCreateGrassImpulseEvents(ctx.world), ctx.time, imp);
   }
 }
 

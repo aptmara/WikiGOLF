@@ -175,7 +175,7 @@ bool WikiGolfScene::CheckCupIn(core::GameContext &ctx) {
       cupInImpulse.kind = game::components::GrassImpulseKind::CupIn;
       cupInImpulse.position = holeT->position;
       cupInImpulse.strength = 1.0f;
-      game::systems::AddGrassImpulse(ctx, cupInImpulse);
+      game::systems::AddGrassImpulse(game::systems::GetOrCreateGrassImpulseEvents(ctx.world), ctx.time, cupInImpulse);
 
       // ホールインワン演出の実行
       if (m_gameJuice) {

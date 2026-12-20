@@ -72,7 +72,7 @@ void ApplyStruckBallFeedback(core::GameContext& ctx,
             impulse.direction = {struck.direction.x / length, struck.direction.z / length};
         }
         impulse.strength = game::systems::GrassSwingStrength(struck.speed);
-        game::systems::AddGrassImpulse(ctx, impulse);
+        game::systems::AddGrassImpulse(game::systems::GetOrCreateGrassImpulseEvents(ctx.world), ctx.time, impulse);
     }
 
     if (ctx.audio) {

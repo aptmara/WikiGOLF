@@ -47,7 +47,7 @@ void WikiTerrainSystem::UpdateSurfaceResponse(core::GameContext &ctx,
       impulse.kind = GrassImpulseKind::Landing;
       impulse.position = ballTransform->position;
       impulse.strength = GrassLandingStrength(previous.fallSpeed);
-      AddGrassImpulse(ctx, impulse);
+      AddGrassImpulse(GetOrCreateGrassImpulseEvents(ctx.world), ctx.time, impulse);
     }
   }
   ctx.world.SetGlobal(std::move(input));
