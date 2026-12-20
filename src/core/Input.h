@@ -29,6 +29,14 @@ public:
   /** @brief Win32メッセージ処理用ハンドラ*/
   void ProcessMessage(UINT message, WPARAM wParam, LPARAM lParam);
 
+  /**
+   * @brief 押されているキー・マウスボタンの押下状態をすべて解除する
+   * @details フォーカス喪失時など、UP メッセージが届かない場合の押しっぱなし対策。
+   *          「離された瞬間」フラグは立てない（離した瞬間に確定する処理が、
+   *          Alt+Tab などで意図せず発火しないようにするため）。
+   */
+  void ReleaseAll();
+
   // --- キーボード入力 ---
 
   /** @brief キーが押されているか*/

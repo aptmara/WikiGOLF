@@ -97,10 +97,25 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam,
 
   switch (message) {
   case WM_LBUTTONDOWN:
-    // LOG_DEBUG("WndProc", "WM_LBUTTONDOWN");
-    break;
   case WM_RBUTTONDOWN:
-    // LOG_DEBUG("WndProc", "WM_RBUTTONDOWN");
+  case WM_MBUTTONDOWN:
+    // ウィンドウの外で離しても UP が届くようにする
+    SetCapture(hWnd);
+    break;
+  case WM_LBUTTONUP:
+  case WM_RBUTTONUP:
+  case WM_MBUTTONUP:
+    if (g_Input && !g_Input->GetMouseButton(0) && !g_Input->GetMouseButton(1) &&
+        !g_Input->GetMouseButton(2)) {
+      ReleaseCapture();
+    }
+    break;
+  case WM_KILLFOCUS:
+    // フォーカスを失うと UP が届かず押しっぱなしになるため解除する
+    if (g_Input) {
+      g_Input->ReleaseAll();
+    }
+    ReleaseCapture();
     break;
   case WM_KEYDOWN:
     // LOG_DEBUG("WndProc", "WM_KEYDOWN: {}", wParam);

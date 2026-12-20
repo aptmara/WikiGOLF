@@ -171,6 +171,11 @@ bool Input::GetMouseButtonUp(int button) const {
   return m_mouseButtonsUp[button];
 }
 
+void Input::ReleaseAll() {
+  m_keys.fill(false);
+  m_mouseButtons.fill(false);
+}
+
 float Input::GetMouseScrollDelta() const { return m_scrollDelta; }
 
 void Input::SetMouseCursorVisible(bool visible) {
