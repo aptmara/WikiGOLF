@@ -101,7 +101,7 @@ void PauseScene::OnEnter(core::GameContext& ctx) {
 void PauseScene::OnUpdate(core::GameContext& ctx) {
   if (ctx.input.GetKeyDown(VK_ESCAPE)) {
     ctx.audio.PlaySE("se_cancel.mp3", game::sound_volume::kCancel);
-    ctx.sceneManager.PopScene();
+    ctx.sceneSwitch.PopScene();
     return;
   }
 
@@ -110,7 +110,7 @@ void PauseScene::OnUpdate(core::GameContext& ctx) {
       m_returnToPreviousPage(ctx);
     }
     ctx.audio.PlaySE("se_warp.mp3", game::sound_volume::kWarp);
-    ctx.sceneManager.PopScene();
+    ctx.sceneSwitch.PopScene();
     return;
   }
 
@@ -123,7 +123,7 @@ void PauseScene::OnUpdate(core::GameContext& ctx) {
 
         if (button.action == "resume") {
           ctx.audio.PlaySE("se_cancel.mp3", game::sound_volume::kCancel);
-          ctx.sceneManager.PopScene();
+          ctx.sceneSwitch.PopScene();
           return;
         }
 
@@ -132,13 +132,13 @@ void PauseScene::OnUpdate(core::GameContext& ctx) {
             m_returnToPreviousPage(ctx);
           }
           ctx.audio.PlaySE("se_warp.mp3", game::sound_volume::kWarp);
-          ctx.sceneManager.PopScene();
+          ctx.sceneSwitch.PopScene();
           return;
         }
 
         if (button.action == "goto_title") {
           ctx.audio.PlaySE("se_cancel.mp3", game::sound_volume::kCancelToTitle);
-          ctx.sceneManager.ResetToScene(std::make_unique<TitleScene>(TitleScene::Entry::ReturnToMenu));
+          ctx.sceneSwitch.ResetToScene(std::make_unique<TitleScene>(TitleScene::Entry::ReturnToMenu));
         }
       });
 }

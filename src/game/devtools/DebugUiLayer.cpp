@@ -72,12 +72,12 @@ void DebugUiLayer::ApplyPreRender(core::GameContext &ctx,
 }
 
 void DebugUiLayer::Render(core::GameContext &ctx,
-                          DebugTimeController &time) {
+                          DebugTimeController &time, core::Scene *current) {
   if (!m_initialized) {
     return;
   }
   m_colliderRenderer.Draw(ctx.world, m_overlay.GetColliderSettings());
-  m_overlay.Draw(ctx, time);
+  m_overlay.Draw(ctx, time, current);
   ImGui::Render();
   ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
 }

@@ -7,6 +7,7 @@
 
 namespace core {
 struct GameContext;
+class Scene;
 }
 namespace game::scenes {
 class TitleScene;
@@ -18,7 +19,8 @@ class TitleCinematicDirector;
 namespace game::debug {
 class DebugTitleInspector {
 public:
-  static void DrawTab(core::GameContext &ctx);
+  /** @param current 今のシーン（メインループが渡す。タイトルでなければタブを出さない） */
+  static void DrawTab(core::GameContext &ctx, core::Scene *current);
   /** @brief プレビュー中は指定時刻のフレームを評価し、通常のシーン更新を止める。 */
   bool UpdatePreview(core::GameContext &ctx, scenes::TitleScene &scene);
 

@@ -137,7 +137,7 @@ int main() {
   game::systems::PostProcessSystem postProcess;
   core::DisplaySettings displaySettings;
   core::GameContext context(resources, world, graphics, input, frameTime, audio,
-                            sceneManager, textRenderer, postProcess,
+                            sceneManager.Switch(), textRenderer, postProcess,
                             displaySettings);
   game::controllers::WikiGolfHUD hud;
 

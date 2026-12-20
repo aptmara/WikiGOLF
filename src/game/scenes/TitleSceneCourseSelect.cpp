@@ -571,7 +571,7 @@ void TitleScene::UpdateCourseSelect(core::GameContext& ctx) {
     LOG_INFO("TitleScene", "Starting game with Start: '{}', Goal: '{}'", title_scene_detail::ExtractWikiTitle(core::ToString(m_startString)), title_scene_detail::ExtractWikiTitle(core::ToString(m_goalString)));
 
     auto loadingScene = std::make_unique<LoadingScene>([]() { return std::make_unique<WikiGolfScene>(); });
-    ctx.sceneManager.ChangeScene(std::move(loadingScene));
+    ctx.sceneSwitch.ChangeScene(std::move(loadingScene));
   }
 }
 

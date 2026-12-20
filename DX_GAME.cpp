@@ -494,13 +494,13 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
 
   // ゲームコンテキスト（参照で持つものが全部揃ってから組み立てる）
   core::GameContext ctx(resource, world, graphics, input, frameTime,
-                        audioSystem, sceneManager, textRenderer,
+                        audioSystem, sceneManager.Switch(), textRenderer,
                         postProcessSystem, displaySettings);
   if constexpr (!core::kTrialBuild) {
     ctx.achievementEvents = &achievementEventBus;
     ctx.achievements = &achievementManager;
   }
-  sceneManager.ChangeScene(std::make_unique<game::scenes::TitleScene>());
+  sceneManager.Switch().ChangeScene(std::make_unique<game::scenes::TitleScene>());
 #ifdef WIKIGOLF_DEBUG_TOOLS
   // 計測用: 環境変数で起動直後のシーン移動と自動終了を指定できる
   const auto debugAutoStart = game::debug::ReadDebugAutoStartOptions();
@@ -771,7 +771,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
                   textRenderer.EndDraw();
               }
 #ifdef WIKIGOLF_DEBUG_TOOLS
-              debugUi.Render(ctx, debugTime);
+              debugUi.Render(ctx, debugTime, sceneManager.Current());
 #endif
           }
 

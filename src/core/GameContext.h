@@ -31,7 +31,7 @@ class AchievementManager;
 }
 
 namespace core {
-class SceneManager;
+class SceneSwitch;
 class DisplaySettings;
 }
 
@@ -44,7 +44,7 @@ struct GameContext {
   core::Input &input;
   const FrameTime &frame; // 時間（実体はメインループが持つ。シーンは読むだけ）
   game::systems::AudioSystem &audio;
-  core::SceneManager &sceneManager;
+  core::SceneSwitch &sceneSwitch; // シーン遷移の要求だけができる窓口
   graphics::TextRenderer &textRenderer; // テキスト・D2D描画
   game::systems::PostProcessSystem &postProcess; // 霧/色調補正/ビネット/ブルームのパラメータ
   core::DisplaySettings &displaySettings;
@@ -53,11 +53,11 @@ struct GameContext {
 
   GameContext(resources::ResourceManager &r, ecs::World &w,
               graphics::GraphicsDevice &g, core::Input &i, const FrameTime &f,
-              game::systems::AudioSystem &a, core::SceneManager &s,
+              game::systems::AudioSystem &a, core::SceneSwitch &s,
               graphics::TextRenderer &t, game::systems::PostProcessSystem &p,
               core::DisplaySettings &d)
       : resource(r), world(w), graphics(g), input(i), frame(f), audio(a),
-        sceneManager(s), textRenderer(t), postProcess(p), displaySettings(d) {}
+        sceneSwitch(s), textRenderer(t), postProcess(p), displaySettings(d) {}
 
   /** @brief ゲームの終了を要求する。メインループが次の周回の頭で QuitRequested() を見て抜ける。*/
   void RequestQuit() { m_quitRequested = true; }

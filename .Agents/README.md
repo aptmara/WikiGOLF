@@ -52,7 +52,7 @@
 
 ## 2. アーキテクチャ概要
 
-シーンとメインループは、共有データの入れ物 `core::GameContext` を介して各システムを呼び出します。各システムが `GameContext` 全体を受け取る形から、触るものだけを引数に取る形（`EntitiesWith<...>`、`Events<T>`、`RunSystem`）へ移行している途中のため、まだ `GameContext` を受け取る関数も残っています。
+シーンとメインループは、共有データの入れ物 `core::GameContext` を介して各システムを呼び出します。各システムが `GameContext` 全体を受け取る形から、触るものだけを引数に取る形（`EntitiesWith<...>`、`Events<T>`、`RunSystem`）へ移行している途中のため、`GameContext` を受け取るのはシーン・devtools の入口・メインループに限っています。
 
 ```mermaid
 graph TD
@@ -138,7 +138,7 @@ WikiGOLF/
 
 ### 4.1 コア基盤 (Core & ECS)
 - **`core::GameContext`**:
-  リソース、ECSワールド、DirectXデバイス、入力、オーディオ、シーンマネージャー、ディスプレイ設定、ポストプロセス等のポインタをまとめたハブ構造体。すべての更新・描画関数に参照渡しされます。
+  リソース、ECSワールド、DirectXデバイス、入力、オーディオ、テキスト描画、ディスプレイ設定、ポストプロセス等への参照（実績だけは体験版で null になるポインタ）をまとめた、シーンとメインループ用の配線の入れ物。メインループが最初のシーンより前に組み立てます。時間は読み取り専用の `core::FrameTime`（`ctx.frame`、実体はメインループが書く）、終了は `RequestQuit()`、シーン遷移は要求を積むだけの `core::SceneSwitch`（`ctx.sceneSwitch`、要求は次のフレームの先頭で順に適用）で扱い、`SceneManager` 本体はメインループだけが触ります。システムやコントローラは `GameContext` を受け取らず、触るものだけを引数に取ります。
 - **`ecs::World`**:
   スパースセットベースの高速・型安全な自作ECS。
   - エンティティID: 32bit (20bit Index + 12bit Generation)。

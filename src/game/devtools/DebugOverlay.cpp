@@ -49,7 +49,8 @@ ImVec4 LogColor(core::LogLevel level) {
 
 } // namespace
 
-void DebugOverlay::Draw(core::GameContext &ctx, DebugTimeController &time) {
+void DebugOverlay::Draw(core::GameContext &ctx, DebugTimeController &time,
+                        core::Scene *current) {
   ImGui::GetIO().MouseDrawCursor = false;
   if (!m_visible) {
     return;
@@ -65,9 +66,7 @@ void DebugOverlay::Draw(core::GameContext &ctx, DebugTimeController &time) {
     return;
   }
 
-  const char *sceneName = ctx.sceneManager.Current()
-                              ? ctx.sceneManager.Current()->GetName()
-                              : "NoScene";
+  const char *sceneName = current ? current->GetName() : "NoScene";
   ImGui::Text("シーン: %s", sceneName);
   const auto *collisionEvents =
       ctx.world.GetGlobal<game::components::CollisionEvents>();
@@ -95,7 +94,7 @@ void DebugOverlay::Draw(core::GameContext &ctx, DebugTimeController &time) {
       DrawSimulation(time);
       ImGui::EndTabItem();
     }
-    DebugTitleInspector::DrawTab(ctx);
+    DebugTitleInspector::DrawTab(ctx, current);
     if (ImGui::BeginTabItem("ゲーム状態")) {
       DrawGameplayInspector(ctx.world);
       ImGui::EndTabItem();
@@ -137,7 +136,7 @@ void DebugOverlay::Draw(core::GameContext &ctx, DebugTimeController &time) {
       ImGui::EndTabItem();
     }
     if (ImGui::BeginTabItem("シーン")) {
-      DrawSceneSelector(ctx, time);
+      DrawSceneSelector(ctx, time, current);
       ImGui::EndTabItem();
     }
     ImGui::EndTabBar();
@@ -154,7 +153,8 @@ void DebugOverlay::ApplyFreeCamera(core::GameContext &ctx,
 }
 
 void DebugOverlay::DrawSceneSelector(core::GameContext &ctx,
-                                     DebugTimeController &time) {
+                                     DebugTimeController &time,
+                                     const core::Scene *current) {
   using Target = DebugSceneTarget;
   const auto navigate = [&](Target target, bool reload = false) {
     time.Reset();
@@ -180,10 +180,7 @@ void DebugOverlay::DrawSceneSelector(core::GameContext &ctx,
     navigate(Target::Settings);
   }
 
-  const char *currentName =
-      ctx.sceneManager.Current()
-          ? ctx.sceneManager.Current()->GetName()
-          : "";
+  const char *currentName = current ? current->GetName() : "";
   const auto currentTarget = SceneTargetFromName(currentName);
   ImGui::BeginDisabled(!currentTarget.has_value());
   if (ImGui::Button("現在のシーンを再読込") && currentTarget) {

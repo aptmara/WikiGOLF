@@ -458,7 +458,7 @@ void WikiGolfScene::UpdateCupInCelebration(core::GameContext &ctx) {
   const CelebrationNext next = m_celebrationNext;
   m_celebrationNext = CelebrationNext::None;
   if (next == CelebrationNext::Result) {
-    ctx.sceneManager.ChangeScene(
+    ctx.sceneSwitch.ChangeScene(
         std::make_unique<ResultScene>(m_pendingResultData));
     return;
   }

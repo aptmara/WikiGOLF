@@ -583,7 +583,7 @@ void SettingsScene::OnUpdate(core::GameContext &ctx) {
 
   if (ctx.input.GetKeyDown(VK_ESCAPE)) {
     ctx.audio.PlaySE("se_cancel.mp3", game::sound_volume::kCancel);
-    ctx.sceneManager.PopScene();
+    ctx.sceneSwitch.PopScene();
     return;
   }
 
@@ -686,7 +686,7 @@ void SettingsScene::OnUpdate(core::GameContext &ctx) {
 
   if (closeRequested) {
     ctx.audio.PlaySE("se_cancel.mp3", game::sound_volume::kCancel);
-    ctx.sceneManager.PopScene();
+    ctx.sceneSwitch.PopScene();
   }
 }
 

@@ -61,7 +61,7 @@ public:
       return;
     }
     m_requested = true;
-    ctx.sceneManager.ChangeScene(CreateScene(m_target));
+    ctx.sceneSwitch.ChangeScene(CreateScene(m_target));
   }
 
 private:
@@ -75,12 +75,12 @@ void DebugSceneNavigator::Navigate(core::GameContext &ctx,
                                    DebugSceneTarget target,
                                    bool replaceCurrent) {
   if (RequiresCleanReset(target, replaceCurrent)) {
-    ctx.sceneManager.ResetToScene(
+    ctx.sceneSwitch.ResetToScene(
         std::make_unique<CleanSceneTransition>(target));
   } else if (!replaceCurrent) {
-    ctx.sceneManager.PushScene(CreateScene(target));
+    ctx.sceneSwitch.PushScene(CreateScene(target));
   } else {
-    ctx.sceneManager.ChangeScene(CreateScene(target));
+    ctx.sceneSwitch.ChangeScene(CreateScene(target));
   }
 }
 

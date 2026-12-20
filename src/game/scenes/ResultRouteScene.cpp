@@ -128,7 +128,7 @@ void ResultRouteScene::OnUpdate(core::GameContext &ctx) {
   const float my = static_cast<float>(mouse.y);
   const bool clicked = ctx.input.GetMouseButtonDown(0);
   if (ctx.input.GetKeyDown(VK_ESCAPE) || (clicked && Contains(kClose, mx, my))) {
-    ctx.sceneManager.PopScene();
+    ctx.sceneSwitch.PopScene();
     return;
   }
   if (!ctx.input.GetMouseButton(0)) m_draggingRoute = -1;

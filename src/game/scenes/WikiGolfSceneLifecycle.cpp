@@ -516,7 +516,7 @@ void WikiGolfScene::OpenPauseScene(core::GameContext &ctx) {
     return;
   }
 
-  ctx.sceneManager.PushScene(std::make_unique<PauseScene>(
+  ctx.sceneSwitch.PushScene(std::make_unique<PauseScene>(
       !m_isTutorial && CanReturnToPreviousPage(ctx),
       GetReturnToPreviousPagePenalty(),
       [this](core::GameContext& innerCtx) { this->ReturnToPreviousPage(innerCtx); }));

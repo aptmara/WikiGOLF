@@ -289,7 +289,7 @@ void WikiGolfScene::UpdateTutorialConnectionCheck(core::GameContext &ctx) {
     title_scene_detail::ResetStandardStartData(ctx);
     auto loadingScene = std::make_unique<LoadingScene>(
         []() { return std::make_unique<WikiGolfScene>(false); });
-    ctx.sceneManager.ChangeScene(std::move(loadingScene));
+    ctx.sceneSwitch.ChangeScene(std::move(loadingScene));
   } else {
     if (connectionTimedOut) {
       LOG_WARN("WikiGolf",
@@ -303,7 +303,7 @@ void WikiGolfScene::UpdateTutorialConnectionCheck(core::GameContext &ctx) {
           return std::make_unique<TitleScene>(
               title_scene_detail::kConnectionFailedMessage);
         });
-    ctx.sceneManager.ChangeScene(std::move(loadingScene));
+    ctx.sceneSwitch.ChangeScene(std::move(loadingScene));
   }
 }
 

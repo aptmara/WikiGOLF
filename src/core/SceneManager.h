@@ -7,6 +7,7 @@
 #include "Logger.h"
 #include "Profiler.h"
 #include "Scene.h"
+#include "SceneSwitch.h"
 #include <chrono>
 #include <memory>
 #include <string>
@@ -14,29 +15,15 @@
 
 namespace core {
 
-/** @brief シーン管理クラス*/
+/**
+ * @brief シーン管理クラス
+ * @details メインループが持つ。シーンへは遷移を要求するだけの窓口（Switch()）を渡し、
+ *          更新・描画・今のシーンの取得はメインループだけが行う。
+*/
 class SceneManager {
 public:
-  /** @brief シーンをスタックにプッシュ（現在のシーンの上に追加）*/
-  void PushScene(std::unique_ptr<Scene> scene) {
-    m_pendingOp = Op::Push;
-    m_pendingScene = std::move(scene);
-  }
-
-  /** @brief 現在のシーンをポップ（前のシーンに戻る）*/
-  void PopScene() { m_pendingOp = Op::Pop; }
-
-  /** @brief 現在のシーンを置き換え*/
-  void ChangeScene(std::unique_ptr<Scene> scene) {
-    m_pendingOp = Op::Change;
-    m_pendingScene = std::move(scene);
-  }
-
-  /** @brief シーンスタック全体を破棄して新しいシーンへ遷移*/
-  void ResetToScene(std::unique_ptr<Scene> scene) {
-    m_pendingOp = Op::Reset;
-    m_pendingScene = std::move(scene);
-  }
+  /** @brief シーンへ渡す遷移の窓口。積まれた要求は次の Update の先頭で順に適用される。*/
+  SceneSwitch &Switch() { return m_switch; }
 
   /** @brief 現在のシーンを取得*/
   Scene *Current() {
@@ -47,7 +34,7 @@ public:
   void Update(GameContext &ctx) {
     {
       PROFILE_SCOPE("SceneManager.ProcessPendingOp");
-      ProcessPendingOp(ctx);
+      ProcessPendingOps(ctx);
     }
 
     if (auto *scene = Current()) {
@@ -77,8 +64,6 @@ public:
   bool IsEmpty() const { return m_sceneStack.empty(); }
 
 private:
-  enum class Op { None, Push, Pop, Change, Reset };
-
   /** @brief シーン処理の経過時間をミリ秒で返します。*/
   static long long ElapsedMs(
       const std::chrono::steady_clock::time_point &startedAt) {
@@ -87,106 +72,85 @@ private:
         .count();
   }
 
-  void ProcessPendingOp(GameContext &ctx) {
-    if (m_pendingOp != Op::None) {
-      LOG_INFO("SceneManager", "Total entities before op: {}", ctx.world.GetEntityCount());
+  /** @brief 積まれた遷移の要求を、積まれた順に適用する。適用中に出た要求は次のフレームへ回る。*/
+  void ProcessPendingOps(GameContext &ctx) {
+    auto requests = m_switch.TakeRequests();
+    if (requests.empty()) {
+      return;
     }
-    switch (m_pendingOp) {
-    case Op::Push:
-      if (m_pendingScene) {
-        LOG_INFO("SceneManager", "Push: {}", m_pendingScene->GetName());
-        const auto enterStartedAt = std::chrono::steady_clock::now();
-        {
-          PROFILE_SCOPE("SceneManager.OnEnter");
-          m_pendingScene->OnEnter(ctx);
-        }
-        LOG_INFO("SceneManager", "OnEnter finished: {} ({} ms)",
-                 m_pendingScene->GetName(), ElapsedMs(enterStartedAt));
-        m_sceneStack.push_back(std::move(m_pendingScene));
+    LOG_INFO("SceneManager", "Total entities before op: {}", ctx.world.GetEntityCount());
+    for (auto &request : requests) {
+      ApplyRequest(ctx, request.op, std::move(request.scene));
+    }
+    LOG_INFO("SceneManager", "Total entities after op: {}", ctx.world.GetEntityCount());
+  }
+
+  /** @brief 一番上のシーンを OnExit してスタックから外す。*/
+  void ExitTopScene(GameContext &ctx, const char *logLabel) {
+    LOG_INFO("SceneManager", "{}: {}", logLabel, m_sceneStack.back()->GetName());
+    const std::string sceneName = m_sceneStack.back()->GetName();
+    const auto exitStartedAt = std::chrono::steady_clock::now();
+    {
+      PROFILE_SCOPE("SceneManager.OnExit");
+      m_sceneStack.back()->OnExit(ctx);
+    }
+    LOG_INFO("SceneManager", "OnExit finished: {} ({} ms)", sceneName,
+             ElapsedMs(exitStartedAt));
+    m_sceneStack.pop_back();
+  }
+
+  /** @brief 新しいシーンを OnEnter してスタックの一番上に積む。*/
+  void EnterScene(GameContext &ctx, std::unique_ptr<Scene> scene) {
+    const auto enterStartedAt = std::chrono::steady_clock::now();
+    {
+      PROFILE_SCOPE("SceneManager.OnEnter");
+      scene->OnEnter(ctx);
+    }
+    LOG_INFO("SceneManager", "OnEnter finished: {} ({} ms)", scene->GetName(),
+             ElapsedMs(enterStartedAt));
+    m_sceneStack.push_back(std::move(scene));
+  }
+
+  void ApplyRequest(GameContext &ctx, SceneSwitch::Op op,
+                    std::unique_ptr<Scene> scene) {
+    switch (op) {
+    case SceneSwitch::Op::Push:
+      if (scene) {
+        LOG_INFO("SceneManager", "Push: {}", scene->GetName());
+        EnterScene(ctx, std::move(scene));
       }
       break;
 
-    case Op::Pop:
+    case SceneSwitch::Op::Pop:
       if (!m_sceneStack.empty()) {
-        LOG_INFO("SceneManager", "Pop: {}", m_sceneStack.back()->GetName());
-        const std::string sceneName = m_sceneStack.back()->GetName();
-        const auto exitStartedAt = std::chrono::steady_clock::now();
-        {
-          PROFILE_SCOPE("SceneManager.OnExit");
-          m_sceneStack.back()->OnExit(ctx);
-        }
-        LOG_INFO("SceneManager", "OnExit finished: {} ({} ms)", sceneName,
-                 ElapsedMs(exitStartedAt));
-        m_sceneStack.pop_back();
+        ExitTopScene(ctx, "Pop");
       }
       break;
 
-    case Op::Change:
-      if (m_pendingScene) {
+    case SceneSwitch::Op::Change:
+      if (scene) {
         if (!m_sceneStack.empty()) {
-          LOG_INFO("SceneManager", "Exit: {}", m_sceneStack.back()->GetName());
-          const std::string sceneName = m_sceneStack.back()->GetName();
-          const auto exitStartedAt = std::chrono::steady_clock::now();
-          {
-            PROFILE_SCOPE("SceneManager.OnExit");
-            m_sceneStack.back()->OnExit(ctx);
-          }
-          LOG_INFO("SceneManager", "OnExit finished: {} ({} ms)", sceneName,
-                   ElapsedMs(exitStartedAt));
-          m_sceneStack.pop_back();
+          ExitTopScene(ctx, "Exit");
         }
-        LOG_INFO("SceneManager", "Change to: {}", m_pendingScene->GetName());
-        const auto enterStartedAt = std::chrono::steady_clock::now();
-        {
-          PROFILE_SCOPE("SceneManager.OnEnter");
-          m_pendingScene->OnEnter(ctx);
-        }
-        LOG_INFO("SceneManager", "OnEnter finished: {} ({} ms)",
-                 m_pendingScene->GetName(), ElapsedMs(enterStartedAt));
-        m_sceneStack.push_back(std::move(m_pendingScene));
+        LOG_INFO("SceneManager", "Change to: {}", scene->GetName());
+        EnterScene(ctx, std::move(scene));
       }
       break;
 
-    case Op::Reset:
-      if (m_pendingScene) {
+    case SceneSwitch::Op::Reset:
+      if (scene) {
         while (!m_sceneStack.empty()) {
-          LOG_INFO("SceneManager", "Reset exit: {}",
-                   m_sceneStack.back()->GetName());
-          const std::string sceneName = m_sceneStack.back()->GetName();
-          const auto exitStartedAt = std::chrono::steady_clock::now();
-          {
-            PROFILE_SCOPE("SceneManager.OnExit");
-            m_sceneStack.back()->OnExit(ctx);
-          }
-          LOG_INFO("SceneManager", "OnExit finished: {} ({} ms)", sceneName,
-                   ElapsedMs(exitStartedAt));
-          m_sceneStack.pop_back();
+          ExitTopScene(ctx, "Reset exit");
         }
-        LOG_INFO("SceneManager", "Reset to: {}", m_pendingScene->GetName());
-        const auto enterStartedAt = std::chrono::steady_clock::now();
-        {
-          PROFILE_SCOPE("SceneManager.OnEnter");
-          m_pendingScene->OnEnter(ctx);
-        }
-        LOG_INFO("SceneManager", "OnEnter finished: {} ({} ms)",
-                 m_pendingScene->GetName(), ElapsedMs(enterStartedAt));
-        m_sceneStack.push_back(std::move(m_pendingScene));
+        LOG_INFO("SceneManager", "Reset to: {}", scene->GetName());
+        EnterScene(ctx, std::move(scene));
       }
       break;
-
-    default:
-      break;
     }
-    if (m_pendingOp != Op::None) {
-      LOG_INFO("SceneManager", "Total entities after op: {}", ctx.world.GetEntityCount());
-    }
-    m_pendingOp = Op::None;
-    m_pendingScene.reset();
   }
 
   std::vector<std::unique_ptr<Scene>> m_sceneStack;
-  Op m_pendingOp = Op::None;
-  std::unique_ptr<Scene> m_pendingScene;
+  SceneSwitch m_switch;
 };
 
 } // namespace core

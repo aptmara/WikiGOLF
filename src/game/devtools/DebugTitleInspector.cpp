@@ -21,8 +21,8 @@
 namespace game::debug {
 using namespace scenes::title_menu;
 
-void DebugTitleInspector::DrawTab(core::GameContext &ctx) {
-  auto *scene = dynamic_cast<scenes::TitleScene *>(ctx.sceneManager.Current());
+void DebugTitleInspector::DrawTab(core::GameContext &ctx, core::Scene *current) {
+  auto *scene = dynamic_cast<scenes::TitleScene *>(current);
   if (!scene || !ImGui::BeginTabItem("タイトル")) {
     return;
   }

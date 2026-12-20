@@ -226,7 +226,7 @@ void ResultScene::OnUpdate(core::GameContext &ctx) {
     // ボタンのクリック操作を処理します。
     if (btn && hover && ctx.input.GetMouseButtonDown(0)) {
       if (btn->action == "route") {
-        ctx.sceneManager.PushScene(std::make_unique<ResultRouteScene>(m_data));
+        ctx.sceneSwitch.PushScene(std::make_unique<ResultRouteScene>(m_data));
         return;
       }
       // プレイし直すボタンの処理を行います。
@@ -245,16 +245,16 @@ void ResultScene::OnUpdate(core::GameContext &ctx) {
           title_scene_detail::ResetDailyChallengeStartData(ctx);
           auto loadingScene = std::make_unique<LoadingScene>(
               []() { return std::make_unique<WikiGolfScene>(false); });
-          ctx.sceneManager.ChangeScene(std::move(loadingScene));
+          ctx.sceneSwitch.ChangeScene(std::move(loadingScene));
         } else {
           title_scene_detail::ResetStandardStartData(ctx, m_data.isOniMode);
-          ctx.sceneManager.ChangeScene(std::make_unique<WikiGolfScene>());
+          ctx.sceneSwitch.ChangeScene(std::make_unique<WikiGolfScene>());
         }
         return;
       }
       // タイトルへ戻るボタンの処理を行います。
       if (elem.text == L"Title Screen") {
-        ctx.sceneManager.ChangeScene(std::make_unique<TitleScene>(TitleScene::Entry::ReturnToMenu));
+        ctx.sceneSwitch.ChangeScene(std::make_unique<TitleScene>(TitleScene::Entry::ReturnToMenu));
         return;
       }
     }
@@ -266,10 +266,10 @@ void ResultScene::OnUpdate(core::GameContext &ctx) {
       title_scene_detail::ResetDailyChallengeStartData(ctx);
       auto loadingScene = std::make_unique<LoadingScene>(
           []() { return std::make_unique<WikiGolfScene>(false); });
-      ctx.sceneManager.ChangeScene(std::move(loadingScene));
+      ctx.sceneSwitch.ChangeScene(std::move(loadingScene));
     } else {
       title_scene_detail::ResetStandardStartData(ctx, m_data.isOniMode);
-      ctx.sceneManager.ChangeScene(std::make_unique<WikiGolfScene>());
+      ctx.sceneSwitch.ChangeScene(std::make_unique<WikiGolfScene>());
     }
     return;
   }

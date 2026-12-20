@@ -981,6 +981,19 @@ if(MSVC)
 endif()
 add_test(NAME scene_entity_lifecycle COMMAND test_scene_entity_lifecycle)
 
+# シーン遷移の窓口（同じフレームの複数要求・OnEnter/OnExit 中の要求）
+add_executable(test_scene_switch
+    test_scene_switch.cpp
+    src/core/Scene.cpp)
+target_precompile_headers(test_scene_switch REUSE_FROM wikigolf_pch)
+target_include_directories(test_scene_switch PRIVATE src)
+target_link_libraries(test_scene_switch PRIVATE wikigolf_common)
+if(MSVC)
+    target_compile_definitions(test_scene_switch PRIVATE -DUNICODE -D_UNICODE -DNOMINMAX -DWIN32_LEAN_AND_MEAN)
+    target_compile_options(test_scene_switch PRIVATE /utf-8 /Zc:__cplusplus)
+endif()
+add_test(NAME scene_switch COMMAND test_scene_switch)
+
 add_executable(test_wiki_golf_hud_lifecycle
     test_wiki_golf_hud_lifecycle.cpp
     src/game/controllers/WikiGolfHUD.cpp

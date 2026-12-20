@@ -117,18 +117,18 @@ void TitleScene::ExecuteLaunch(core::GameContext &ctx, PendingLaunch launch) {
     title_scene_detail::ResetStandardStartData(ctx, m_oniMode);
     auto loadingScene = std::make_unique<LoadingScene>(
         []() { return std::make_unique<WikiGolfScene>(false); });
-    ctx.sceneManager.ChangeScene(std::move(loadingScene));
+    ctx.sceneSwitch.ChangeScene(std::move(loadingScene));
     break;
   }
   case PendingLaunch::Daily: {
     title_scene_detail::ResetDailyChallengeStartData(ctx);
     auto loadingScene = std::make_unique<LoadingScene>(
         []() { return std::make_unique<WikiGolfScene>(false); });
-    ctx.sceneManager.ChangeScene(std::move(loadingScene));
+    ctx.sceneSwitch.ChangeScene(std::move(loadingScene));
     break;
   }
   case PendingLaunch::Tutorial:
-    ctx.sceneManager.ChangeScene(std::make_unique<WikiGolfScene>(true));
+    ctx.sceneSwitch.ChangeScene(std::make_unique<WikiGolfScene>(true));
     break;
   case PendingLaunch::None:
     break;
@@ -151,7 +151,7 @@ void TitleScene::HandleMenuAction(core::GameContext &ctx, const std::string &act
     // 重ねた画面の間はタイトルの更新が止まるので、選択と輪を消しておく
     if (m_menuSheet) m_menuSheet->ResetHighlight(ctx);
     m_globeSpin.ReleaseGrab();
-    ctx.sceneManager.PushScene(std::move(scene));
+    ctx.sceneSwitch.PushScene(std::move(scene));
   };
 
   if (action == "new_game") {
@@ -234,7 +234,7 @@ void TitleScene::OnUpdate(core::GameContext &ctx) {
       debugData.par = 4;
       debugData.pathHistory = { "TitleScene", "CheatJumper" };
       debugData.isNewRecord = true;
-      ctx.sceneManager.ChangeScene(std::make_unique<ResultScene>(debugData));
+      ctx.sceneSwitch.ChangeScene(std::make_unique<ResultScene>(debugData));
       return;
   }
 
@@ -408,16 +408,15 @@ void TitleScene::OnUpdate(core::GameContext &ctx) {
       HandleMenuAction(ctx, action, startDailyChallenge, startTutorial, exitGame);
     }
     // 紙の外では、マウスで芝を押し倒したり木を揺らしたりできる
-    const bool onTop = ctx.sceneManager.Current() == this;
     // 地球儀をつかんでいる間は、紙の上へ出ても回し続ける
     bool debugPointer = false;
 #ifdef WIKIGOLF_DEBUG_TOOLS
     debugPointer = IsDebugTouchEnabled() || IsDebugGlobeEnabled();
 #endif
     UpdateMenuTouch(ctx,
-                    interactive && onTop && action.empty() &&
+                    interactive && action.empty() &&
                         (debugPointer || !(m_menuSheet && m_menuSheet->ContainsPointer(ctx))),
-                    onTop && !introSkipped);
+                    !introSkipped);
   }
 
   // 決定: 打ち出し演出を挟んでから切り替える (演出がなければすぐ切り替える)

@@ -13,7 +13,8 @@ public:
   void Shutdown();
   void BeginFrame();
   void ApplyPreRender(core::GameContext &ctx, float realDeltaSeconds);
-  void Render(core::GameContext &ctx, DebugTimeController &time);
+  void Render(core::GameContext &ctx, DebugTimeController &time,
+              core::Scene *current);
   bool IsPauseToggleRequested() const;
   bool IsFrameStepRequested() const;
   bool IsTimeScaleCycleRequested() const;

@@ -265,7 +265,7 @@ void AchievementScene::OnUpdate(core::GameContext &ctx) {
         }
         if (button.action == "achievement_close") {
           ctx.audio.PlaySE("se_cancel.mp3", game::sound_volume::kCancel);
-          ctx.sceneManager.PopScene();
+          ctx.sceneSwitch.PopScene();
         }
       });
 
