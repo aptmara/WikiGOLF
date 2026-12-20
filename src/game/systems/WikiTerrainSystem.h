@@ -130,10 +130,10 @@ public:
 
   /** @brief 空に浮かぶ地球儀をゆっくり自転・上下させる。*/
   void UpdateSkyGlobes(
-      const ecs::EntitiesWith<const game::components::Transform,
-                              const game::components::Camera> &cameras,
-      const ecs::EntitiesWith<game::components::Transform,
-                              game::components::MeshRenderer> &globes,
+      ecs::EntitiesWith<const game::components::Transform,
+                              const game::components::Camera> cameras,
+      ecs::EntitiesWith<game::components::Transform,
+                              game::components::MeshRenderer> globes,
       const core::DisplaySettings *displaySettings,
       resources::ResourceManager &resource, float dt);
 

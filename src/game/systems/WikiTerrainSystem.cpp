@@ -531,8 +531,8 @@ void WikiTerrainSystem::CreateSkyGlobes(ecs::World &world, resources::ResourceMa
 }
 
 void WikiTerrainSystem::UpdateSkyGlobes(
-    const ecs::EntitiesWith<const Transform, const Camera> &cameras,
-    const ecs::EntitiesWith<Transform, MeshRenderer> &globes,
+    ecs::EntitiesWith<const Transform, const Camera> cameras,
+    ecs::EntitiesWith<Transform, MeshRenderer> globes,
     const core::DisplaySettings *displaySettings,
     resources::ResourceManager &resource, float dt) {
   if (m_skyGlobes.empty()) {
