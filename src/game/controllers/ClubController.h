@@ -3,21 +3,28 @@
  * @file ClubController.h
  * @brief WikiGolfのクラブ選択UIとクラブ演出を管理するコントローラー*/
 
+#include "../../ecs/EntitiesWith.h"
 #include "../../ecs/Entity.h"
 #include "../../ecs/EntityOwner.h"
 #include "../../graphics/SkeletalModel.h"
 #include "../../resources/ResourceManager.h"
-#include "../utils/CarryDistanceTable.h"
+#include "../components/MeshRenderer.h"
+#include "../components/Transform.h"
 #include "../utils/CarryDistanceTable.h"
 #include <DirectXMath.h>
 #include <string>
 #include <vector>
 
 namespace core {
-struct GameContext;
+class Input;
+}
+
+namespace graphics {
+class GraphicsDevice;
 }
 
 namespace game::components {
+struct GolfGameState;
 struct ShotState;
 }
 
@@ -32,6 +39,12 @@ namespace game::controllers {
 */
 class ClubController {
 public:
+  /** @brief ゴルファー（クラブ）モデルの位置と見た目 */
+  using ClubModels = ecs::EntitiesWith<game::components::Transform,
+                                       game::components::MeshRenderer>;
+  /** @brief ボールやゴルファーの位置（読むだけ） */
+  using ClubReadTransforms = ecs::EntitiesWith<const game::components::Transform>;
+
   struct Club {
     std::string name;
     float maxPower;
@@ -61,36 +74,58 @@ public:
 
   /**
    * @brief クラブ定義・モデルを初期化します。
-   * @param ctx ゲームコンテキスト
+   * @param world ゴルファーモデルのエンティティを作る World
+   * @param resource メッシュとシェーダーの読み込み先
    * @param terrainSystem ゴルファーの立ち位置を地面の高さへ追従させるための地形システム（null 許容）
   */
-  void Initialize(core::GameContext &ctx,
+  void Initialize(ecs::World &world, resources::ResourceManager &resource,
                   game::systems::WikiTerrainSystem *terrainSystem = nullptr);
 
   /**
    * @brief クラブ表示が生成したEntityを破棄します。
-   * @param ctx ゲーム全体の共有コンテキストです。
+   * @param world Initialize で渡した World
 */
-  void Shutdown(core::GameContext &ctx);
-  InputResult UpdateInput(core::GameContext &ctx, const InputParams &params);
-  void UpdateAnimation(core::GameContext &ctx, float dt, ecs::Entity ballEntity,
-                       const DirectX::XMFLOAT3 &shotDirection);
+  void Shutdown(ecs::World &world);
+
+  /**
+   * @brief Q/E キーでのクラブ切り替えを処理します。
+   * @param state ゲーム状態（切り替えたクラブの転がり摩擦を書き込む。なくてもよい）
+  */
+  InputResult UpdateInput(const core::Input &input, const InputParams &params,
+                          game::components::GolfGameState *state);
+
+  /**
+   * @brief ゴルファーのアニメーションと位置を更新します。
+   * @param dt 経過時間[秒]
+   * @param graphics 骨格メッシュの頂点を送る先
+   * @param resource 骨格メッシュを引くリソース管理
+   * @param shot ショットの進行状態
+   * @param models ゴルファーモデルの Transform / MeshRenderer
+   * @param transforms ボールの Transform
+  */
+  void UpdateAnimation(float dt, const graphics::GraphicsDevice &graphics,
+                       resources::ResourceManager &resource,
+                       ecs::Entity ballEntity,
+                       const DirectX::XMFLOAT3 &shotDirection,
+                       const game::components::ShotState &shot,
+                       ClubModels models, ClubReadTransforms transforms);
 
   const Club &GetCurrentClub() const;
   int GetCurrentClubIndex() const;
 
   /** @brief エイムピン用の必要パワー比から自動使用クラブを選択します。*/
-  bool SelectClubForAimPin(core::GameContext &ctx,
-                           const std::vector<float> &requiredPowerRatios,
-                           bool pathHasAbnormalSlope);
+  bool SelectClubForAimPin(const std::vector<float> &requiredPowerRatios,
+                           bool pathHasAbnormalSlope,
+                           game::components::GolfGameState *state);
 
   /**
    * @brief 先頭のクラブ（ドライバー）へ選択を戻します。
    * @details 次のステージ（記事ページ）へ遷移した際に、前のホールで使っていた
    *          クラブ（パター等）を持ち越さないようにするために使う。
+   * @param state ゲーム状態（切り替えたクラブの転がり摩擦を書き込む。なくてもよい）
    * @return クラブが1本以上あり切り替えを行った場合true
   */
-  bool ResetToFirstClub(core::GameContext &ctx);
+  bool ResetToFirstClub(game::components::GolfGameState *state);
   float GetRecommendedCameraDistance(float fieldScale) const;
 
   /** @brief 全クラブ名リストを返す (WikiGolfHUD のクラブ選択リスト描画用)*/
@@ -113,13 +148,14 @@ public:
    * @param cameraPos 現在のカメラ位置（ポールのどちら側に立つか決めるのに使う）
    * @return ゴルファーが喜びモーションを行う立ち位置
   */
-  DirectX::XMFLOAT3 BeginCelebration(core::GameContext &ctx,
-                                     const DirectX::XMFLOAT3 &holePos,
+  DirectX::XMFLOAT3 BeginCelebration(const DirectX::XMFLOAT3 &holePos,
                                      const DirectX::XMFLOAT3 &cameraPos);
 
   /** @brief 喜び演出の更新（到着後はカメラの方を向いてCelebrateを再生）*/
-  void UpdateCelebration(core::GameContext &ctx, float dt,
-                         const DirectX::XMFLOAT3 &cameraPos);
+  void UpdateCelebration(float dt, const graphics::GraphicsDevice &graphics,
+                         resources::ResourceManager &resource,
+                         const DirectX::XMFLOAT3 &cameraPos,
+                         ClubModels models);
 
   /** @brief 喜びモーションを最後まで再生し終えたか*/
   bool IsCelebrationFinished() const {
@@ -139,7 +175,7 @@ public:
    * @brief 現在のポーズでのゴルファーの顔（Headボーン）のワールド座標
    * @return 取得できればtrue
   */
-  bool GetGolferFaceWorldPosition(core::GameContext &ctx,
+  bool GetGolferFaceWorldPosition(ClubReadTransforms transforms,
                                   DirectX::XMFLOAT3 &outPos) const;
 
 private:
@@ -151,10 +187,11 @@ private:
     Finished
   };
 
-  void InitializeClubs(core::GameContext &ctx);
-  void InitializeClubModel(core::GameContext &ctx);
-  bool SwitchClub(core::GameContext &ctx, int direction);
-  bool SelectClubByIndex(core::GameContext &ctx, size_t index);
+  void InitializeClubs();
+  void InitializeClubModel(ecs::World &world,
+                           resources::ResourceManager &resource);
+  bool SwitchClub(game::components::GolfGameState *state, int direction);
+  bool SelectClubByIndex(game::components::GolfGameState *state, size_t index);
 
   /**
    * @brief 現在のクラブ種別に応じたスイングフェーズ別クリップ名を返す
@@ -167,7 +204,8 @@ private:
    * @brief 現在のクリップ（と切替元クリップとのクロスフェード）で
    *        スキンメッシュの頂点を再計算しGPUへ送る
   */
-  void UpdateGolferPose(core::GameContext &ctx);
+  void UpdateGolferPose(const graphics::GraphicsDevice &graphics,
+                        resources::ResourceManager &resource);
 
   /**
    * @brief 再生クリップを切り替え/進める
@@ -253,5 +291,14 @@ private:
   // Celebrate再生後、遷移するまで余韻として待つ秒数
   static constexpr float kCelebrateHoldSeconds = 0.4f;
 };
+
+/** @brief ClubController::UpdateAnimation を ecs::RunSystem から呼ぶための関数 */
+void AnimateGolfer(ClubController &club, float dt,
+                   const graphics::GraphicsDevice &graphics,
+                   resources::ResourceManager &resource, ecs::Entity ballEntity,
+                   const DirectX::XMFLOAT3 &shotDirection,
+                   const game::components::ShotState &shot,
+                   ClubController::ClubModels models,
+                   ClubController::ClubReadTransforms transforms);
 
 } // namespace game::controllers

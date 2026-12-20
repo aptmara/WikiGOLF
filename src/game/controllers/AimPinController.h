@@ -13,6 +13,7 @@
 #include "../../core/GameContext.h"
 #include "../../ecs/Entity.h"
 #include "../../ecs/EntityOwner.h"
+#include "../../ecs/World.h"
 #include <DirectXMath.h>
 
 namespace game::systems {
@@ -56,10 +57,10 @@ public:
                  const DirectX::XMFLOAT3& worldPos);
 
   /** @brief エイムピンを無効化し、3D旗マーカーも破棄します（ショット実行時などに呼ぶ）。*/
-  void ClearPin(core::GameContext &ctx);
+  void ClearPin(ecs::World &world);
 
   /** @brief 生成した3D旗マーカーのEntityを破棄します（シーン終了時に呼ぶ）。*/
-  void Shutdown(core::GameContext &ctx);
+  void Shutdown(ecs::World &world);
 
 private:
   /** @brief 3D旗マーカーを指定位置に建て直します（既存があれば先に破棄）。*/

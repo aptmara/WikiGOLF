@@ -5,8 +5,13 @@
  *        コースと同じ旗を順に立てる演出
 */
 
+#include "../../ecs/EntitiesWith.h"
 #include "../../ecs/Entity.h"
 #include "../../ecs/EntityOwner.h"
+#include "../components/MeshRenderer.h"
+#include "../components/Transform.h"
+#include "../components/UIText.h"
+#include "../components/WikiComponents.h"
 #include "../utils/GoalNoticeRules.h"
 #include <DirectXMath.h>
 #include <string>
@@ -14,6 +19,14 @@
 
 namespace core {
 struct GameContext;
+}
+
+namespace graphics {
+class TextRenderer;
+}
+
+namespace resources {
+class ResourceManager;
 }
 
 namespace game::controllers {
@@ -28,6 +41,13 @@ class ArticlePaperEffect;
 */
 class GoalRouteEffect {
 public:
+  /** @brief 旗・ボール・文字の位置と見た目、旗のなびき */
+  using Parts =
+      ecs::EntitiesWith<game::components::UIText,
+                        game::components::MeshRenderer,
+                        game::components::Transform,
+                        game::components::HoleFlag>;
+
   /** @brief 道のりに出す内容です。*/
   struct Content {
     std::wstring startTitle;
@@ -46,13 +66,15 @@ public:
   /**
    * @brief 経過時間に合わせて線を伸ばし、旗を立てます。
    * @details 紙の Update より先に呼びます（紙が貼り付けた物体の位置を反映するため）。
+   * @param state ゲーム状態（風向きの読み取り用。なくてもよい）
+   * @param parts 旗・ボール・文字の部品
   */
-  void Update(core::GameContext &ctx, float elapsed,
-              const utils::ArticleArrivalTiming &timing,
-              ArticlePaperEffect &paper);
+  void Update(float elapsed, const utils::ArticleArrivalTiming &timing,
+              ArticlePaperEffect &paper, const game::components::GolfGameState *state,
+              Parts parts);
 
   /** @brief 生成したEntityをすべて破棄します。*/
-  void Shutdown(core::GameContext &ctx);
+  void Shutdown(ecs::World &world);
 
 private:
   /** @brief 旗を構成する部品の役割です（CreateProceduralFlag の生成順）。*/
@@ -83,16 +105,17 @@ private:
     float baseY = 0.0f;
   };
 
-  ecs::Entity AddText(core::GameContext &ctx, float x, float y, float width,
+  ecs::Entity AddText(ecs::World &world, float x, float y, float width,
                       float height, int layer);
   void CreateFlag(core::GameContext &ctx, const utils::GoalRouteFlag &route,
                   ArticlePaperEffect &paper);
-  void CreateBall(core::GameContext &ctx, ArticlePaperEffect &paper);
-  void CreateLabels(core::GameContext &ctx, const Content &content);
-  void UpdateFlag(core::GameContext &ctx, RouteFlag &flag, float elapsed,
-                  float opacity, float windYaw, ArticlePaperEffect &paper);
-  void SetTextOpacity(core::GameContext &ctx, ecs::Entity entity,
-                      float opacity);
+  void CreateBall(ecs::World &world, resources::ResourceManager &resource,
+                  ArticlePaperEffect &paper);
+  void CreateLabels(ecs::World &world, graphics::TextRenderer *textRenderer,
+                    const Content &content);
+  void UpdateFlag(Parts parts, RouteFlag &flag, float elapsed, float opacity,
+                  float windYaw, ArticlePaperEffect &paper);
+  void SetTextOpacity(Parts parts, ecs::Entity entity, float opacity);
 
   ecs::EntityOwner m_entityOwner;
   std::vector<RouteFlag> m_flags;

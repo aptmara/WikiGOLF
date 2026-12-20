@@ -75,12 +75,13 @@ DirectX::XMFLOAT4 RemainingLabelColor(int remaining) {
 }
 
 /** @brief 指定幅に1行で収まるかを測ります。測れないときは収まるものとします。*/
-bool FitsOnOneLine(core::GameContext &ctx, const std::wstring &text,
-                   const graphics::TextStyle &style, float width) {
-  if (!ctx.textRenderer || text.empty()) {
+bool FitsOnOneLine(graphics::TextRenderer *textRenderer,
+                   const std::wstring &text, const graphics::TextStyle &style,
+                   float width) {
+  if (!textRenderer || text.empty()) {
     return true;
   }
-  const float height = ctx.textRenderer->MeasureTextHeight(text, style, width);
+  const float height = textRenderer->MeasureTextHeight(text, style, width);
   return height < 0.0f || height <= style.fontSize * 1.6f;
 }
 
@@ -93,7 +94,7 @@ float EaseOutCubic(float t) {
 
 void GoalRouteEffect::Spawn(core::GameContext &ctx, const Content &content,
                             ArticlePaperEffect &paper) {
-  Shutdown(ctx);
+  Shutdown(ctx.world);
   if (!paper.IsActive()) {
     return;
   }
@@ -112,14 +113,14 @@ void GoalRouteEffect::Spawn(core::GameContext &ctx, const Content &content,
   const float lineLength = utils::kRouteEndX - utils::kRouteStartX;
   if (m_dashedLine) {
     for (float start = 0.0f; start < lineLength; start += kDashLength + kDashGap) {
-      m_lineSegments.push_back(AddText(ctx, utils::kRouteStartX + start,
+      m_lineSegments.push_back(AddText(ctx.world, utils::kRouteStartX + start,
                                        utils::kRouteCupY - kLineThickness * 0.5f,
                                        std::min(kDashLength, lineLength - start),
                                        kLineThickness, kLayerLine));
       m_lineSegmentStarts.push_back(start);
     }
   } else {
-    m_lineSegments.push_back(AddText(ctx, utils::kRouteStartX,
+    m_lineSegments.push_back(AddText(ctx.world, utils::kRouteStartX,
                                      utils::kRouteCupY - kLineThickness * 0.5f,
                                      0.0f, kLineThickness, kLayerLine));
     m_lineSegmentStarts.push_back(0.0f);
@@ -130,14 +131,15 @@ void GoalRouteEffect::Spawn(core::GameContext &ctx, const Content &content,
     }
   }
 
-  CreateBall(ctx, paper);
+  CreateBall(ctx.world, ctx.resource, paper);
   for (const utils::GoalRouteFlag &route : utils::BuildGoalRouteFlags(content.hops)) {
     CreateFlag(ctx, route, paper);
   }
-  CreateLabels(ctx, content);
+  CreateLabels(ctx.world, ctx.textRenderer, content);
 }
 
-void GoalRouteEffect::CreateBall(core::GameContext &ctx,
+void GoalRouteEffect::CreateBall(ecs::World &world,
+                                 resources::ResourceManager &resource,
                                  ArticlePaperEffect &paper) {
   const float metersPerPixel =
       paper.ResolveScreenPoint(utils::kRouteStartX, utils::kRouteCupY, 0.0f)
@@ -148,25 +150,25 @@ void GoalRouteEffect::CreateBall(core::GameContext &ctx,
   m_ballAnchor = anchor.local;
   m_ballMetersPerPixel = anchor.metersPerPixel;
 
-  m_ball = m_entityOwner.Create(ctx.world);
-  auto &transform = ctx.world.Add<components::Transform>(m_ball);
-  const auto mesh = ctx.resource.LoadMesh("Assets/models/golfball.glb");
+  m_ball = m_entityOwner.Create(world);
+  auto &transform = world.Add<components::Transform>(m_ball);
+  const auto mesh = resource.LoadMesh("Assets/models/golfball.glb");
   float nativeRadius = 1.0f;
-  if (auto *ballMesh = ctx.resource.GetMesh(mesh)) {
+  if (auto *ballMesh = resource.GetMesh(mesh)) {
     nativeRadius = std::max(ballMesh->GetBounds().Radius, 0.0001f);
   }
   const float scale = kBallRadius * anchor.metersPerPixel / nativeRadius;
   transform.scale = {scale, scale, scale};
 
   // コースのボールと同じメッシュ・シェーダー・法線マップ
-  auto &renderer = ctx.world.Add<components::MeshRenderer>(m_ball);
+  auto &renderer = world.Add<components::MeshRenderer>(m_ball);
   renderer.mesh = mesh;
-  renderer.shader = ctx.resource.LoadShader(
+  renderer.shader = resource.LoadShader(
       "GolfBall", L"Assets/shaders/BasicVS.hlsl",
       L"Assets/shaders/GolfBallPS.hlsl");
   renderer.color = {1.0f, 1.0f, 1.0f, 1.0f};
   renderer.normalMapSRV =
-      ctx.resource.LoadTextureSRV("Assets/models/golfball_n.png");
+      resource.LoadTextureSRV("Assets/models/golfball_n.png");
   renderer.hasNormalMap = static_cast<bool>(renderer.normalMapSRV);
   // 紙が倒れるときに旗と一緒に薄れるよう、不透明度をディザーで表す
   renderer.usesDitherFade = true;
@@ -231,7 +233,7 @@ void GoalRouteEffect::CreateFlag(core::GameContext &ctx,
     flag.parts.push_back(part);
   }
 
-  flag.cup = AddText(ctx, route.x, utils::kRouteCupY, 0.0f, 0.0f, kLayerCup);
+  flag.cup = AddText(ctx.world, route.x, utils::kRouteCupY, 0.0f, 0.0f, kLayerCup);
   if (auto *text = ctx.world.Get<components::UIText>(flag.cup)) {
     text->style.bgColor = kCupColor;
   }
@@ -239,7 +241,7 @@ void GoalRouteEffect::CreateFlag(core::GameContext &ctx,
   const std::wstring step = utils::FormatRouteStepLabel(route.step);
   float labelY = utils::kRouteCupY + 22.0f;
   if (!step.empty()) {
-    flag.stepLabel = AddText(ctx, route.x - kLabelWidth * 0.5f, labelY,
+    flag.stepLabel = AddText(ctx.world, route.x - kLabelWidth * 0.5f, labelY,
                              kLabelWidth, kLabelHeight, kLayerText);
     if (auto *text = ctx.world.Get<components::UIText>(flag.stepLabel)) {
       text->text = step;
@@ -248,7 +250,7 @@ void GoalRouteEffect::CreateFlag(core::GameContext &ctx,
     }
     labelY += 24.0f;
   }
-  flag.remainingLabel = AddText(ctx, route.x - kLabelWidth * 0.5f, labelY,
+  flag.remainingLabel = AddText(ctx.world, route.x - kLabelWidth * 0.5f, labelY,
                                 kLabelWidth, kLabelHeight, kLayerText);
   if (auto *text = ctx.world.Get<components::UIText>(flag.remainingLabel)) {
     text->text = utils::FormatRouteRemainingLabel(route.remaining);
@@ -260,14 +262,15 @@ void GoalRouteEffect::CreateFlag(core::GameContext &ctx,
   m_flags.push_back(std::move(flag));
 }
 
-void GoalRouteEffect::CreateLabels(core::GameContext &ctx,
+void GoalRouteEffect::CreateLabels(ecs::World &world,
+                                   graphics::TextRenderer *textRenderer,
                                    const Content &content) {
   const std::wstring detail =
       utils::FormatGoalNoticeDetail(content.par, content.hops);
   if (!detail.empty()) {
-    m_detail = AddText(ctx, kTextMargin, utils::kRouteBandTop + 12.0f, 600.0f,
+    m_detail = AddText(world, kTextMargin, utils::kRouteBandTop + 12.0f, 600.0f,
                        28.0f, kLayerText);
-    if (auto *text = ctx.world.Get<components::UIText>(m_detail)) {
+    if (auto *text = world.Get<components::UIText>(m_detail)) {
       text->text = detail;
       text->style =
           MakeRouteTextStyle(17.0f, kSubInkColor, graphics::TextAlign::Left);
@@ -279,20 +282,20 @@ void GoalRouteEffect::CreateLabels(core::GameContext &ctx,
       kStartTitleSize, kInkColor, graphics::TextAlign::Center);
   float startX = utils::kRouteStartX - (utils::kRouteStartX - kTextMargin);
   float startWidth = (utils::kRouteStartX - kTextMargin) * 2.0f;
-  if (!FitsOnOneLine(ctx, content.startTitle, startStyle, startWidth)) {
+  if (!FitsOnOneLine(textRenderer, content.startTitle, startStyle, startWidth)) {
     startStyle.align = graphics::TextAlign::Left;
     startWidth = utils::kRouteEndX - kTextMargin * 3.0f - startX;
   }
-  m_startTitle = AddText(ctx, startX, utils::kRouteCupY - 74.0f, startWidth,
+  m_startTitle = AddText(world, startX, utils::kRouteCupY - 74.0f, startWidth,
                          40.0f, kLayerText);
-  if (auto *text = ctx.world.Get<components::UIText>(m_startTitle)) {
+  if (auto *text = world.Get<components::UIText>(m_startTitle)) {
     text->text = content.startTitle;
     text->style = startStyle;
   }
-  m_startLabel = AddText(ctx, utils::kRouteStartX - kLabelWidth * 0.5f,
+  m_startLabel = AddText(world, utils::kRouteStartX - kLabelWidth * 0.5f,
                          utils::kRouteCupY + 22.0f, kLabelWidth, kLabelHeight * 2,
                          kLayerText);
-  if (auto *text = ctx.world.Get<components::UIText>(m_startLabel)) {
+  if (auto *text = world.Get<components::UIText>(m_startLabel)) {
     text->text = L"スタート";
     if (content.hops > 0) {
       text->text += L"\n" + utils::FormatRouteRemainingLabel(content.hops);
@@ -313,31 +316,33 @@ void GoalRouteEffect::CreateLabels(core::GameContext &ctx,
   const float rightLimit = core::kVirtualScreenWidth - kTextMargin;
   float goalX = goalCenter - (rightLimit - goalCenter);
   float goalWidth = (rightLimit - goalCenter) * 2.0f;
-  if (!FitsOnOneLine(ctx, content.goalTitle, goalStyle, goalWidth)) {
+  if (!FitsOnOneLine(textRenderer, content.goalTitle, goalStyle, goalWidth)) {
     goalStyle.align = graphics::TextAlign::Right;
     goalX = core::kVirtualScreenWidth * 0.35f;
     goalWidth = rightLimit - goalX;
   }
   const float goalHeight = goalStyle.fontSize * 1.4f;
   m_goalTitleY = capTop - 8.0f - goalHeight;
-  m_goalTitle = AddText(ctx, goalX, m_goalTitleY, goalWidth, goalHeight,
+  m_goalTitle = AddText(world, goalX, m_goalTitleY, goalWidth, goalHeight,
                         kLayerText);
-  if (auto *text = ctx.world.Get<components::UIText>(m_goalTitle)) {
+  if (auto *text = world.Get<components::UIText>(m_goalTitle)) {
     text->text = content.goalTitle;
     text->style = goalStyle;
   }
   m_goalHeadingY = m_goalTitleY - 24.0f;
-  m_goalHeading = AddText(ctx, goalX, m_goalHeadingY, goalWidth, 24.0f,
+  m_goalHeading = AddText(world, goalX, m_goalHeadingY, goalWidth, 24.0f,
                           kLayerText);
-  if (auto *text = ctx.world.Get<components::UIText>(m_goalHeading)) {
+  if (auto *text = world.Get<components::UIText>(m_goalHeading)) {
     text->text = L"ゴール";
     text->style = MakeRouteTextStyle(17.0f, kGoalInkColor, goalStyle.align);
   }
 }
 
-void GoalRouteEffect::Update(core::GameContext &ctx, float elapsed,
+void GoalRouteEffect::Update(float elapsed,
                              const utils::ArticleArrivalTiming &timing,
-                             ArticlePaperEffect &paper) {
+                             ArticlePaperEffect &paper,
+                             const components::GolfGameState *state,
+                             Parts parts) {
   if (!m_active) {
     return;
   }
@@ -347,7 +352,7 @@ void GoalRouteEffect::Update(core::GameContext &ctx, float elapsed,
   const float lineLength = utils::kRouteEndX - utils::kRouteStartX;
   const float head = lineLength * utils::CalculateRouteLineProgress(elapsed);
   for (std::size_t i = 0; i < m_lineSegments.size(); ++i) {
-    auto *text = ctx.world.Get<components::UIText>(m_lineSegments[i]);
+    auto *text = parts.Get<components::UIText>(m_lineSegments[i]);
     if (!text) {
       continue;
     }
@@ -362,7 +367,7 @@ void GoalRouteEffect::Update(core::GameContext &ctx, float elapsed,
   }
 
   // ボールが落ちて弾む
-  if (auto *renderer = ctx.world.Get<components::MeshRenderer>(m_ball)) {
+  if (auto *renderer = parts.Get<components::MeshRenderer>(m_ball)) {
     renderer->isVisible = elapsed >= utils::kRouteBallAppear;
     DirectX::XMFLOAT3 local = m_ballAnchor;
     // 上へ浮かせる量も、紙の奥行きでの 1 ピクセルの長さで換算する
@@ -372,34 +377,34 @@ void GoalRouteEffect::Update(core::GameContext &ctx, float elapsed,
 
   // 風向きでなびく向きが変わらないよう、布の向きを打ち消す
   float windYaw = 0.0f;
-  if (const auto *state = ctx.world.GetGlobal<components::GolfGameState>()) {
+  if (state) {
     windYaw = std::atan2(state->windDirection.y, state->windDirection.x);
   }
   for (RouteFlag &flag : m_flags) {
-    UpdateFlag(ctx, flag, elapsed, opacity, windYaw, paper);
+    UpdateFlag(parts, flag, elapsed, opacity, windYaw, paper);
   }
 
   const float ballOpacity =
       opacity * std::clamp((elapsed - utils::kRouteBallAppear - 0.13f) / 0.19f,
                            0.0f, 1.0f);
-  SetTextOpacity(ctx, m_startTitle, ballOpacity);
-  SetTextOpacity(ctx, m_startLabel, ballOpacity);
-  SetTextOpacity(ctx, m_detail, opacity);
+  SetTextOpacity(parts, m_startTitle, ballOpacity);
+  SetTextOpacity(parts, m_startLabel, ballOpacity);
+  SetTextOpacity(parts, m_detail, opacity);
 
   const float goalProgress = utils::CalculateRouteGoalTitleProgress(elapsed);
   const float lift = (1.0f - EaseOutCubic(goalProgress)) * kGoalTitleLift;
-  if (auto *text = ctx.world.Get<components::UIText>(m_goalTitle)) {
+  if (auto *text = parts.Get<components::UIText>(m_goalTitle)) {
     text->y = m_goalTitleY + lift;
   }
-  if (auto *text = ctx.world.Get<components::UIText>(m_goalHeading)) {
+  if (auto *text = parts.Get<components::UIText>(m_goalHeading)) {
     text->y = m_goalHeadingY + lift;
   }
-  SetTextOpacity(ctx, m_goalTitle, goalProgress * opacity);
-  SetTextOpacity(ctx, m_goalHeading, goalProgress * opacity);
+  SetTextOpacity(parts, m_goalTitle, goalProgress * opacity);
+  SetTextOpacity(parts, m_goalHeading, goalProgress * opacity);
 }
 
-void GoalRouteEffect::UpdateFlag(core::GameContext &ctx, RouteFlag &flag,
-                                 float elapsed, float opacity, float windYaw,
+void GoalRouteEffect::UpdateFlag(Parts parts, RouteFlag &flag, float elapsed,
+                                 float opacity, float windYaw,
                                  ArticlePaperEffect &paper) {
   const float progress = utils::CalculateRouteFlagProgress(elapsed, flag.route);
   const float rise = utils::CalculateFlagRise(progress);
@@ -407,8 +412,8 @@ void GoalRouteEffect::UpdateFlag(core::GameContext &ctx, RouteFlag &flag,
   const float unit = flag.metersPerFlagMeter;
 
   for (const FlagPart &part : flag.parts) {
-    auto *transform = ctx.world.Get<components::Transform>(part.entity);
-    auto *renderer = ctx.world.Get<components::MeshRenderer>(part.entity);
+    auto *transform = parts.Get<components::Transform>(part.entity);
+    auto *renderer = parts.Get<components::MeshRenderer>(part.entity);
     if (!transform || !renderer) {
       continue;
     }
@@ -426,7 +431,7 @@ void GoalRouteEffect::UpdateFlag(core::GameContext &ctx, RouteFlag &flag,
       // 布は竿側から広がる。広がるにつれてなびきも強くする
       transform->scale.x *= std::max(unfurl, 0.001f);
       visible = unfurl > 0.0f;
-      if (auto *holeFlag = ctx.world.Get<components::HoleFlag>(part.entity)) {
+      if (auto *holeFlag = parts.Get<components::HoleFlag>(part.entity)) {
         holeFlag->amplitude = flag.clothAmplitude * unfurl;
         holeFlag->yawOffset = kClothViewYaw - windYaw;
       }
@@ -437,7 +442,7 @@ void GoalRouteEffect::UpdateFlag(core::GameContext &ctx, RouteFlag &flag,
   }
 
   // カップは線が届くと開く
-  if (auto *text = ctx.world.Get<components::UIText>(flag.cup)) {
+  if (auto *text = parts.Get<components::UIText>(flag.cup)) {
     const float open = EaseOutCubic(progress / 0.3f);
     const float width = flag.cupWidth * open;
     const float height = width * 0.32f;
@@ -450,22 +455,22 @@ void GoalRouteEffect::UpdateFlag(core::GameContext &ctx, RouteFlag &flag,
     text->opacity = opacity;
   }
   const float labelOpacity = utils::CalculateRouteLabelOpacity(progress) * opacity;
-  SetTextOpacity(ctx, flag.stepLabel, labelOpacity);
-  SetTextOpacity(ctx, flag.remainingLabel, labelOpacity);
+  SetTextOpacity(parts, flag.stepLabel, labelOpacity);
+  SetTextOpacity(parts, flag.remainingLabel, labelOpacity);
 }
 
-void GoalRouteEffect::SetTextOpacity(core::GameContext &ctx, ecs::Entity entity,
+void GoalRouteEffect::SetTextOpacity(Parts parts, ecs::Entity entity,
                                      float opacity) {
-  if (auto *text = ctx.world.Get<components::UIText>(entity)) {
+  if (auto *text = parts.Get<components::UIText>(entity)) {
     text->opacity = opacity;
     text->visible = opacity > 0.001f;
   }
 }
 
-ecs::Entity GoalRouteEffect::AddText(core::GameContext &ctx, float x, float y,
+ecs::Entity GoalRouteEffect::AddText(ecs::World &world, float x, float y,
                                      float width, float height, int layer) {
-  const ecs::Entity entity = m_entityOwner.Create(ctx.world);
-  auto &text = ctx.world.Add<components::UIText>(entity);
+  const ecs::Entity entity = m_entityOwner.Create(world);
+  auto &text = world.Add<components::UIText>(entity);
   text.x = x;
   text.y = y;
   text.width = width;
@@ -476,8 +481,8 @@ ecs::Entity GoalRouteEffect::AddText(core::GameContext &ctx, float x, float y,
   return entity;
 }
 
-void GoalRouteEffect::Shutdown(core::GameContext &ctx) {
-  m_entityOwner.DestroyAll(ctx.world);
+void GoalRouteEffect::Shutdown(ecs::World &world) {
+  m_entityOwner.DestroyAll(world);
   m_flags.clear();
   m_lineSegments.clear();
   m_lineSegmentStarts.clear();

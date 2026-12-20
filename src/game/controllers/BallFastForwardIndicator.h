@@ -7,8 +7,9 @@
  * 出力: 表示先エンティティのUIImageコンポーネント（テクスチャ/透明度/位置）
 */
 
-#include "../../core/GameContext.h"
+#include "../../ecs/EntitiesWith.h"
 #include "../../ecs/Entity.h"
+#include "../components/UIImage.h"
 #include "../utils/BallFastForwardState.h"
 
 namespace game::controllers {
@@ -22,26 +23,29 @@ namespace game::controllers {
 */
 class BallFastForwardIndicator {
 public:
+  /** @brief 表示先エンティティの UIImage */
+  using Images = ecs::EntitiesWith<game::components::UIImage>;
+
   /**
    * @brief 表示先エンティティを登録し、非表示状態に初期化します。
-   * @param ctx ゲームコンテキスト
+   * @param images UIImage を持つエンティティ
    * @param entity UIImageコンポーネントを持つ表示先エンティティ
   */
-  void Initialize(core::GameContext &ctx, ecs::Entity entity);
+  void Initialize(Images images, ecs::Entity entity);
 
   /** @brief 内部状態をリセットします（エンティティ自体の破棄はシーン側の責任）。*/
   void Shutdown();
 
   /** @brief 倍速表示を即座に通常状態へ戻して非表示にします。*/
-  void Reset(core::GameContext &ctx);
+  void Reset(Images images);
 
   /**
    * @brief 現在の倍速段階に応じてインジケーターの見た目を更新します。
-   * @param ctx ゲームコンテキスト
    * @param dt 実時間のデルタタイム（演出アニメーション用、速度倍率の影響を受けない値）
    * @param tier 現在の倍速段階（BallFastForwardTimer::GetCurrentTier()）
+   * @param images 表示先エンティティの UIImage
   */
-  void Update(core::GameContext &ctx, float dt, game::utils::FastForwardTier tier);
+  void Update(float dt, game::utils::FastForwardTier tier, Images images);
 
 private:
   ecs::Entity m_entity = UINT32_MAX; ///< 表示先エンティティ

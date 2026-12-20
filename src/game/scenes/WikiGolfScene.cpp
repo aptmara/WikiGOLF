@@ -136,7 +136,7 @@ bool WikiGolfScene::CheckCupIn(core::GameContext &ctx) {
         state->canShoot = true;
         if (auto* shot = ctx.world.GetGlobal<ShotState>()) shot->Reset();
         if (m_hud) m_hud->ResetShotUI();
-        if (m_aimPinController) m_aimPinController->ClearPin(ctx);
+        if (m_aimPinController) m_aimPinController->ClearPin(ctx.world);
         if (m_cameraController) {
           m_cameraController->ResetForTransition(scene_detail::kFieldScale);
         }
@@ -155,7 +155,8 @@ bool WikiGolfScene::CheckCupIn(core::GameContext &ctx) {
       rb->acceleration = {0.0f, 0.0f, 0.0f};
       rb->isStatic = true;
       m_fastForwardTimer.Reset();
-      m_fastForwardIndicator.Reset(ctx);
+      m_fastForwardIndicator.Reset(
+          game::controllers::BallFastForwardIndicator::Images(ctx.world));
 
       // 遷移前に地形判定UI/スイング判定UIを非表示にする（次のコースに持ち越さない）
       if (m_terrainImageEntity != UINT32_MAX) {
@@ -393,12 +394,12 @@ void WikiGolfScene::BeginCupInCelebration(core::GameContext &ctx,
   XMFLOAT3 golferSpot = holePos;
   float golferHeight = 2.0f;
   if (m_clubController) {
-    golferSpot = m_clubController->BeginCelebration(ctx, holePos, cameraPos);
+    golferSpot = m_clubController->BeginCelebration(holePos, cameraPos);
     golferHeight = m_clubController->GetGolferHeight();
   }
   if (m_cameraController) {
-    m_cameraController->BeginCelebrationView(ctx, holePos, golferSpot,
-                                             golferHeight);
+    ecs::RunSystem(ctx.world, game::controllers::StartCelebrationCamera,
+                   *m_cameraController, holePos, golferSpot, golferHeight);
   }
 }
 
@@ -411,14 +412,17 @@ void WikiGolfScene::UpdateCupInCelebration(core::GameContext &ctx) {
   m_celebrationElapsed += dt;
 
   if (m_cameraController) {
-    m_cameraController->UpdateCelebrationView(ctx);
+    m_cameraController->UpdateCelebrationView(
+        ctx.dt, game::controllers::CameraTransforms(ctx.world));
   }
   XMFLOAT3 cameraPos{};
   if (auto *camT = ctx.world.Get<Transform>(m_cameraEntity)) {
     cameraPos = camT->position;
   }
   if (m_clubController) {
-    m_clubController->UpdateCelebration(ctx, dt, cameraPos);
+    m_clubController->UpdateCelebration(
+        dt, ctx.graphics, ctx.resource, cameraPos,
+        game::controllers::ClubController::ClubModels(ctx.world));
   }
   if (m_gameJuice) {
     ecs::RunSystem(ctx.world, game::systems::UpdateEffects, *m_gameJuice,
@@ -494,7 +498,9 @@ void WikiGolfScene::UpdateCelebrationIris(core::GameContext &ctx) {
   float holdRadius = 0.0f;
   XMFLOAT3 face{};
   XMMATRIX view, proj;
-  if (m_clubController->GetGolferFaceWorldPosition(ctx, face) &&
+  if (m_clubController->GetGolferFaceWorldPosition(
+          game::controllers::ClubController::ClubReadTransforms(ctx.world),
+          face) &&
       game::utils::GetCameraMatrices(ctx, m_cameraEntity, view, proj)) {
     const XMVECTOR viewPos =
         XMVector3TransformCoord(XMLoadFloat3(&face), view);

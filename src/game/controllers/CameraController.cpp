@@ -2,7 +2,7 @@
  * @file CameraController.cpp
  * @brief TPSオービットカメラ・マップ俯瞰カメラの制御実装
  *
- * 入力: GameContext（入力・カメラ/ボールTransform）、WikiTerrainSystem
+ * 入力: 入力デバイス・dt、カメラ/ボールの Transform などの部品（引数で渡される）、WikiTerrainSystem
  * 変更: カメラTransform/FOV、Yaw/Pitch/Distance、衝突補正
  * 出力: GetShotDirection() で正規化済みショット方向を提供
  *
@@ -15,7 +15,6 @@
 #include "CameraController.h"
 #include "../../core/Input.h"
 #include "../../core/Logger.h"
-#include "../../ecs/World.h"
 #include "../components/Camera.h"
 #include "../components/PhysicsComponents.h"
 #include "../components/Transform.h"
@@ -149,17 +148,17 @@ void CameraController::Initialize(Config cfg) {
 }
 
 void CameraController::BeginTargetFraming(
-    core::GameContext &ctx, const DirectX::XMFLOAT3 &groundTarget,
-    float recommendedDistance) {
+    const DirectX::XMFLOAT3 &groundTarget, float recommendedDistance,
+    CameraReadTransforms transforms, CameraLenses lenses) {
   using namespace game::components;
 
-  auto *ball = ctx.world.Get<Transform>(m_cfg.ballEntity);
+  auto *ball = transforms.Get<Transform>(m_cfg.ballEntity);
   if (!ball) {
     return;
   }
 
   float verticalFov = XMConvertToRadians(60.0f);
-  if (const auto *cam = ctx.world.Get<Camera>(m_cfg.cameraEntity)) {
+  if (const auto *cam = lenses.Get<Camera>(m_cfg.cameraEntity)) {
     verticalFov = cam->fov;
   }
   const auto angles = game::utils::FindTargetCenteredOrbitAngles(
@@ -221,9 +220,9 @@ void CameraController::ResetForTransition(float fieldScale) {
   m_orbitBlend = 1.0f;
 }
 
-void CameraController::BeginReturnFromTransition(core::GameContext &ctx) {
+void CameraController::BeginReturnFromTransition(CameraReadTransforms transforms) {
   using namespace game::components;
-  if (const auto *camera = ctx.world.Get<Transform>(m_cfg.cameraEntity)) {
+  if (const auto *camera = transforms.Get<Transform>(m_cfg.cameraEntity)) {
     BeginOrbitBlend(camera->position);
   }
 }
@@ -235,9 +234,11 @@ void CameraController::SetGolferAnchor(const DirectX::XMFLOAT3 &position,
   m_hasGolferAnchor = true;
 }
 
-void CameraController::OnShotStart(core::GameContext &ctx) {
+void CameraController::OnShotStart(CameraReadTransforms transforms,
+                                   CameraColliders colliders,
+                                   CameraWalls walls) {
   using namespace game::components;
-  auto *camT = ctx.world.Get<Transform>(m_cfg.cameraEntity);
+  auto *camT = transforms.Get<Transform>(m_cfg.cameraEntity);
   if (camT) {
     m_shotStartCamPos = camT->position;
   }
@@ -271,7 +272,7 @@ void CameraController::OnShotStart(core::GameContext &ctx) {
       XMVectorAdd(golfer, XMVectorSet(0.0f, 0.6f * h, 0.0f, 0.0f));
 
   XMVECTOR adjusted;
-  CheckCameraCollision(ctx, tps, focus, adjusted);
+  CheckCameraCollision(colliders, walls, tps, focus, adjusted);
   XMStoreFloat3(&m_shotTpsCamPos, adjusted);
 }
 
@@ -282,12 +283,14 @@ void CameraController::BeginOrbitBlend(const DirectX::XMFLOAT3 &from) {
   m_cameraPitch = std::max(m_cameraPitch, kOrbitMinPitchAfterShot);
 }
 
-void CameraController::BeginCelebrationView(core::GameContext &ctx,
-                                            const DirectX::XMFLOAT3 &holePos,
+void CameraController::BeginCelebrationView(const DirectX::XMFLOAT3 &holePos,
                                             const DirectX::XMFLOAT3 &golferSpot,
-                                            float golferHeight) {
+                                            float golferHeight,
+                                            CameraReadTransforms transforms,
+                                            CameraColliders colliders,
+                                            CameraWalls walls) {
   using namespace game::components;
-  auto *camT = ctx.world.Get<Transform>(m_cfg.cameraEntity);
+  auto *camT = transforms.Get<Transform>(m_cfg.cameraEntity);
   if (!camT) {
     return;
   }
@@ -319,18 +322,19 @@ void CameraController::BeginCelebrationView(core::GameContext &ctx,
       XMVectorAdd(focus, XMVectorScale(dir, kCelebrationDistanceRatio * h));
   to = XMVectorAdd(to, XMVectorSet(0.0f, kCelebrationHeightRatio * h, 0.0f, 0.0f));
   XMVECTOR adjusted;
-  CheckCameraCollision(ctx, to, focus, adjusted);
+  CheckCameraCollision(colliders, walls, to, focus, adjusted);
   XMStoreFloat3(&m_celebrationToPos, adjusted);
 }
 
-void CameraController::UpdateCelebrationView(core::GameContext &ctx) {
+void CameraController::UpdateCelebrationView(float dt,
+                                             CameraTransforms transforms) {
   using namespace game::components;
-  auto *camT = ctx.world.Get<Transform>(m_cfg.cameraEntity);
+  auto *camT = transforms.Get<Transform>(m_cfg.cameraEntity);
   if (!camT) {
     return;
   }
 
-  m_celebrationTimer += ctx.dt;
+  m_celebrationTimer += dt;
   const float e = SmoothStep01(m_celebrationTimer / kCelebrationEaseSeconds);
   const XMVECTOR pos = XMVectorLerp(XMLoadFloat3(&m_celebrationFromPos),
                                     XMLoadFloat3(&m_celebrationToPos), e);
@@ -341,8 +345,10 @@ void CameraController::UpdateCelebrationView(core::GameContext &ctx) {
   }
 }
 
-void CameraController::ProcessInput(core::GameContext &ctx,
-                                     int mouseX, int mouseY) {
+void CameraController::ProcessInput(const core::Input &input, int mouseX,
+                                    int mouseY,
+                                    const components::ShotState *shotState,
+                                    CameraReadTransforms transforms) {
   // 視点回転はアイドル中の左ボタンドラッグに統一（マップビューのパン操作と
   // 揃える）。右ボタンドラッグも従来どおり併用可能。中ボタンはエイムピン
   // 設置専用のため、視点回転には使わない。
@@ -351,11 +357,10 @@ void CameraController::ProcessInput(core::GameContext &ctx,
   // フレームのみ発生し、静止クリックではここでの回転は起きない。
   // ショット実行中（ボールの飛行・転がり中）は自動カメラで追うが、ドラッグや
   // ホイールの入力があった時点で自動カメラを解除し、フリーカメラへ切り替える。
-  auto *shotState = ctx.world.GetGlobal<components::ShotState>();
   bool isIdle = (!shotState || shotState->phase == components::ShotState::Phase::Idle);
   bool isExecuting =
       (shotState && shotState->phase == components::ShotState::Phase::Executing);
-  bool isDragging = ctx.input.GetMouseButton(0) || ctx.input.GetMouseButton(1);
+  bool isDragging = input.GetMouseButton(0) || input.GetMouseButton(1);
   bool canRotate = (isIdle || isExecuting) && isDragging;
 
   if (canRotate) {
@@ -364,11 +369,11 @@ void CameraController::ProcessInput(core::GameContext &ctx,
 
     if (deltaX != 0 || deltaY != 0) {
       if (isExecuting && !m_isFreeCamera) {
-        EnterFreeCamera(ctx);
+        EnterFreeCamera(transforms);
       }
       m_isYawEasing = false;
       float sensitivity = 0.005f;
-      if (ctx.input.GetKey(VK_SHIFT)) {
+      if (input.GetKey(VK_SHIFT)) {
         sensitivity *= 0.33f; // 精密モード
       }
       m_cameraYaw   += deltaX * sensitivity;
@@ -378,10 +383,10 @@ void CameraController::ProcessInput(core::GameContext &ctx,
   }
 
   // ホイールでズーム
-  float wheel = ctx.input.GetMouseScrollDelta();
+  float wheel = input.GetMouseScrollDelta();
   if (wheel != 0.0f && !canRotate) {
     if (isExecuting && !m_isFreeCamera) {
-      EnterFreeCamera(ctx);
+      EnterFreeCamera(transforms);
     }
     const float fieldScale = m_cfg.fieldScale;
     m_cameraDistance -= wheel * 2.0f * fieldScale;
@@ -395,7 +400,7 @@ void CameraController::ProcessInput(core::GameContext &ctx,
   m_prevMouseY = mouseY;
 }
 
-void CameraController::EnterFreeCamera(core::GameContext &ctx) {
+void CameraController::EnterFreeCamera(CameraReadTransforms transforms) {
   using namespace game::components;
   m_isFreeCamera = true;
   m_isCameraChasing = false;
@@ -404,8 +409,8 @@ void CameraController::EnterFreeCamera(core::GameContext &ctx) {
   m_isDistanceEasing = false;
 
   // 今のカメラ位置からボールを見るYaw/Pitch/距離を逆算し、切替時に視点が飛ばないようにする
-  auto *ballT = ctx.world.Get<Transform>(m_cfg.ballEntity);
-  auto *camT = ctx.world.Get<Transform>(m_cfg.cameraEntity);
+  auto *ballT = transforms.Get<Transform>(m_cfg.ballEntity);
+  auto *camT = transforms.Get<Transform>(m_cfg.cameraEntity);
   if (!ballT || !camT) {
     return;
   }
@@ -425,20 +430,17 @@ void CameraController::EnterFreeCamera(core::GameContext &ctx) {
   m_targetCameraDistance = m_cameraDistance;
 }
 
-void CameraController::Update(core::GameContext &ctx) {
+void CameraController::Update(float dt,
+                              const components::ShotState *shotState,
+                              CameraTransforms transforms,
+                              CameraColliders colliders, CameraWalls walls) {
   using namespace game::components;
 
-  if (!ctx.world.IsAlive(m_cfg.ballEntity) ||
-      !ctx.world.IsAlive(m_cfg.cameraEntity)) {
-    return;
-  }
-
-  auto *ballT = ctx.world.Get<Transform>(m_cfg.ballEntity);
-  auto *camT  = ctx.world.Get<Transform>(m_cfg.cameraEntity);
+  auto *ballT = transforms.Get<Transform>(m_cfg.ballEntity);
+  auto *camT  = transforms.Get<Transform>(m_cfg.cameraEntity);
   if (!ballT || !camT)
     return;
 
-  auto *shotState = ctx.world.GetGlobal<ShotState>();
   const bool isExecuting =
       (shotState && shotState->phase == ShotState::Phase::Executing);
   // インパクト確定(スイング開始)からショット中までをショット用カメラとする
@@ -452,7 +454,7 @@ void CameraController::Update(core::GameContext &ctx) {
   } else if (isShotCamera) {
     if (!m_isCameraChasing) {
       // 約1秒でロボット背後の三人称視点へ寄り、そこから見上げてボールを追う
-      m_shotCamTimer += ctx.dt;
+      m_shotCamTimer += dt;
       const float ease = SmoothStep01(m_shotCamTimer / kShotCamEaseSeconds);
       const XMVECTOR camPos = XMVectorLerp(XMLoadFloat3(&m_shotStartCamPos),
                                            XMLoadFloat3(&m_shotTpsCamPos), ease);
@@ -466,7 +468,7 @@ void CameraController::Update(core::GameContext &ctx) {
         const float yaw = std::atan2(XMVectorGetX(lookDir), XMVectorGetZ(lookDir));
         const float pitch = -std::asin(XMVectorGetY(lookDir));
 
-        const float lerp = std::min(1.0f, 10.0f * ctx.dt);
+        const float lerp = std::min(1.0f, 10.0f * dt);
         float diff = yaw - m_cameraYaw;
         while (diff >  XM_PI) diff -= XM_2PI;
         while (diff < -XM_PI) diff += XM_2PI;
@@ -483,7 +485,7 @@ void CameraController::Update(core::GameContext &ctx) {
       if (isExecuting && m_shotCamTimer >= kShotCamEaseSeconds) {
         const float dx = ballT->position.x - XMVectorGetX(camPos);
         const float dz = ballT->position.z - XMVectorGetZ(camPos);
-        const auto *ballRB = ctx.world.Get<RigidBody>(m_cfg.ballEntity);
+        const auto *ballRB = colliders.Get<RigidBody>(m_cfg.ballEntity);
         shouldChase = std::sqrt(dx * dx + dz * dz) > kShotCamLookUpMaxDistance ||
                       (ballRB && ballRB->velocity.y < -kShotCamChaseFallSpeed);
       }
@@ -497,7 +499,7 @@ void CameraController::Update(core::GameContext &ctx) {
 
     // 追尾モードフェーズ（ボール進行方向にヨー回転を追従）
     if (m_isCameraChasing) {
-      auto *ballRB = ctx.world.Get<RigidBody>(m_cfg.ballEntity);
+      auto *ballRB = colliders.Get<RigidBody>(m_cfg.ballEntity);
       if (ballRB) {
         float vx = ballRB->velocity.x;
         float vz = ballRB->velocity.z;
@@ -508,11 +510,11 @@ void CameraController::Update(core::GameContext &ctx) {
           float diff = targetYaw - m_cameraYaw;
           while (diff >  XM_PI) diff -= XM_2PI;
           while (diff < -XM_PI) diff += XM_2PI;
-          m_cameraYaw += diff * 2.0f * ctx.dt;
+          m_cameraYaw += diff * 2.0f * dt;
         }
       }
       float targetPitch = 0.5f;
-      m_cameraPitch += (targetPitch - m_cameraPitch) * 2.0f * ctx.dt;
+      m_cameraPitch += (targetPitch - m_cameraPitch) * 2.0f * dt;
     }
   } else if (m_wasShotCamera && !m_isCameraChasing && !m_isFreeCamera) {
     // 追尾に入る前にボールが止まった(パット等)場合も三人称視点から滑らかに戻す
@@ -524,7 +526,7 @@ void CameraController::Update(core::GameContext &ctx) {
   }
 
   if (!isShotCamera && m_isYawEasing) {
-    m_yawEaseTimer += ctx.dt;
+    m_yawEaseTimer += dt;
     const float progress = m_yawEaseTimer / kTargetYawEaseSeconds;
     const float ease = SmoothStep01(progress);
     m_cameraYaw = m_yawEaseFrom + m_yawEaseDelta * ease;
@@ -537,7 +539,7 @@ void CameraController::Update(core::GameContext &ctx) {
   }
 
   if (!isShotCamera && m_isDistanceEasing) {
-    m_distanceEaseTimer += ctx.dt;
+    m_distanceEaseTimer += dt;
     const float progress =
         m_distanceEaseTimer / kTargetDistanceEaseSeconds;
     const float ease = SmoothStep01(progress);
@@ -559,11 +561,11 @@ void CameraController::Update(core::GameContext &ctx) {
 
   // 衝突補正
   XMVECTOR adjustedPos;
-  bool collided = CheckCameraCollision(ctx, camPos, ballPos, adjustedPos);
+  bool collided = CheckCameraCollision(colliders, walls, camPos, ballPos, adjustedPos);
 
   if (m_orbitBlend < 1.0f) {
     // 三人称(見上げ)視点の位置からオービット位置へ補間し、ボールを注視し続ける
-    m_orbitBlend = std::min(1.0f, m_orbitBlend + ctx.dt / kOrbitBlendSeconds);
+    m_orbitBlend = std::min(1.0f, m_orbitBlend + dt / kOrbitBlendSeconds);
     const XMVECTOR blended = XMVectorLerp(XMLoadFloat3(&m_orbitBlendFrom),
                                           adjustedPos, SmoothStep01(m_orbitBlend));
     XMStoreFloat3(&camT->position, blended);
@@ -611,15 +613,13 @@ void CameraController::Update(core::GameContext &ctx) {
   }
 }
 
-void CameraController::RestoreAfterFade(core::GameContext &ctx) {
+void CameraController::RestoreAfterFade(CameraTransforms transforms,
+                                        CameraColliders colliders,
+                                        CameraWalls walls) {
   using namespace game::components;
 
-  if (!ctx.world.IsAlive(m_cfg.ballEntity) ||
-      !ctx.world.IsAlive(m_cfg.cameraEntity))
-    return;
-
-  auto *ballT = ctx.world.Get<Transform>(m_cfg.ballEntity);
-  auto *camT  = ctx.world.Get<Transform>(m_cfg.cameraEntity);
+  auto *ballT = transforms.Get<Transform>(m_cfg.ballEntity);
+  auto *camT  = transforms.Get<Transform>(m_cfg.cameraEntity);
   if (!ballT || !camT)
     return;
 
@@ -630,7 +630,7 @@ void CameraController::RestoreAfterFade(core::GameContext &ctx) {
   XMVECTOR camPos  = XMVectorAdd(ballPos, offset);
 
   XMVECTOR adjustedPos;
-  CheckCameraCollision(ctx, camPos, ballPos, adjustedPos);
+  CheckCameraCollision(colliders, walls, camPos, ballPos, adjustedPos);
 
   XMStoreFloat3(&camT->position, adjustedPos);
   XMStoreFloat4(&camT->rotation, camRotQ);
@@ -644,7 +644,8 @@ void CameraController::RestoreAfterFade(core::GameContext &ctx) {
 
 // 内部処理
 
-bool CameraController::CheckCameraCollision(core::GameContext &ctx,
+bool CameraController::CheckCameraCollision(CameraColliders colliders,
+                                             CameraWalls walls,
                                              const XMVECTOR &targetPos,
                                              const XMVECTOR &lookAtPos,
                                              XMVECTOR &outPos) {
@@ -663,8 +664,9 @@ bool CameraController::CheckCameraCollision(core::GameContext &ctx,
   float closestHit = dist;
   bool  hitWall    = false;
 
-  ctx.world.Query<Transform, RigidBody, Collider>().Each(
-      [&](ecs::Entity e, Transform &t, RigidBody &rb, Collider &c) {
+  colliders.Each(
+      [&](ecs::Entity e, const Transform &t, const RigidBody &rb,
+          const Collider &c) {
         if (!rb.isStatic || c.type != ColliderType::Box)
           return;
         // カメラ・ボール・床エンティティは除外
@@ -673,7 +675,7 @@ bool CameraController::CheckCameraCollision(core::GameContext &ctx,
           return;
         // ステージ外周壁はプレイエリアを囲うだけの透明な境界であり、
         // カメラの視線を遮ってはいけないため衝突判定から除外する
-        if (ctx.world.Get<Wall>(e))
+        if (walls.Get<Wall>(e))
           return;
 
         XMVECTOR boxPos  = XMLoadFloat3(&t.position);
@@ -743,6 +745,35 @@ bool CameraController::CheckCameraCollision(core::GameContext &ctx,
   }
 
   return collided;
+}
+
+void UpdateCamera(CameraController &camera, float dt,
+                  const game::components::ShotState *shot,
+                  CameraTransforms transforms, CameraColliders colliders,
+                  CameraWalls walls) {
+  camera.Update(dt, shot, transforms, colliders, walls);
+}
+
+void StartShotCamera(CameraController &camera,
+                     CameraReadTransforms transforms,
+                     CameraColliders colliders, CameraWalls walls) {
+  camera.OnShotStart(transforms, colliders, walls);
+}
+
+void StartCelebrationCamera(CameraController &camera,
+                            const DirectX::XMFLOAT3 &holePos,
+                            const DirectX::XMFLOAT3 &golferSpot,
+                            float golferHeight,
+                            CameraReadTransforms transforms,
+                            CameraColliders colliders, CameraWalls walls) {
+  camera.BeginCelebrationView(holePos, golferSpot, golferHeight, transforms,
+                              colliders, walls);
+}
+
+void RestoreCameraAfterFade(CameraController &camera,
+                            CameraTransforms transforms,
+                            CameraColliders colliders, CameraWalls walls) {
+  camera.RestoreAfterFade(transforms, colliders, walls);
 }
 
 } // namespace game::controllers

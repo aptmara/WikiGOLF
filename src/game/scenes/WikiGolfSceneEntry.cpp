@@ -235,7 +235,9 @@ void WikiGolfScene::OnEnter(core::GameContext &ctx) {
       m_fastForwardIndicatorEntity = CreateEntity(ctx.world);
       ctx.world.Add<game::components::UIImage>(m_fastForwardIndicatorEntity);
   }
-  m_fastForwardIndicator.Initialize(ctx, m_fastForwardIndicatorEntity);
+  m_fastForwardIndicator.Initialize(
+      game::controllers::BallFastForwardIndicator::Images(ctx.world),
+      m_fastForwardIndicatorEntity);
   m_fastForwardTimer.Reset();
 
   PROFILE_SECTION(sections, "OnEnter.StartupData");
@@ -527,7 +529,8 @@ void WikiGolfScene::OnEnter(core::GameContext &ctx) {
 
   PROFILE_SECTION(sections, "OnEnter.ClubController");
   m_clubController = std::make_unique<game::controllers::ClubController>();
-  m_clubController->Initialize(ctx, m_terrainSystem.get());
+  m_clubController->Initialize(ctx.world, ctx.resource,
+                                m_terrainSystem.get());
   if (auto *state = ctx.world.GetGlobal<GolfGameState>()) {
       state->rollingFrictionScale =
           m_clubController->GetCurrentClub().rollingFrictionScale;

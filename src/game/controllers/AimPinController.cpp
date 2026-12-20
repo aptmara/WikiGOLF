@@ -136,15 +136,15 @@ float AimPinController::PlacePin(core::GameContext& ctx,
   return distance;
 }
 
-void AimPinController::ClearPin(core::GameContext &ctx) {
-  if (auto *pin = ctx.world.GetGlobal<game::components::AimPinState>()) {
+void AimPinController::ClearPin(ecs::World &world) {
+  if (auto *pin = world.GetGlobal<game::components::AimPinState>()) {
     pin->active = false;
   }
-  m_markerOwner.DestroyAll(ctx.world);
+  m_markerOwner.DestroyAll(world);
 }
 
-void AimPinController::Shutdown(core::GameContext &ctx) {
-  m_markerOwner.DestroyAll(ctx.world);
+void AimPinController::Shutdown(ecs::World &world) {
+  m_markerOwner.DestroyAll(world);
 }
 
 void AimPinController::RebuildWorldMarker(core::GameContext &ctx,

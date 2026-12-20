@@ -245,7 +245,8 @@ void WikiGolfScene::RefreshAimPinSolution(core::GameContext &ctx,
                                   return m_terrainSystem->GetHeight(x, z);
                                 });
     m_clubController->SelectClubForAimPin(
-        ctx, requiredPowerRatios, pathHasAbnormalSlope);
+        requiredPowerRatios, pathHasAbnormalSlope,
+        ctx.world.GetGlobal<game::components::GolfGameState>());
     solution = solutions[static_cast<size_t>(
         m_clubController->GetCurrentClubIndex())];
   } else {
@@ -571,7 +572,7 @@ void WikiGolfScene::OnExit(core::GameContext &ctx) {
   }
 
   if (m_aimPinController) {
-    m_aimPinController->Shutdown(ctx);
+    m_aimPinController->Shutdown(ctx.world);
   }
 
   if (m_shotGuide) {
@@ -579,7 +580,7 @@ void WikiGolfScene::OnExit(core::GameContext &ctx) {
   }
 
   if (m_clubController) {
-    m_clubController->Shutdown(ctx);
+    m_clubController->Shutdown(ctx.world);
   }
 
   if (m_gameJuice) {

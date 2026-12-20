@@ -4,7 +4,6 @@
 */
 
 #include "BallFastForwardIndicator.h"
-#include "../../ecs/World.h"
 #include "../components/UIImage.h"
 #include "../utils/UIConstants.h"
 #include <algorithm>
@@ -53,13 +52,13 @@ std::string ResolveIndicatorTexturePath(FastForwardTier tier) {
 
 } // namespace
 
-void BallFastForwardIndicator::Initialize(core::GameContext &ctx, ecs::Entity entity) {
+void BallFastForwardIndicator::Initialize(Images images, ecs::Entity entity) {
   m_entity = entity;
   m_displayedTier = FastForwardTier::Normal;
   m_visibleSeconds = 0.0f;
   m_currentAlpha = 0.0f;
 
-  auto *ui = ctx.world.Get<UIImage>(m_entity);
+  auto *ui = images.Get<UIImage>(m_entity);
   if (!ui) return;
 
   ui->texturePath = "";
@@ -80,13 +79,13 @@ void BallFastForwardIndicator::Shutdown() {
   m_currentAlpha = 0.0f;
 }
 
-void BallFastForwardIndicator::Reset(core::GameContext &ctx) {
+void BallFastForwardIndicator::Reset(Images images) {
   m_displayedTier = FastForwardTier::Normal;
   m_visibleSeconds = 0.0f;
   m_currentAlpha = 0.0f;
   if (m_entity == UINT32_MAX) return;
 
-  auto *ui = ctx.world.Get<UIImage>(m_entity);
+  auto *ui = images.Get<UIImage>(m_entity);
   if (!ui) return;
   ui->texturePath.clear();
   ui->alpha = 0.0f;
@@ -97,9 +96,10 @@ void BallFastForwardIndicator::Reset(core::GameContext &ctx) {
   ui->y = game::ui::kFastForwardIndicatorY;
 }
 
-void BallFastForwardIndicator::Update(core::GameContext &ctx, float dt, FastForwardTier tier) {
+void BallFastForwardIndicator::Update(float dt, FastForwardTier tier,
+                                      Images images) {
   if (m_entity == UINT32_MAX) return;
-  auto *ui = ctx.world.Get<UIImage>(m_entity);
+  auto *ui = images.Get<UIImage>(m_entity);
   if (!ui) return;
 
   if (tier != m_displayedTier) {

@@ -152,14 +152,19 @@ void WikiGolfScene::OnTransitionFinished(core::GameContext &ctx) {
   m_prevTutorialInputLocked = false;
   // 次のステージ開始時は前のホールで使っていたクラブ（パター等）を
   // 持ち越さず、ドライバーに戻す
-  if (m_clubController) m_clubController->ResetToFirstClub(ctx);
+  if (m_clubController) {
+    m_clubController->ResetToFirstClub(
+        ctx.world.GetGlobal<game::components::GolfGameState>());
+  }
   // ロード完了: HUD/ミニマップを再表示する
   if (m_hud) m_hud->SetVisible(true);
   if (m_minimapController) m_minimapController->SetVisible(ctx, true);
   if (m_tutorialOverlay) m_tutorialOverlay->SetVisible(ctx, true);
   if (m_cameraController) {
-      m_cameraController->BeginReturnFromTransition(ctx);
-      m_cameraController->Update(ctx);
+      m_cameraController->BeginReturnFromTransition(
+          game::controllers::CameraReadTransforms(ctx.world));
+      ecs::RunSystem(ctx.world, game::controllers::UpdateCamera,
+                     *m_cameraController, ctx.dt);
   }
   // チュートリアルオーバーレイはロード演出完了後に初期化する
   // （ロード中にUIが重なって表示されるのを防ぐ）
@@ -181,8 +186,9 @@ bool WikiGolfScene::UpdateTransitionPhase(core::GameContext &ctx, float dt) {
   if (!finished && m_transitionController->IsCourseIntroductionActive() &&
       m_clubController) {
       const DirectX::XMFLOAT3 introductionShotDirection = {0.0f, 0.0f, 1.0f};
-      m_clubController->UpdateAnimation(
-          ctx, dt, m_ballEntity, introductionShotDirection);
+      ecs::RunSystem(ctx.world, game::controllers::AnimateGolfer,
+                     *m_clubController, dt, ctx.graphics, ctx.resource,
+                     m_ballEntity, introductionShotDirection);
   }
   if (finished) {
     OnTransitionFinished(ctx);
@@ -304,9 +310,11 @@ bool WikiGolfScene::GuideTowardsHole(core::GameContext &ctx,
         RefreshAimPinSolution(ctx, true);
         if (m_cameraController) {
           m_cameraController->BeginTargetFraming(
-              ctx, holeTransform->position,
+              holeTransform->position,
               m_clubController->GetRecommendedCameraDistance(
-                  scene_detail::kFieldScale));
+                  scene_detail::kFieldScale),
+              game::controllers::CameraReadTransforms(ctx.world),
+              game::controllers::CameraLenses(ctx.world));
         }
       }
     }
@@ -329,7 +337,7 @@ void WikiGolfScene::ApplyTutorialStepGuidance(core::GameContext &ctx,
   if (m_tutorialOverlay->GetStep() ==
           game::controllers::TutorialStep::GoalCup &&
       !m_tutorialGoalGuidanceApplied) {
-    if (m_aimPinController) m_aimPinController->ClearPin(ctx);
+    if (m_aimPinController) m_aimPinController->ClearPin(ctx.world);
     m_tutorialGoalGuidanceApplied = GuideTowardsHole(ctx, state, "ゴール", false);
   }
 }
@@ -487,9 +495,11 @@ void WikiGolfScene::UpdateAimPinInput(core::GameContext &ctx,
                   ctx.world.GetGlobal<game::components::AimPinState>();
               if (aimPin && aimPin->active) {
                   m_cameraController->BeginTargetFraming(
-                      ctx, aimPin->worldPosition,
+                      aimPin->worldPosition,
                       m_clubController->GetRecommendedCameraDistance(
-                          scene_detail::kFieldScale));
+                          scene_detail::kFieldScale),
+                      game::controllers::CameraReadTransforms(ctx.world),
+                      game::controllers::CameraLenses(ctx.world));
               }
           }
 
@@ -519,7 +529,9 @@ void WikiGolfScene::UpdateClubInput(core::GameContext &ctx,
       PROFILE_SCOPE("WikiGolf.ClubInput");
       game::controllers::ClubController::InputParams cParams;
       cParams.allowInput = state.canShoot;
-      auto cResult = m_clubController->UpdateInput(ctx, cParams);
+      auto cResult = m_clubController->UpdateInput(
+          ctx.input, cParams,
+          ctx.world.GetGlobal<game::components::GolfGameState>());
       if (cResult.clubChanged) {
           // クラブが変われば同じピンでも必要なパワーが変わるため、
           // バーのピン位置表示を新しいクラブで解き直す。
@@ -535,9 +547,11 @@ void WikiGolfScene::UpdateClubInput(core::GameContext &ctx,
               }
               if (framingTarget) {
                   m_cameraController->BeginTargetFraming(
-                      ctx, *framingTarget,
+                      *framingTarget,
                       m_clubController->GetRecommendedCameraDistance(
-                          scene_detail::kFieldScale));
+                          scene_detail::kFieldScale),
+                      game::controllers::CameraReadTransforms(ctx.world),
+                      game::controllers::CameraLenses(ctx.world));
               }
           }
       }
@@ -553,7 +567,10 @@ void WikiGolfScene::UpdateCameraInput(core::GameContext &ctx,
   if (m_cameraController && (!m_isTutorial || tutorial.policy.camera) &&
       !view.isMapView && !view.pointerOverHudControls) {
       PROFILE_SCOPE("WikiGolf.Camera");
-      m_cameraController->ProcessInput(ctx, view.mouseX, view.mouseY);
+      m_cameraController->ProcessInput(
+          ctx.input, view.mouseX, view.mouseY,
+          ctx.world.GetGlobal<game::components::ShotState>(),
+          game::controllers::CameraReadTransforms(ctx.world));
   }
 }
 
@@ -583,7 +600,7 @@ void WikiGolfScene::UpdateShotInput(core::GameContext &ctx,
           m_cupApproachEffectTriggered = false;
           m_cupApproachZoomTimer = 0.0f;
           if (m_gameJuice) m_gameJuice->ResetFov();
-          if (m_aimPinController) m_aimPinController->ClearPin(ctx);
+          if (m_aimPinController) m_aimPinController->ClearPin(ctx.world);
           // スイング(Hit)開始。ボールはクラブが最下点に達した時点で発射する
           m_pendingShotDirection = {0, 0, 1};
           if (m_cameraController) {
@@ -597,7 +614,8 @@ void WikiGolfScene::UpdateShotInput(core::GameContext &ctx,
                       m_clubController->GetGolferPosition(),
                       m_clubController->GetGolferHeight());
               }
-              m_cameraController->OnShotStart(ctx);
+              ecs::RunSystem(ctx.world, game::controllers::StartShotCamera,
+                             *m_cameraController);
           }
 
           // 打球判定の演出表示（着地地形の演出とは別エンティティ・別カーブ）
@@ -662,7 +680,9 @@ void WikiGolfScene::UpdateClubAnimation(core::GameContext &ctx, float dt) {
       if (m_cameraController) {
           shotDir = m_cameraController->GetShotDirection();
       }
-      m_clubController->UpdateAnimation(ctx, dt, m_ballEntity, shotDir);
+      ecs::RunSystem(ctx.world, game::controllers::AnimateGolfer,
+                     *m_clubController, dt, ctx.graphics, ctx.resource,
+                     m_ballEntity, shotDir);
   }
 }
 
@@ -676,7 +696,7 @@ void WikiGolfScene::StepPhysics(core::GameContext &ctx,
   // ショット実行中、ボール着地後に規定秒数が経過すると待機時間短縮のため
   // 物理シミュレーションを倍速で進める（詳細: BallFastForwardTimer）。
   UpdateCupApproachEffects(ctx, state, shot, dt);
-  const float fastForwardMultiplier = m_fastForwardTimer.Update(ctx, dt);
+  const float fastForwardMultiplier = m_fastForwardTimer.Update(dt, shot, state);
   float simulationTimeScale = 1.0f;
   if (m_gameJuice) {
     simulationTimeScale = m_gameJuice->ConsumeTimeScale(dt);
@@ -698,7 +718,9 @@ void WikiGolfScene::StepPhysics(core::GameContext &ctx,
                      *ctx.achievementEvents);
     }
   }
-  m_fastForwardIndicator.Update(ctx, dt, m_fastForwardTimer.GetCurrentTier());
+  m_fastForwardIndicator.Update(
+      dt, m_fastForwardTimer.GetCurrentTier(),
+      game::controllers::BallFastForwardIndicator::Images(ctx.world));
 }
 
 /**
@@ -711,7 +733,8 @@ void WikiGolfScene::UpdateFollowCamera(core::GameContext &ctx,
       (!m_isTutorial || tutorial.policy.camera || tutorial.policy.shot) &&
       !view.isMapView) {
       PROFILE_SCOPE("WikiGolf.CameraFollow");
-      m_cameraController->Update(ctx);
+      ecs::RunSystem(ctx.world, game::controllers::UpdateCamera,
+                     *m_cameraController, ctx.dt);
   }
 }
 
@@ -898,7 +921,10 @@ void WikiGolfScene::UpdateShotResultPhases(core::GameContext &ctx,
   // カメラ復帰（暗転なし、少し間を置いてから）
   if (shot.phase == game::components::ShotState::Phase::RestoringCamera &&
       shot.resultDisplayTime <= 0.0f) {
-      if (m_cameraController) m_cameraController->RestoreAfterFade(ctx);
+      if (m_cameraController) {
+          ecs::RunSystem(ctx.world, game::controllers::RestoreCameraAfterFade,
+                         *m_cameraController);
+      }
       shot.Reset();
       if (m_hud) m_hud->ResetShotUI();
   }

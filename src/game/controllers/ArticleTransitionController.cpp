@@ -312,7 +312,7 @@ void ArticleTransitionController::SpawnEntities(core::GameContext& ctx) {
 void ArticleTransitionController::DestroyEntities(core::GameContext& ctx) {
     RestoreMainCamera(ctx);
     m_goalNoticePanel.Shutdown();
-    m_goalRoute.Shutdown(ctx);
+    m_goalRoute.Shutdown(ctx.world);
     m_articlePaper.Shutdown(ctx);
 
     m_entityOwner.DestroyAll(ctx.world);
@@ -943,7 +943,9 @@ void ArticleTransitionController::BeginArticleArrival(
     m_goalNoticePanel.Initialize(game::ui::UiParts(ctx.world),
                                   game::ui::UiParts(ctx.world), content);
     m_goalNoticePanel.Update(m_arrivalElapsed, m_arrivalTiming);
-    m_goalRoute.Update(ctx, m_arrivalElapsed, m_arrivalTiming, m_articlePaper);
+    m_goalRoute.Update(m_arrivalElapsed, m_arrivalTiming, m_articlePaper,
+                       ctx.world.GetGlobal<components::GolfGameState>(),
+                       GoalRouteEffect::Parts(ctx.world));
     m_articlePaper.Update(ctx, 0.0f, 1.0f, 0.0f);
     UpdateArrivalFadeIn(ctx);
 
@@ -966,7 +968,9 @@ void ArticleTransitionController::UpdateArticleArrival(
             m_arrivalElapsed, m_arrivalTiming);
     }
 
-    m_goalRoute.Update(ctx, m_arrivalElapsed, m_arrivalTiming, m_articlePaper);
+    m_goalRoute.Update(m_arrivalElapsed, m_arrivalTiming, m_articlePaper,
+                       ctx.world.GetGlobal<components::GolfGameState>(),
+                       GoalRouteEffect::Parts(ctx.world));
     m_articlePaper.Update(
         ctx,
         game::utils::CalculatePaperFallProgress(m_arrivalElapsed,
@@ -981,7 +985,7 @@ void ArticleTransitionController::UpdateArticleArrival(
         return;
     }
 
-    m_goalRoute.Shutdown(ctx);
+    m_goalRoute.Shutdown(ctx.world);
     m_articlePaper.Shutdown(ctx);
     if (!m_arrivalIsRoundStart) {
         FinishCourseIntroduction(ctx);
@@ -1214,7 +1218,7 @@ void ArticleTransitionController::ApplyCourseIntroductionShot(
 void ArticleTransitionController::FinishCourseIntroduction(
     core::GameContext& ctx) {
     m_goalNoticePanel.Shutdown();
-    m_goalRoute.Shutdown(ctx);
+    m_goalRoute.Shutdown(ctx.world);
     m_articlePaper.Shutdown(ctx);
     const std::array<ecs::Entity, 6> introductionUi = {
         m_textEntity, m_progressTextEntity, m_captionTextEntity,

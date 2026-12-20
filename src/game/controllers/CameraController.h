@@ -3,15 +3,23 @@
  * @file CameraController.h
  * @brief TPSオービットカメラ・マップ俯瞰カメラの制御を担当するコントローラー
  *
- * 入力: GameContext（入力・カメラ/ボールTransform）、m_terrainSystem
+ * 入力: 入力デバイス・dt、カメラ/ボールの Transform などの部品（引数で渡される）、m_terrainSystem
  * 変更: カメラTransform/FOV更新、m_cameraYaw/Pitch/Distance 管理、衝突補正
  * 出力: 正規化済みショット方向ベクトル（m_shotDirection）
 */
 
-#include "../../core/GameContext.h"
+#include "../../ecs/EntitiesWith.h"
 #include "../../ecs/Entity.h"
+#include "../components/Camera.h"
+#include "../components/PhysicsComponents.h"
+#include "../components/Transform.h"
+#include "../components/WikiComponents.h"
 #include <DirectXMath.h>
 #include <memory>
+
+namespace core {
+class Input;
+}
 
 namespace game::systems {
 class WikiTerrainSystem;
@@ -19,6 +27,20 @@ class GameJuiceSystem;
 } // namespace game::systems
 
 namespace game::controllers {
+
+/** @brief カメラとボールの Transform（カメラの位置・向きを書き換える） */
+using CameraTransforms = ecs::EntitiesWith<game::components::Transform>;
+/** @brief カメラとボールの Transform（読むだけ） */
+using CameraReadTransforms =
+    ecs::EntitiesWith<const game::components::Transform>;
+/** @brief カメラの視野角（読むだけ） */
+using CameraLenses = ecs::EntitiesWith<const game::components::Camera>;
+/** @brief 視線を遮る物体の位置・剛体・形状と、ボールの剛体（読むだけ） */
+using CameraColliders = ecs::EntitiesWith<const game::components::Transform,
+                                          const game::components::RigidBody,
+                                          const game::components::Collider>;
+/** @brief ステージ外周壁（視線を遮らない物体の見分け用。読むだけ） */
+using CameraWalls = ecs::EntitiesWith<const game::components::Wall>;
 
 /**
  * @brief TPSオービットカメラ・マップ俯瞰カメラを管理するコントローラー
@@ -42,15 +64,29 @@ public:
   // 毎フレーム呼び出し
   // ------------------------------------------------------------------
 
-  /** @brief 非マップビュー時のカメラ更新（UpdateCamera 相当）*/
-  void Update(core::GameContext &ctx);
+  /**
+   * @brief 非マップビュー時のカメラ更新（UpdateCamera 相当）
+   * @param dt 経過時間[秒]
+   * @param shot ショットの進行状態（なくてもよい）
+   * @param transforms カメラとボールの Transform
+   * @param colliders 視線を遮る物体と、ボールの剛体
+   * @param walls ステージ外周壁
+  */
+  void Update(float dt, const game::components::ShotState *shot,
+              CameraTransforms transforms, CameraColliders colliders,
+              CameraWalls walls);
 
   /**
    * @brief マウス・キーボード入力からYaw/Pitch/距離を更新（非マップビュー専用）
+   * @param input 入力デバイス
    * @param mouseX 現フレームのマウスX
    * @param mouseY 現フレームのマウスY
+   * @param shot ショットの進行状態（なくてもよい）
+   * @param transforms カメラとボールの Transform
 */
-  void ProcessInput(core::GameContext &ctx, int mouseX, int mouseY);
+  void ProcessInput(const core::Input &input, int mouseX, int mouseY,
+                    const game::components::ShotState *shot,
+                    CameraReadTransforms transforms);
 
   // ------------------------------------------------------------------
   // イベント通知
@@ -67,36 +103,39 @@ public:
    * @details 現在のカメラ位置から約1秒かけてロボット背後の三人称視点へ寄り、
    *          そこから見上げる形でボールを追う。ボールが落下を始めたら追尾へ移る。
   */
-  void OnShotStart(core::GameContext &ctx);
+  void OnShotStart(CameraReadTransforms transforms, CameraColliders colliders,
+                   CameraWalls walls);
 
   /**
    * @brief カップイン演出用カメラを開始する（ポールとロボットを正面から収める）
   */
-  void BeginCelebrationView(core::GameContext &ctx,
-                            const DirectX::XMFLOAT3 &holePos,
+  void BeginCelebrationView(const DirectX::XMFLOAT3 &holePos,
                             const DirectX::XMFLOAT3 &golferSpot,
-                            float golferHeight);
+                            float golferHeight,
+                            CameraReadTransforms transforms,
+                            CameraColliders colliders, CameraWalls walls);
 
   /** @brief カップイン演出用カメラの更新（開始位置からイージングで寄る）*/
-  void UpdateCelebrationView(core::GameContext &ctx);
+  void UpdateCelebrationView(float dt, CameraTransforms transforms);
 
   /** @brief RestoringCamera フェーズでフェードアウト完了後に呼ぶ（カメラ即座再配置）*/
-  void RestoreAfterFade(core::GameContext &ctx);
+  void RestoreAfterFade(CameraTransforms transforms, CameraColliders colliders,
+                        CameraWalls walls);
 
   /** @brief ページ遷移時（TransitionToPage / OnEnter）のカメラリセット*/
   void ResetForTransition(float fieldScale);
 
   /** @brief コース紹介の現在位置から通常のオービット位置へ戻す*/
-  void BeginReturnFromTransition(core::GameContext &ctx);
+  void BeginReturnFromTransition(CameraReadTransforms transforms);
 
   /**
    * @brief 通常のボール中心オービット範囲で距離と目標方向を調整する。
    * @details 距離・Yaw・Pitchを同じ時間で補間し、ボールと地面上の目標を
    *          画面中心軸付近へ収める。
    */
-  void BeginTargetFraming(core::GameContext &ctx,
-                          const DirectX::XMFLOAT3 &groundTarget,
-                          float recommendedDistance);
+  void BeginTargetFraming(const DirectX::XMFLOAT3 &groundTarget,
+                          float recommendedDistance,
+                          CameraReadTransforms transforms, CameraLenses lenses);
 
   /**
    * @brief 視線(ショット)の水平方向を、fromPosからtoPosへの向きに合わせます。
@@ -131,8 +170,7 @@ private:
   // ------------------------------------------------------------------
 
   /** @brief ショット中の追従ロジック（固定注視→追尾）*/
-  void UpdateChaseCamera(core::GameContext &ctx,
-                         const DirectX::XMFLOAT3 &ballPos,
+  void UpdateChaseCamera(const DirectX::XMFLOAT3 &ballPos,
                          DirectX::XMFLOAT3 &camPos,
                          DirectX::XMFLOAT4 &camRot);
 
@@ -145,7 +183,7 @@ private:
    * @brief カメラと地形/壁の衝突補正
    * @return 補正が行われた場合 true
 */
-  bool CheckCameraCollision(core::GameContext &ctx,
+  bool CheckCameraCollision(CameraColliders colliders, CameraWalls walls,
                             const DirectX::XMVECTOR &targetPos,
                             const DirectX::XMVECTOR &lookAtPos,
                             DirectX::XMVECTOR &outPos);
@@ -186,7 +224,7 @@ private:
   bool m_isFreeCamera = false;
 
   /** @brief 現在のカメラ位置を保ったままフリーカメラ（オービット）へ切り替える*/
-  void EnterFreeCamera(core::GameContext &ctx);
+  void EnterFreeCamera(CameraReadTransforms transforms);
 
   /** @brief ゴルファーの立ち位置と身長（SetGolferAnchorで設定）*/
   DirectX::XMFLOAT3 m_golferAnchorPos = {0, 0, 0};
@@ -213,5 +251,29 @@ private:
   int m_prevMouseX = 0;
   int m_prevMouseY = 0;
 };
+
+/** @brief CameraController::Update を ecs::RunSystem から呼ぶための関数 */
+void UpdateCamera(CameraController &camera, float dt,
+                  const game::components::ShotState *shot,
+                  CameraTransforms transforms, CameraColliders colliders,
+                  CameraWalls walls);
+
+/** @brief CameraController::OnShotStart を ecs::RunSystem から呼ぶための関数 */
+void StartShotCamera(CameraController &camera,
+                     CameraReadTransforms transforms,
+                     CameraColliders colliders, CameraWalls walls);
+
+/** @brief CameraController::BeginCelebrationView を ecs::RunSystem から呼ぶための関数 */
+void StartCelebrationCamera(CameraController &camera,
+                            const DirectX::XMFLOAT3 &holePos,
+                            const DirectX::XMFLOAT3 &golferSpot,
+                            float golferHeight,
+                            CameraReadTransforms transforms,
+                            CameraColliders colliders, CameraWalls walls);
+
+/** @brief CameraController::RestoreAfterFade を ecs::RunSystem から呼ぶための関数 */
+void RestoreCameraAfterFade(CameraController &camera,
+                            CameraTransforms transforms,
+                            CameraColliders colliders, CameraWalls walls);
 
 } // namespace game::controllers

@@ -8,7 +8,7 @@
  * 出力: 物理dtへ掛け合わせる速度倍率、現在の倍速段階
 */
 
-#include "../../core/GameContext.h"
+#include "../components/WikiComponents.h"
 #include "../utils/BallFastForwardState.h"
 
 namespace game::controllers {
@@ -25,11 +25,13 @@ public:
 
   /**
    * @brief 1フレーム分の状態を更新し、物理dtに掛け合わせる速度倍率を返します。
-   * @param ctx ゲームコンテキスト（GolfGameState/ShotStateの参照に使用）
    * @param dt 実時間のデルタタイム（速度倍率適用前の秒数）
+   * @param shot ショットの進行状態
+   * @param state ゲーム状態（接地判定）
    * @return 物理シミュレーションdtに掛け合わせる速度倍率（1.0 / 1.5 / 2.0 / 4.0 / 8.0）
   */
-  float Update(core::GameContext &ctx, float dt);
+  float Update(float dt, const game::components::ShotState &shot,
+               const game::components::GolfGameState &state);
 
   /** @brief 現在の倍速段階を返します。*/
   game::utils::FastForwardTier GetCurrentTier() const { return m_currentTier; }

@@ -4,11 +4,9 @@
 */
 
 #include "ClubController.h"
-#include "../../core/GameContext.h"
 #include "../../core/Input.h"
 #include "../../core/Logger.h"
 #include "../../core/Profiler.h"
-#include "../../ecs/World.h"
 #include "../../graphics/GraphicsDevice.h"
 #include "../../resources/ResourceManager.h"
 #include "../components/MeshRenderer.h"
@@ -41,30 +39,32 @@ XMVECTOR GolferRotationFromYaw(float yaw) {
 
 } // namespace
 
-void ClubController::Initialize(core::GameContext &ctx,
+void ClubController::Initialize(ecs::World &world,
+                                resources::ResourceManager &resource,
                                 game::systems::WikiTerrainSystem *terrainSystem) {
   m_terrainSystem = terrainSystem;
-  InitializeClubs(ctx);
-  InitializeClubModel(ctx);
+  InitializeClubs();
+  InitializeClubModel(world, resource);
 }
 
-void ClubController::Shutdown(core::GameContext &ctx) {
-  m_entityOwner.DestroyAll(ctx.world);
+void ClubController::Shutdown(ecs::World &world) {
+  m_entityOwner.DestroyAll(world);
   m_clubModelEntity = UINT32_MAX;
 }
 
 ClubController::InputResult
-ClubController::UpdateInput(core::GameContext &ctx, const InputParams &params) {
+ClubController::UpdateInput(const core::Input &input, const InputParams &params,
+                            GolfGameState *state) {
   InputResult result;
   if (!params.allowInput) {
     return result;
   }
 
   // Q/E キーでクラブを切り替える（HUD 側にリスト表示を移管したため Expand 不要）
-  if (ctx.input.GetKeyUp('E')) {
-    result.clubChanged = SwitchClub(ctx, 1);
-  } else if (ctx.input.GetKeyUp('Q')) {
-    result.clubChanged = SwitchClub(ctx, -1);
+  if (input.GetKeyUp('E')) {
+    result.clubChanged = SwitchClub(state, 1);
+  } else if (input.GetKeyUp('Q')) {
+    result.clubChanged = SwitchClub(state, -1);
   }
 
   return result;
@@ -185,7 +185,8 @@ void ClubController::AdvanceClip(const std::string &clipName, bool loop,
   }
 }
 
-void ClubController::UpdateGolferPose(core::GameContext &ctx) {
+void ClubController::UpdateGolferPose(const graphics::GraphicsDevice &graphics,
+                                      resources::ResourceManager &resource) {
   if (!m_golferModelValid) {
     return;
   }
@@ -205,25 +206,24 @@ void ClubController::UpdateGolferPose(core::GameContext &ctx) {
     m_golferModel.ComputePose(clip, m_clipTime, m_golferPoseScratch);
   }
 
-  if (auto *mesh = ctx.resource.GetMesh(m_golferMeshHandle)) {
+  if (auto *mesh = resource.GetMesh(m_golferMeshHandle)) {
     PROFILE_SCOPE("Golfer.Upload");
-    mesh->UpdateVertices(ctx.graphics.GetContext(), m_golferPoseScratch);
+    mesh->UpdateVertices(graphics.GetContext(), m_golferPoseScratch);
   }
 }
 
-void ClubController::UpdateAnimation(core::GameContext &ctx, float dt,
+void ClubController::UpdateAnimation(float dt,
+                                     const graphics::GraphicsDevice &graphics,
+                                     resources::ResourceManager &resource,
                                      ecs::Entity ballEntity,
-                                     const XMFLOAT3 &shotDirection) {
-  if (!ctx.world.IsAlive(m_clubModelEntity) || !ctx.world.IsAlive(ballEntity)) {
-    return;
-  }
+                                     const XMFLOAT3 &shotDirection,
+                                     const ShotState &shot, ClubModels models,
+                                     ClubReadTransforms transforms) {
+  auto *clubTr = models.Get<Transform>(m_clubModelEntity);
+  auto *clubMr = models.Get<MeshRenderer>(m_clubModelEntity);
+  auto *ballTr = transforms.Get<Transform>(ballEntity);
 
-  auto *clubTr = ctx.world.Get<Transform>(m_clubModelEntity);
-  auto *clubMr = ctx.world.Get<MeshRenderer>(m_clubModelEntity);
-  auto *ballTr = ctx.world.Get<Transform>(ballEntity);
-  auto *shot = ctx.world.GetGlobal<ShotState>();
-
-  if (!clubTr || !clubMr || !ballTr || !shot) {
+  if (!clubTr || !clubMr || !ballTr) {
     return;
   }
 
@@ -257,7 +257,7 @@ void ClubController::UpdateAnimation(core::GameContext &ctx, float dt,
     m_golferTeleportPhase = GolferTeleportPhase::FadingIn;
   }
 
-  const bool isIdlePhase = (shot->phase == ShotState::Phase::Idle);
+  const bool isIdlePhase = (shot.phase == ShotState::Phase::Idle);
 
   // 歩いている途中でショット体勢へ入った場合は、歩行を続けず構え位置へ
   // ドット状に消えてテレポートする。
@@ -319,11 +319,11 @@ void ClubController::UpdateAnimation(core::GameContext &ctx, float dt,
 
   const bool swingInProgress = m_clubAnimPhase == ClubAnimPhase::Downswing ||
                                m_clubAnimPhase == ClubAnimPhase::FollowThrough;
-  const bool isExecuting = shot->phase == ShotState::Phase::Executing;
+  const bool isExecuting = shot.phase == ShotState::Phase::Executing;
   const bool isImpactSwingCommitted =
-      shot->phase == ShotState::Phase::ImpactTiming && shot->swingCommitted;
-  const bool isShowingResult = shot->phase == ShotState::Phase::ShowResult ||
-                               shot->phase == ShotState::Phase::RestoringCamera;
+      shot.phase == ShotState::Phase::ImpactTiming && shot.swingCommitted;
+  const bool isShowingResult = shot.phase == ShotState::Phase::ShowResult ||
+                               shot.phase == ShotState::Phase::RestoringCamera;
   const bool swinging = isExecuting || isImpactSwingCommitted ||
                         (isShowingResult && swingInProgress);
 
@@ -352,7 +352,7 @@ void ClubController::UpdateAnimation(core::GameContext &ctx, float dt,
       loop = true;
     }
   } else {
-    switch (shot->phase) {
+    switch (shot.phase) {
     case ShotState::Phase::Idle:
       m_clubAnimPhase = ClubAnimPhase::Idle;
       m_clubAnimTimer = 0.0f;
@@ -387,13 +387,11 @@ void ClubController::UpdateAnimation(core::GameContext &ctx, float dt,
   }
 
   AdvanceClip(clipName, loop, dt);
-  UpdateGolferPose(ctx);
+  UpdateGolferPose(graphics, resource);
 }
 
-XMFLOAT3 ClubController::BeginCelebration(core::GameContext &ctx,
-                                          const XMFLOAT3 &holePos,
+XMFLOAT3 ClubController::BeginCelebration(const XMFLOAT3 &holePos,
                                           const XMFLOAT3 &cameraPos) {
-  (void)ctx;
   const float h = GetGolferHeight();
 
   XMVECTOR toCam = XMVectorSet(cameraPos.x - holePos.x, 0.0f,
@@ -434,14 +432,17 @@ XMFLOAT3 ClubController::BeginCelebration(core::GameContext &ctx,
   return m_celebrationSpot;
 }
 
-void ClubController::UpdateCelebration(core::GameContext &ctx, float dt,
-                                       const XMFLOAT3 &cameraPos) {
+void ClubController::UpdateCelebration(float dt,
+                                       const graphics::GraphicsDevice &graphics,
+                                       resources::ResourceManager &resource,
+                                       const XMFLOAT3 &cameraPos,
+                                       ClubModels models) {
   if (m_celebrationStage == CelebrationStage::None) {
     return;
   }
 
-  auto *tr = ctx.world.Get<Transform>(m_clubModelEntity);
-  auto *mr = ctx.world.Get<MeshRenderer>(m_clubModelEntity);
+  auto *tr = models.Get<Transform>(m_clubModelEntity);
+  auto *mr = models.Get<MeshRenderer>(m_clubModelEntity);
   if (!tr || !mr || !m_golferModelValid) {
     m_celebrationStage = CelebrationStage::Done;
     return;
@@ -459,7 +460,7 @@ void ClubController::UpdateCelebration(core::GameContext &ctx, float dt,
                    m_celebrationSpot.z - m_golferStandPos.z);
     XMStoreFloat4(&tr->rotation, GolferRotationFromYaw(teleportYaw));
     AdvanceClip("Idle", true, dt);
-    UpdateGolferPose(ctx);
+    UpdateGolferPose(graphics, resource);
     return;
   }
 
@@ -501,7 +502,7 @@ void ClubController::UpdateCelebration(core::GameContext &ctx, float dt,
   XMStoreFloat4(&tr->rotation, GolferRotationFromYaw(yaw));
 
   AdvanceClip(clipName, loop, dt);
-  UpdateGolferPose(ctx);
+  UpdateGolferPose(graphics, resource);
 }
 
 void ClubController::EndCelebration() {
@@ -526,12 +527,12 @@ bool ClubController::GetCelebrateRemainingSeconds(float &outSeconds) const {
   return true;
 }
 
-bool ClubController::GetGolferFaceWorldPosition(core::GameContext &ctx,
+bool ClubController::GetGolferFaceWorldPosition(ClubReadTransforms transforms,
                                                 XMFLOAT3 &outPos) const {
   if (!m_golferModelValid) {
     return false;
   }
-  auto *tr = ctx.world.Get<Transform>(m_clubModelEntity);
+  auto *tr = transforms.Get<Transform>(m_clubModelEntity);
   if (!tr) {
     return false;
   }
@@ -561,7 +562,7 @@ float ClubController::GetRecommendedCameraDistance(float fieldScale) const {
   return 5.0f * fieldScale;
 }
 
-void ClubController::InitializeClubs(core::GameContext &ctx) {
+void ClubController::InitializeClubs() {
   m_availableClubs.clear();
 
   m_availableClubs = {
@@ -591,16 +592,17 @@ void ClubController::InitializeClubs(core::GameContext &ctx) {
 
 }
 
-void ClubController::InitializeClubModel(core::GameContext &ctx) {
-  m_clubModelEntity = m_entityOwner.Create(ctx.world);
+void ClubController::InitializeClubModel(ecs::World &world,
+                                         resources::ResourceManager &resource) {
+  m_clubModelEntity = m_entityOwner.Create(world);
 
-  auto &tr = ctx.world.Add<Transform>(m_clubModelEntity);
+  auto &tr = world.Add<Transform>(m_clubModelEntity);
   tr.position = {0.0f, 0.0f, 0.0f};
   tr.scale = {1.0f, 1.0f, 1.0f};
 
-  auto &mr = ctx.world.Add<MeshRenderer>(m_clubModelEntity);
-  mr.shader = ctx.resource.LoadShader("Basic", L"Assets/shaders/BasicVS.hlsl",
-                                      L"Assets/shaders/BasicPS.hlsl");
+  auto &mr = world.Add<MeshRenderer>(m_clubModelEntity);
+  mr.shader = resource.LoadShader("Basic", L"Assets/shaders/BasicVS.hlsl",
+                                  L"Assets/shaders/BasicPS.hlsl");
   mr.color = {0.9f, 0.9f, 0.9f, 1.0f};
   mr.isVisible = false;
   mr.usesDitherFade = true;
@@ -612,7 +614,7 @@ void ClubController::InitializeClubModel(core::GameContext &ctx) {
     tr.scale = {kGolferScale, kGolferScale, kGolferScale};
 
     m_golferPoseScratch = m_golferModel.GetBindPoseVertices();
-    m_golferMeshHandle = ctx.resource.CreateDynamicSkinnedMesh(
+    m_golferMeshHandle = resource.CreateDynamicSkinnedMesh(
         m_golferPoseScratch, m_golferModel.GetIndices());
     mr.mesh = m_golferMeshHandle;
 
@@ -630,7 +632,7 @@ void ClubController::InitializeClubModel(core::GameContext &ctx) {
   } else {
     LOG_ERROR("WikiGolf", "Robot golfer model load failed. Falling back to "
                           "the static club model");
-    mr.mesh = ctx.resource.LoadMesh("Assets/models/golf_club.glb");
+    mr.mesh = resource.LoadMesh("Assets/models/golf_club.glb");
     tr.scale = {0.5f, 0.5f, 0.5f};
   }
 
@@ -642,7 +644,7 @@ void ClubController::InitializeClubModel(core::GameContext &ctx) {
   LOG_INFO("WikiGolf", "Golf club model initialized");
 }
 
-bool ClubController::SwitchClub(core::GameContext &ctx, int direction) {
+bool ClubController::SwitchClub(GolfGameState *state, int direction) {
   if (m_availableClubs.empty()) {
     return false;
   }
@@ -656,7 +658,7 @@ bool ClubController::SwitchClub(core::GameContext &ctx, int direction) {
   }
 
   m_currentClub = m_availableClubs[m_currentClubIndex];
-  if (auto *state = ctx.world.GetGlobal<GolfGameState>()) {
+  if (state) {
     state->rollingFrictionScale = m_currentClub.rollingFrictionScale;
   }
 
@@ -665,8 +667,8 @@ bool ClubController::SwitchClub(core::GameContext &ctx, int direction) {
 }
 
 bool ClubController::SelectClubForAimPin(
-    core::GameContext &ctx, const std::vector<float> &requiredPowerRatios,
-    bool pathHasAbnormalSlope) {
+    const std::vector<float> &requiredPowerRatios, bool pathHasAbnormalSlope,
+    GolfGameState *state) {
   if (m_availableClubs.empty() ||
       requiredPowerRatios.size() != m_availableClubs.size()) {
     return false;
@@ -682,26 +684,37 @@ bool ClubController::SelectClubForAimPin(
 
   const size_t bestIndex =
       game::utils::SelectAimPinClubIndex(candidates, pathHasAbnormalSlope);
-  return SelectClubByIndex(ctx, bestIndex);
+  return SelectClubByIndex(state, bestIndex);
 }
 
-bool ClubController::ResetToFirstClub(core::GameContext &ctx) {
-  return SelectClubByIndex(ctx, 0);
+bool ClubController::ResetToFirstClub(GolfGameState *state) {
+  return SelectClubByIndex(state, 0);
 }
 
-bool ClubController::SelectClubByIndex(core::GameContext &ctx, size_t index) {
+bool ClubController::SelectClubByIndex(GolfGameState *state, size_t index) {
   if (index >= m_availableClubs.size()) {
     return false;
   }
 
   m_currentClubIndex = static_cast<int>(index);
   m_currentClub = m_availableClubs[index];
-  if (auto *state = ctx.world.GetGlobal<GolfGameState>()) {
+  if (state) {
     state->rollingFrictionScale = m_currentClub.rollingFrictionScale;
   }
 
   LOG_INFO("WikiGolf", "Switched to club: {}", m_currentClub.name);
   return true;
+}
+
+void AnimateGolfer(ClubController &club, float dt,
+                   const graphics::GraphicsDevice &graphics,
+                   resources::ResourceManager &resource, ecs::Entity ballEntity,
+                   const DirectX::XMFLOAT3 &shotDirection,
+                   const game::components::ShotState &shot,
+                   ClubController::ClubModels models,
+                   ClubController::ClubReadTransforms transforms) {
+  club.UpdateAnimation(dt, graphics, resource, ballEntity, shotDirection, shot,
+                       models, transforms);
 }
 
 } // namespace game::controllers
