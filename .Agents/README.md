@@ -52,7 +52,7 @@
 
 ## 2. アーキテクチャ概要
 
-本プロジェクトは疎結合なモジュール設計を採用しており、共有データコンテキスト `core::GameContext` を介して各システムが協調動作します。
+シーンとメインループは、共有データの入れ物 `core::GameContext` を介して各システムを呼び出します。各システムが `GameContext` 全体を受け取る形から、触るものだけを引数に取る形（`EntitiesWith<...>`、`Events<T>`、`RunSystem`）へ移行している途中のため、まだ `GameContext` を受け取る関数も残っています。
 
 ```mermaid
 graph TD
@@ -115,7 +115,7 @@ WikiGOLF/
 ├── src/                           # ソースコード
 │   ├── audio/                     # オーディオ管理 (AudioSystem, AudioClip)
 │   ├── core/                      # コア基盤 (GameContext, Input, DisplaySettings, Profiler, Logger)
-│   ├── ecs/                       # 軽量ECS (World, Entity, ComponentPool, Pipeline, View)
+│   ├── ecs/                       # 軽量ECS (World, Entity, ComponentPool, View, EntitiesWith, Events, RunSystem)
 │   ├── game/                      # ゲーム固有ロジック
 │   │   ├── components/            # ECSコンポーネント (GolfGameState, Camera, Transform, UI等)
 │   │   ├── controllers/           # ゲーム内コントローラ (Shot, Club, Camera, Minimap, HUD)
