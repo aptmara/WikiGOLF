@@ -6,7 +6,7 @@
  *          進捗の判定・保存（AchievementStore）とトースト通知
  *          （AchievementToastPanel）だけを行う。DX_GAME.cpp から
  *          ctx.audio 等と同じ配線で一度だけ生成・Initializeし、
- *          毎フレーム Update(ctx) を呼び出すことでシーンをまたいで生存する。
+ *          毎フレーム Update(dt) を呼び出すことでシーンをまたいで生存する。
 */
 
 #include "AchievementDefinitions.h"
@@ -14,8 +14,8 @@
 #include "AchievementStore.h"
 #include "../controllers/hud/AchievementToastPanel.h"
 
-namespace core {
-struct GameContext;
+namespace ecs {
+class World;
 }
 
 namespace graphics {
@@ -30,17 +30,17 @@ class AchievementEventBus;
 class AchievementManager {
 public:
   /** @brief 進捗のロードとイベント購読を行います。プログラム開始時に一度だけ呼びます。*/
-  void Initialize(core::GameContext &ctx, AchievementEventBus &bus);
+  void Initialize(ecs::World &world, AchievementEventBus &bus);
 
   /** @brief 毎フレーム呼び出し、トースト通知の表示を更新します。*/
-  void Update(core::GameContext &ctx);
+  void Update(float dt);
 
   /** @brief 全UI描画・シーンオーバーレイの後に呼び出し、トースト通知を
    *         どの要素よりも手前へ描画します。*/
-  void Render(core::GameContext &ctx, graphics::TextRenderer &renderer);
+  void Render(graphics::TextRenderer &renderer);
 
   /** @brief トースト通知のエンティティを破棄します。*/
-  void Shutdown(core::GameContext &ctx);
+  void Shutdown();
 
   /** @brief 現在の進捗を取得します（AchievementScene等からの参照専用）。*/
   const AchievementProgress &GetProgress() const { return m_progress; }
@@ -68,7 +68,7 @@ private:
   bool TryUnlock(AchievementId id);
   void SaveProgress();
 
-  core::GameContext *m_ctx = nullptr;
+  bool m_initialized = false; ///< Initialize 済みか（未初期化の間はトーストを積まない）
   AchievementProgress m_progress;
   RoundSessionState m_session;
   game::controllers::hud::AchievementToastPanel m_toastPanel;

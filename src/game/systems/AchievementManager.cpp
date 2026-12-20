@@ -6,30 +6,28 @@
 #include "AchievementManager.h"
 #include "AchievementEventBus.h"
 #include "AchievementRules.h"
-#include "../../core/GameContext.h"
 #include <algorithm>
 
 namespace game::systems {
 
-void AchievementManager::Initialize(core::GameContext &ctx,
+void AchievementManager::Initialize(ecs::World &world,
                                     AchievementEventBus &bus) {
-  m_ctx = &ctx;
-  m_toastPanel.SetParts(game::ui::UiParts(ctx.world));
+  m_initialized = true;
+  m_toastPanel.SetParts(game::ui::UiParts(world));
   m_progress = AchievementStore::Load();
   bus.Subscribe(
       [this](const AchievementEvent &event) { HandleEvent(event); });
 }
 
-void AchievementManager::Update(core::GameContext &ctx) {
-  m_toastPanel.Update(ctx.dt);
+void AchievementManager::Update(float dt) {
+  m_toastPanel.Update(dt);
 }
 
-void AchievementManager::Render(core::GameContext &ctx,
-                                graphics::TextRenderer &renderer) {
+void AchievementManager::Render(graphics::TextRenderer &renderer) {
   m_toastPanel.Render(renderer);
 }
 
-void AchievementManager::Shutdown(core::GameContext &ctx) {
+void AchievementManager::Shutdown() {
   m_toastPanel.Shutdown();
 }
 
@@ -189,7 +187,7 @@ bool AchievementManager::TryUnlock(AchievementId id) {
   }
   m_progress.unlocked.push_back(id);
 
-  if (m_ctx) {
+  if (m_initialized) {
     if (const AchievementDef *def = FindAchievementDef(id)) {
       m_toastPanel.PushToast(def->name, def->description);
     }

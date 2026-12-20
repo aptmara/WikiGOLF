@@ -456,7 +456,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
   if constexpr (!core::kTrialBuild) {
     ctx.achievementEvents = &achievementEventBus;
     ctx.achievements = &achievementManager;
-    achievementManager.Initialize(ctx, achievementEventBus);
+    achievementManager.Initialize(ctx.world, achievementEventBus);
   }
 
   // 同梱フォントを登録し、ゲーム中HUDの文字描画を環境依存にしない。山内陽
@@ -628,7 +628,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
           // 実績トースト通知の更新（シーン非依存で常時動作）
           if constexpr (!core::kTrialBuild) {
               PROFILE_SCOPE("Logic.AchievementManager");
-              achievementManager.Update(ctx);
+              achievementManager.Update(ctx.dt);
           }
       }
 
@@ -766,7 +766,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
                   // 後に描画し、実績トーストを常に最前面に保つ。
                   PROFILE_SCOPE("Render.AchievementToast");
                   textRenderer.BeginDraw();
-                  achievementManager.Render(ctx, textRenderer);
+                  achievementManager.Render(textRenderer);
                   textRenderer.EndDraw();
               }
 #ifdef WIKIGOLF_DEBUG_TOOLS
@@ -822,7 +822,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
   game::systems::WikiShortestPath::RequestCancelAll();
   ShowWindow(hWnd, SW_HIDE);
   if constexpr (!core::kTrialBuild) {
-    achievementManager.Shutdown(ctx);
+    achievementManager.Shutdown();
   }
   audioSystem.Shutdown();
 
