@@ -4,7 +4,6 @@
 */
 
 #include "SlopeVisualizationSystem.h"
-#include "../../core/GameContext.h"
 #include "../../ecs/World.h"
 #include "../components/MeshRenderer.h"
 #include "../components/Transform.h"
@@ -21,21 +20,21 @@ namespace {
 constexpr const char *kMeshName = "SlopeVisualizationOverlay";
 } // namespace
 
-void SlopeVisualizationSystem::Initialize(core::GameContext &ctx) {
-  m_shader = ctx.resource.LoadShader(
+void SlopeVisualizationSystem::Initialize(resources::ResourceManager &resource) {
+  m_shader = resource.LoadShader(
       "SlopeOverlay", L"Assets/shaders/SlopeOverlayVS.hlsl",
       L"Assets/shaders/SlopeOverlayPS.hlsl");
 }
 
-void SlopeVisualizationSystem::Shutdown(core::GameContext &ctx) {
-  m_entityOwner.DestroyAll(ctx.world);
+void SlopeVisualizationSystem::Shutdown(ecs::World &world) {
+  m_entityOwner.DestroyAll(world);
   m_overlayEntity = UINT32_MAX;
   m_fadeAlpha = 0.0f;
   m_hasMesh = false;
   m_lastBuildCenter = {1.0e9f, 0.0f, 1.0e9f};
 }
 
-void SlopeVisualizationSystem::Update(core::GameContext &ctx, float dt,
+bool SlopeVisualizationSystem::Update(SlopeOverlayRenderers renderers, float dt,
                                       bool visible,
                                       const DirectX::XMFLOAT3 &center,
                                       const WikiTerrainSystem *terrain) {
@@ -48,35 +47,40 @@ void SlopeVisualizationSystem::Update(core::GameContext &ctx, float dt,
     m_fadeAlpha = (std::max)(target, m_fadeAlpha - step);
   }
 
+  bool needsRebuild = false;
   if (visible && terrain) {
     const float dx = center.x - m_lastBuildCenter.x;
     const float dz = center.z - m_lastBuildCenter.z;
-    const bool needsRebuild =
+    needsRebuild =
         !m_hasMesh || std::sqrt(dx * dx + dz * dz) > kRebuildDistance;
-
-    if (needsRebuild) {
-      RebuildMesh(ctx, center, *terrain);
-      m_lastBuildCenter = center;
-    }
   }
 
-  ApplyFade(ctx);
+  ApplyFade(renderers.Get<MeshRenderer>(m_overlayEntity));
+  return needsRebuild;
 }
 
-void SlopeVisualizationSystem::ForceHide(core::GameContext &ctx) {
+void SlopeVisualizationSystem::Rebuild(ecs::World &world,
+                                       resources::ResourceManager &resource,
+                                       const DirectX::XMFLOAT3 &center,
+                                       const WikiTerrainSystem &terrain) {
+  RebuildMesh(world, resource, center, terrain);
+  m_lastBuildCenter = center;
+  ApplyFade(world.Get<MeshRenderer>(m_overlayEntity));
+}
+
+void SlopeVisualizationSystem::ForceHide(SlopeOverlayRenderers renderers) {
   m_fadeAlpha = 0.0f;
-  ApplyFade(ctx);
+  ApplyFade(renderers.Get<MeshRenderer>(m_overlayEntity));
 }
 
-void SlopeVisualizationSystem::ApplyFade(core::GameContext &ctx) {
-  if (m_overlayEntity == UINT32_MAX) return;
-  auto *mr = ctx.world.Get<MeshRenderer>(m_overlayEntity);
+void SlopeVisualizationSystem::ApplyFade(MeshRenderer *mr) const {
   if (!mr) return;
   mr->isVisible = m_fadeAlpha > 0.001f;
   mr->customFlags.x = m_fadeAlpha;
 }
 
-void SlopeVisualizationSystem::RebuildMesh(core::GameContext &ctx,
+void SlopeVisualizationSystem::RebuildMesh(ecs::World &world,
+                                           resources::ResourceManager &resource,
                                            const DirectX::XMFLOAT3 &center,
                                            const WikiTerrainSystem &terrain) {
   const auto terrainData = terrain.GetTerrainData();
@@ -91,13 +95,13 @@ void SlopeVisualizationSystem::RebuildMesh(core::GameContext &ctx,
   }
 
   const auto meshHandle =
-      ctx.resource.CreateDynamicMesh(kMeshName, built.vertices, built.indices);
+      resource.CreateDynamicMesh(kMeshName, built.vertices, built.indices);
 
   if (m_overlayEntity == UINT32_MAX) {
-    m_overlayEntity = m_entityOwner.Create(ctx.world);
-    ctx.world.Add<Transform>(m_overlayEntity);
+    m_overlayEntity = m_entityOwner.Create(world);
+    world.Add<Transform>(m_overlayEntity);
 
-    auto &mr = ctx.world.Add<MeshRenderer>(m_overlayEntity);
+    auto &mr = world.Add<MeshRenderer>(m_overlayEntity);
     mr.mesh = meshHandle;
     mr.shader = m_shader;
     mr.color = {1.0f, 1.0f, 1.0f, 1.0f};
@@ -108,7 +112,7 @@ void SlopeVisualizationSystem::RebuildMesh(core::GameContext &ctx,
     // 覆い隠さずに傾斜の色だけを重ねて表示する
     mr.blendMode = BlendMode::Add;
     mr.isVisible = false; // 直後のApplyFade()でフェード係数に応じて反映される
-  } else if (auto *mr = ctx.world.Get<MeshRenderer>(m_overlayEntity)) {
+  } else if (auto *mr = world.Get<MeshRenderer>(m_overlayEntity)) {
     mr->mesh = meshHandle;
   }
 

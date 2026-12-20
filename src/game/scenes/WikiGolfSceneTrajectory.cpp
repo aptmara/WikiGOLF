@@ -146,7 +146,12 @@ void WikiGolfScene::UpdateTrajectoryAndGuide(
       if (auto* ballT3 = ctx.world.Get<game::components::Transform>(m_ballEntity)) {
         ballPos = ballT3->position;
       }
-      m_slopeVisualization.Update(ctx, dt, showSlope, ballPos, m_terrainSystem.get());
+      if (m_slopeVisualization.Update(
+              game::systems::SlopeOverlayRenderers(ctx.world), dt, showSlope,
+              ballPos, m_terrainSystem.get())) {
+        m_slopeVisualization.Rebuild(ctx.world, ctx.resource, ballPos,
+                                     *m_terrainSystem);
+      }
     }
 }
 

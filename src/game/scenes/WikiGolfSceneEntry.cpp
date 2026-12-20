@@ -118,7 +118,7 @@ void WikiGolfScene::OnEnter(core::GameContext &ctx) {
 
   // 傾斜可視化システムの初期化（パター保持時のグリーン高低差オーバーレイ）
   PROFILE_SECTION(sections, "OnEnter.SlopeVisualization");
-  m_slopeVisualization.Initialize(ctx);
+  m_slopeVisualization.Initialize(ctx.resource);
 
   // ページローダーの初期化
   PROFILE_SECTION(sections, "OnEnter.PageLoader");
@@ -577,7 +577,8 @@ void WikiGolfScene::OnEnter(core::GameContext &ctx) {
       if (m_hud) m_hud->SetVisible(false);
       if (m_minimapController) m_minimapController->SetVisible(ctx, false);
       if (m_shotGuide) m_shotGuide->Hide(game::guide::GuideQuads(ctx.world));
-      m_slopeVisualization.ForceHide(ctx);
+      m_slopeVisualization.ForceHide(
+        game::systems::SlopeOverlayRenderers(ctx.world));
       if (m_isTutorial) {
         m_transitionController->RequestDirectArrival();
       } else {
