@@ -164,7 +164,7 @@ void WikiPageLoader::UpdateNearbyHoleSignboards(core::GameContext& ctx,
     // 距離判定・フェッチ開始・キャッシュ走査は毎フレーム行うと全ホールを60回/秒
     // スキャンすることになり無駄が大きいため、一定間隔に間引く。
     // ビルボード回転（カメラ追従）だけは見た目の滑らかさのため毎フレーム行う。
-    m_signboardScanTimer += ctx.dt;
+    m_signboardScanTimer += ctx.frame.dt;
     if (m_signboardScanTimer >= kSignboardScanInterval) {
         m_signboardScanTimer = 0.0f;
 
@@ -313,7 +313,7 @@ void WikiPageLoader::UpdateNearbyHoleSignboards(core::GameContext& ctx,
                                 camT->position, t.position, t.rotation,
                                 t.scale, fadeTarget, ballPos);
                         constexpr float kFadeSpeed = 5.0f;
-                        const float fadeStep = kFadeSpeed * ctx.dt;
+                        const float fadeStep = kFadeSpeed * ctx.frame.dt;
                         mr->customFlags.x += std::clamp(
                             targetAlpha - mr->customFlags.x,
                             -fadeStep, fadeStep);

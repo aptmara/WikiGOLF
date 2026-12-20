@@ -31,7 +31,7 @@ namespace game::scenes {
 
 void LoadingScene::OnUpdate(core::GameContext &ctx) {
   PROFILE_SCOPE("LoadingScene.OnUpdate");
-  float dt = ctx.dt;
+  float dt = ctx.frame.dt;
   m_sceneTime += dt;
 
   // ゲームプレイ用アセットを1フレームに1件だけ先行ロード

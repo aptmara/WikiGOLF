@@ -89,7 +89,7 @@ struct GrassImpulse {
   DirectX::XMFLOAT2 direction = {0.0f, 0.0f};
   /** 強さ（0〜1） */
   float strength = 1.0f;
-  /** 起きた時刻（GameContext::time） */
+  /** 起きた時刻（FrameTime::time） */
   float startTime = 0.0f;
 };
 

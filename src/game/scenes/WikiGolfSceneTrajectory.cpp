@@ -126,7 +126,7 @@ void WikiGolfScene::UpdateTrajectoryAndGuide(
             input.contextKey = static_cast<int>(club.launchAngle * 10.0f) * 4096 +
                                static_cast<int>(club.maxPower * 10.0f);
         }
-        m_shotGuide->Update(game::guide::GuideQuads(ctx.world), ctx.dt, input);
+        m_shotGuide->Update(game::guide::GuideQuads(ctx.world), ctx.frame.dt, input);
     }
 
     // 傾斜可視化（パター保持中、待機中〜ボールが止まるまでグリーンの高低差オーバーレイを表示）

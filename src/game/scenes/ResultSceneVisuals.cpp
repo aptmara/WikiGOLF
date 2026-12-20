@@ -81,7 +81,7 @@ void ResultScene::UpdateVisuals(core::GameContext &ctx) {
   }
 
   // --- Firework ECS Integration ---
-  m_volleyTimer -= ctx.dt;
+  m_volleyTimer -= ctx.frame.dt;
   if (m_volleyTimer <= 0.0f) {
       m_volleyTimer = m_volleyInterval + result_scene_detail::RandomRange(-1.0f, 1.0f);
       LaunchVolley();
@@ -92,15 +92,15 @@ void ResultScene::UpdateVisuals(core::GameContext &ctx) {
   // Update Shells
   for (auto it = m_shells.begin(); it != m_shells.end(); ) {
       auto& sh = *it;
-      sh.age += ctx.dt;
+      sh.age += ctx.frame.dt;
 
       if (sh.phase == HanabiShell::Phase::Ascending) {
-          sh.vel.y -= kEffectGravity * ctx.dt;
-          sh.vel.x *= 1.0f - (0.5f * ctx.dt);
-          sh.vel.z *= 1.0f - (0.5f * ctx.dt);
-          sh.pos.x += sh.vel.x * ctx.dt;
-          sh.pos.y += sh.vel.y * ctx.dt;
-          sh.pos.z += sh.vel.z * ctx.dt;
+          sh.vel.y -= kEffectGravity * ctx.frame.dt;
+          sh.vel.x *= 1.0f - (0.5f * ctx.frame.dt);
+          sh.vel.z *= 1.0f - (0.5f * ctx.frame.dt);
+          sh.pos.x += sh.vel.x * ctx.frame.dt;
+          sh.pos.y += sh.vel.y * ctx.frame.dt;
+          sh.pos.z += sh.vel.z * ctx.frame.dt;
 
           // Spawn shell ascending trail
           if (rand() % 2 == 0) {
@@ -243,7 +243,7 @@ void ResultScene::UpdateVisuals(core::GameContext &ctx) {
   // Update Sparks & spawn active trails
   for (auto it = m_sparks.begin(); it != m_sparks.end(); ) {
       auto& sp = *it;
-      sp.age += ctx.dt;
+      sp.age += ctx.frame.dt;
 
       if (sp.age >= sp.lifeTime || !ctx.world.IsAlive(sp.entity)) {
           if(ctx.world.IsAlive(sp.entity)) ctx.world.DestroyEntity(sp.entity);
@@ -283,14 +283,14 @@ void ResultScene::UpdateVisuals(core::GameContext &ctx) {
           newTrails.push_back(trail);
       }
 
-      sp.vel.y -= kEffectGravity * ctx.dt * 0.5f; // reduced gravity for sparks
-      sp.vel.x *= (1.0f - (1.0f - sp.drag) * ctx.dt * 60.0f);
-      sp.vel.y *= (1.0f - (1.0f - sp.drag) * ctx.dt * 60.0f);
-      sp.vel.z *= (1.0f - (1.0f - sp.drag) * ctx.dt * 60.0f);
+      sp.vel.y -= kEffectGravity * ctx.frame.dt * 0.5f; // reduced gravity for sparks
+      sp.vel.x *= (1.0f - (1.0f - sp.drag) * ctx.frame.dt * 60.0f);
+      sp.vel.y *= (1.0f - (1.0f - sp.drag) * ctx.frame.dt * 60.0f);
+      sp.vel.z *= (1.0f - (1.0f - sp.drag) * ctx.frame.dt * 60.0f);
 
-      sp.pos.x += sp.vel.x * ctx.dt;
-      sp.pos.y += sp.vel.y * ctx.dt;
-      sp.pos.z += sp.vel.z * ctx.dt;
+      sp.pos.x += sp.vel.x * ctx.frame.dt;
+      sp.pos.y += sp.vel.y * ctx.frame.dt;
+      sp.pos.z += sp.vel.z * ctx.frame.dt;
 
       // Sync with ECS
       auto* t = ctx.world.Get<Transform>(sp.entity);

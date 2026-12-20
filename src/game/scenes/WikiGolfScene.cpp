@@ -181,7 +181,7 @@ bool WikiGolfScene::CheckCupIn(core::GameContext &ctx) {
       cupInImpulse.kind = game::components::GrassImpulseKind::CupIn;
       cupInImpulse.position = holeT->position;
       cupInImpulse.strength = 1.0f;
-      game::systems::AddGrassImpulse(game::systems::GetOrCreateGrassImpulseEvents(ctx.world), ctx.time, cupInImpulse);
+      game::systems::AddGrassImpulse(game::systems::GetOrCreateGrassImpulseEvents(ctx.world), ctx.frame.time, cupInImpulse);
 
       // ホールインワン演出の実行
       if (m_gameJuice) {
@@ -414,12 +414,12 @@ void WikiGolfScene::UpdateCupInCelebration(core::GameContext &ctx) {
     return; // 遷移要求済み(シーン切替待ち)
   }
 
-  const float dt = ctx.dt;
+  const float dt = ctx.frame.dt;
   m_celebrationElapsed += dt;
 
   if (m_cameraController) {
     m_cameraController->UpdateCelebrationView(
-        ctx.dt, game::controllers::CameraTransforms(ctx.world));
+        ctx.frame.dt, game::controllers::CameraTransforms(ctx.world));
   }
   XMFLOAT3 cameraPos{};
   if (auto *camT = ctx.world.Get<Transform>(m_cameraEntity)) {
@@ -432,7 +432,7 @@ void WikiGolfScene::UpdateCupInCelebration(core::GameContext &ctx) {
   }
   if (m_gameJuice) {
     ecs::RunSystem(ctx.world, game::systems::UpdateEffects, *m_gameJuice,
-                   ctx.dt, m_cameraEntity, m_ballEntity);
+                   ctx.frame.dt, m_cameraEntity, m_ballEntity);
   }
   UpdateProceduralFlagEffects(ctx, dt);
   UpdateCameraOcclusionFade(ctx, dt);

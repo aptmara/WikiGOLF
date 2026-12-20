@@ -168,7 +168,7 @@ void WikiGolfScene::OnTransitionFinished(core::GameContext &ctx) {
       m_cameraController->BeginReturnFromTransition(
           game::controllers::CameraReadTransforms(ctx.world));
       ecs::RunSystem(ctx.world, game::controllers::UpdateCamera,
-                     *m_cameraController, ctx.dt);
+                     *m_cameraController, ctx.frame.dt);
   }
   // チュートリアルオーバーレイはロード演出完了後に初期化する
   // （ロード中にUIが重なって表示されるのを防ぐ）
@@ -256,7 +256,7 @@ void WikiGolfScene::UpdateTutorialConnectionCheck(core::GameContext &ctx) {
     }).detach();
   }
 
-  m_tutorialConnectionElapsed += ctx.dt;
+  m_tutorialConnectionElapsed += ctx.frame.dt;
   // すぐ接続できたときは表示しない。
   if (m_tutorialConnectionElapsed >= 1.0f) {
     if (auto *status = ctx.world.Get<components::UIText>(
@@ -376,7 +376,7 @@ bool WikiGolfScene::UpdateTutorialOverlay(core::GameContext &ctx,
   if (!m_isTutorial || !m_tutorialOverlay) return false;
   PROFILE_SCOPE("WikiGolf.TutorialOverlay");
   const auto tutorialResult = m_tutorialOverlay->Update(
-      ctx.input, ctx.dt, ctx.audio, game::controllers::TutorialWorld(ctx.world),
+      ctx.input, ctx.frame.dt, ctx.audio, game::controllers::TutorialWorld(ctx.world),
       m_cameraController.get(), m_clubController.get(), m_shotController.get(),
       m_minimapController.get());
   if (tutorialResult.closeMapView && m_minimapController) {
@@ -421,13 +421,13 @@ void WikiGolfScene::UpdateMapView(core::GameContext &ctx, float dt,
           game::controllers::MinimapController::MapViewResult mapResult;
           if (m_isTutorial && m_tutorialOverlay) {
               mapResult = m_minimapController->ProcessInput(
-                  ctx.input, ctx.dt, ctx.time, minimapParts,
+                  ctx.input, ctx.frame.dt, ctx.frame.time, minimapParts,
                   ctx.world.GetGlobal<game::components::GolfGameState>(),
                   view.mouseX, view.mouseY, view.fieldW, view.fieldD, m_skyboxEntity,
                   m_tutorialOverlay->GetMapInputPermissions());
           } else {
               mapResult = m_minimapController->ProcessInput(
-                  ctx.input, ctx.dt, ctx.time, minimapParts,
+                  ctx.input, ctx.frame.dt, ctx.frame.time, minimapParts,
                   ctx.world.GetGlobal<game::components::GolfGameState>(),
                   view.mouseX, view.mouseY, view.fieldW, view.fieldD, m_skyboxEntity);
           }
@@ -449,17 +449,17 @@ void WikiGolfScene::UpdateMapView(core::GameContext &ctx, float dt,
           // 投影してしまい、動かすほどズレが目立つ。間引きも行わず毎フレーム
           // 追従させる。
           m_minimapController->UpdateMapCamera(
-              ctx.dt, ecs::EntitiesWith<game::components::Transform>(ctx.world),
+              ctx.frame.dt, ecs::EntitiesWith<game::components::Transform>(ctx.world),
               view.fieldW, view.fieldD);
           m_minimapController->UpdateMinimap(
-              ctx.input, ctx.graphics, ctx.dt, ctx.time, minimapParts,
+              ctx.input, ctx.graphics, ctx.frame.dt, ctx.frame.time, minimapParts,
               view.fieldW, view.fieldD, guidePath, guideZone);
       } else {
           constexpr float kMinimapInterval = 1.0f / 30.0f;
           m_minimapUpdateTimer += dt;
           if (m_minimapUpdateTimer >= kMinimapInterval) {
               m_minimapController->UpdateMinimap(
-                  ctx.input, ctx.graphics, ctx.dt, ctx.time, minimapParts,
+                  ctx.input, ctx.graphics, ctx.frame.dt, ctx.frame.time, minimapParts,
                   view.fieldW, view.fieldD, guidePath, guideZone);
               m_minimapUpdateTimer = 0.0f;
           }
@@ -651,7 +651,7 @@ void WikiGolfScene::UpdateShotInput(core::GameContext &ctx,
               ctx.world.Get<game::components::Transform>(state.ballEntity)) {
           ballPosition = ballTransform->position;
       }
-      const auto event = m_shotController->ProcessShot(ctx.dt, state.canShoot, ctx.input,
+      const auto event = m_shotController->ProcessShot(ctx.frame.dt, state.canShoot, ctx.input,
                                                        state, shot, ballPosition);
       game::controllers::ApplyShotInputFeedback(ctx.audio, ctx.achievementEvents, m_hud.get(),
                                                     event, shot);
@@ -724,7 +724,7 @@ void WikiGolfScene::LaunchPendingShot(core::GameContext &ctx,
                   m_pendingShotDirection, m_clubController->GetCurrentClub());
               game::controllers::ApplyStruckBallFeedback(
                   ctx.audio, game::systems::GetOrCreateGrassImpulseEvents(ctx.world),
-                  &m_timeOfDay, ctx.time, struck);
+                  &m_timeOfDay, ctx.frame.time, struck);
           }
       }
   }
@@ -794,7 +794,7 @@ void WikiGolfScene::UpdateFollowCamera(core::GameContext &ctx,
       !view.isMapView) {
       PROFILE_SCOPE("WikiGolf.CameraFollow");
       ecs::RunSystem(ctx.world, game::controllers::UpdateCamera,
-                     *m_cameraController, ctx.dt);
+                     *m_cameraController, ctx.frame.dt);
   }
 }
 
@@ -998,14 +998,14 @@ void WikiGolfScene::UpdateShotResultPhases(core::GameContext &ctx,
 */
 void WikiGolfScene::OnUpdate(core::GameContext &ctx) {
   PROFILE_SCOPE("WikiGolf.Update");
-  const float dt = ctx.dt;
+  const float dt = ctx.frame.dt;
   m_screenFade.Update(dt);
 
   auto *state = ctx.world.GetGlobal<game::components::GolfGameState>();
   auto *shot = ctx.world.GetGlobal<game::components::ShotState>();
   if (!state || !shot) return;
 
-  UpdateDailyChallengeTimer(*state, ctx.unclampedDt);
+  UpdateDailyChallengeTimer(*state, ctx.frame.unclampedDt);
   UpdatePageLoaderAsync(ctx);
 
   if (UpdateTransitionPhase(ctx, dt)) return;

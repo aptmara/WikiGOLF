@@ -243,14 +243,14 @@ void TitleScene::OnUpdate(core::GameContext &ctx) {
   if (m_state == TitleState::IntroVideo) {
     if (m_videoPlayer) {
       LoadNextStartupMesh(ctx);
-      m_videoPlayer->Update(ctx.graphics.GetContext(), ctx.dt);
+      m_videoPlayer->Update(ctx.graphics.GetContext(), ctx.frame.dt);
       if (!m_videoPlayer->IsFinished()) return;
     }
     if (m_startupLoadTask.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
       return;
     }
     if (m_videoPlayer) {
-      m_introFadeTime = std::min(m_introFadeTime + ctx.dt, 0.35f);
+      m_introFadeTime = std::min(m_introFadeTime + ctx.frame.dt, 0.35f);
       if (m_introFadeTime < 0.35f) return;
       m_videoPlayer->Stop();
       m_videoPlayer.reset();
@@ -260,17 +260,17 @@ void TitleScene::OnUpdate(core::GameContext &ctx) {
   }
 
   if (m_state == TitleState::Flyover) {
-    UpdateFlyover(ctx, ctx.dt);
+    UpdateFlyover(ctx, ctx.frame.dt);
     return;
   }
 
-  m_postFlyoverTime += ctx.dt;
+  m_postFlyoverTime += ctx.frame.dt;
 #ifdef WIKIGOLF_DEBUG_TOOLS
   title_cinematic::TitleFrameCapture::Instance().SetTimelineTime(
       title_cinematic::TitleCinematicDirector::kDuration + m_postFlyoverTime);
 
 #endif
-  m_time += ctx.dt;
+  m_time += ctx.frame.dt;
 
   auto *skybox = ctx.world.Get<components::Skybox>(m_skyboxEntity);
   if (skybox) {
@@ -279,22 +279,22 @@ void TitleScene::OnUpdate(core::GameContext &ctx) {
 
   // 地球儀の向きは UpdateMenuTouch（TitleGlobeSpin）が毎フレーム書く
   if (m_cinematicDirector) {
-    m_cinematicDirector->UpdateMenuIdle(ctx, ctx.dt);
+    m_cinematicDirector->UpdateMenuIdle(ctx, ctx.frame.dt);
   }
   // 演出のあとも、検索から紙が開く導入が続いていれば進める（クリックかキーで飛ばせる）
   // 飛ばしたクリック・キーは、そのフレームではメニューの操作にしない
-  const bool introSkipped = m_menuSheet && m_menuSheet->AdvanceIntro(ctx, ctx.dt);
+  const bool introSkipped = m_menuSheet && m_menuSheet->AdvanceIntro(ctx, ctx.frame.dt);
 
   // 決定後の打ち出し演出中: Wiki 球を打ち出し、白い光で覆ってから切り替える。
   // ボタンは受け付けない
   if (m_pendingLaunch != PendingLaunch::None) {
-    m_launchElapsed += ctx.dt;
+    m_launchElapsed += ctx.frame.dt;
     if (m_cinematicDirector) {
-      m_cinematicDirector->UpdateMenuLaunch(ctx, ctx.dt);
+      m_cinematicDirector->UpdateMenuLaunch(ctx, ctx.frame.dt);
     }
     UpdateMenuTouch(ctx, false);
     if (m_menuSheet) {
-      m_menuSheet->Update(ctx, ctx.dt, false);
+      m_menuSheet->Update(ctx, ctx.frame.dt, false);
       m_menuSheet->UpdateLaunch(ctx, m_launchElapsed);
     }
     if (m_launchElapsed >= TitleMenuSheet::kLaunchChangeTime) {
@@ -310,7 +310,7 @@ void TitleScene::OnUpdate(core::GameContext &ctx) {
   bool exitGame = false;
 
   if (m_startConnectionChecking) {
-    m_startConnectionElapsed += ctx.dt;
+    m_startConnectionElapsed += ctx.frame.dt;
   }
 
   const bool startConnectionCompleted =
@@ -403,7 +403,7 @@ void TitleScene::OnUpdate(core::GameContext &ctx) {
     std::string keyAction;
     if (m_menuSheet) {
       // 地球儀をつかんでいる間は、紙の上を通ってもリンクを選ばない
-      keyAction = m_menuSheet->Update(ctx, ctx.dt, interactive && !m_globeSpin.IsGrabbed());
+      keyAction = m_menuSheet->Update(ctx, ctx.frame.dt, interactive && !m_globeSpin.IsGrabbed());
     }
     if (action.empty()) {
       action = std::move(keyAction);
@@ -461,7 +461,7 @@ void TitleScene::OnUpdate(core::GameContext &ctx) {
 
   // ポップアップの更新
   if (m_popupTimer > 0.0f) {
-    m_popupTimer -= ctx.dt;
+    m_popupTimer -= ctx.frame.dt;
     float alpha = std::min(m_popupTimer * 2.0f, 1.0f); // 残り0.5秒でフェードアウト
     if (m_popupTimer > m_popupDuration - 0.5f) {
       alpha = (m_popupDuration - m_popupTimer) * 2.0f; // 最初の0.5秒でフェードイン
@@ -524,7 +524,7 @@ void TitleScene::UpdateMenuTouch(core::GameContext &ctx, bool pointerActive, boo
     if (const auto *globeTr = ctx.world.Get<components::Transform>(m_globeEntity)) {
       robotIn.globePos = globeTr->position;
     }
-    if (m_menuRobot->Update(ctx, m_entityOwner, m_cameraEntity, ctx.dt, robotIn)) {
+    if (m_menuRobot->Update(ctx, m_entityOwner, m_cameraEntity, ctx.frame.dt, robotIn)) {
       pointerActive = false;
       grabAllowed = false;
     }
@@ -547,13 +547,13 @@ void TitleScene::UpdateMenuTouch(core::GameContext &ctx, bool pointerActive, boo
     held = held || IsDebugGlobeEnabled() || IsDebugTouchEnabled();
 #endif
     in.buttonHeld = ctx.input.GetMouseButton(0) && held;
-    m_globeSpin.Update(ctx.dt, in, globeTr->position,
+    m_globeSpin.Update(ctx.frame.dt, in, globeTr->position,
                        game::systems::kSkyGlobeModelRadius * globeTr->scale.x,
                        globeTr->rotation);
     globeTouching = m_globeSpin.IsTouching();
   }
   // 地球儀に触れている間は、その後ろの芝を倒さず木も揺らさない
-  m_menuTouch->Update(ctx, ctx.dt, pointerActive && !globeTouching);
+  m_menuTouch->Update(ctx, ctx.frame.dt, pointerActive && !globeTouching);
 }
 
 #ifdef WIKIGOLF_DEBUG_TOOLS

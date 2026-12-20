@@ -72,8 +72,8 @@ void DebugOverlay::Draw(core::GameContext &ctx, DebugTimeController &time) {
   const auto *collisionEvents =
       ctx.world.GetGlobal<game::components::CollisionEvents>();
   const bool collisionCaptured =
-      m_collisionHistory.Update(collisionEvents, ctx.dt > 0.0f);
-  m_ballTelemetryInspector.Update(ctx.world, ctx.dt > 0.0f);
+      m_collisionHistory.Update(collisionEvents, ctx.frame.dt > 0.0f);
+  m_ballTelemetryInspector.Update(ctx.world, ctx.frame.dt > 0.0f);
   if (collisionCaptured && collisionEvents) {
     for (const auto &event : collisionEvents->events) {
       const ecs::Entity entityA = static_cast<ecs::Entity>(event.entityA);

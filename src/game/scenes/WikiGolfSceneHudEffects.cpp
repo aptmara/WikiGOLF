@@ -180,7 +180,7 @@ void WikiGolfScene::UpdateHudAndEffects(
     if (m_gameJuice) {
         PROFILE_SCOPE("WikiGolf.GameJuice");
         ecs::RunSystem(ctx.world, game::systems::UpdateEffects, *m_gameJuice,
-                       ctx.dt, m_cameraEntity, m_ballEntity);
+                       ctx.frame.dt, m_cameraEntity, m_ballEntity);
     }
     if (m_terrainSystem) {
         PROFILE_SCOPE("WikiGolf.SurfaceResponse");
@@ -194,7 +194,7 @@ void WikiGolfScene::UpdateHudAndEffects(
                 ctx.world.GetGlobal<components::GolfGameState>(),
                 ctx.world.GetGlobal<components::GrassTrampleInput>());
             game::systems::WikiTerrainSystem::ApplySurfaceResponse(
-                ctx.world, ctx.time, response);
+                ctx.world, ctx.frame.time, response);
         }
         m_terrainSystem->UpdateSkyGlobes(
             ecs::EntitiesWith<const components::Transform, const components::Camera>(ctx.world),

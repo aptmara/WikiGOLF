@@ -105,7 +105,7 @@ void ResultScene::OnEnter(core::GameContext &ctx) {
  * @brief 毎フレームの更新処理を行います。
 */
 void ResultScene::OnUpdate(core::GameContext &ctx) {
-  m_time += ctx.dt;
+  m_time += ctx.frame.dt;
 
   if constexpr (!core::kTrialBuild) {
     if (m_rankingUploadState &&
@@ -124,7 +124,7 @@ void ResultScene::OnUpdate(core::GameContext &ctx) {
   // カメラを地球儀の周囲で回転させます。
   // Update Camera shake
   if (m_cameraShake > 0.0f) {
-      m_cameraShake -= ctx.dt * 2.0f;
+      m_cameraShake -= ctx.frame.dt * 2.0f;
       if (m_cameraShake < 0.0f) m_cameraShake = 0.0f;
   }
 
@@ -202,7 +202,7 @@ void ResultScene::OnUpdate(core::GameContext &ctx) {
     }
 
     elem.currentScale +=
-        (elem.targetScale - elem.currentScale) * (15.0f * ctx.dt);
+        (elem.targetScale - elem.currentScale) * (15.0f * ctx.frame.dt);
 
     // テキストサイズにスケールを適用します。
     auto *t = ctx.world.Get<UIText>(elem.entity);

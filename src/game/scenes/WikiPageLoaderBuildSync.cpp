@@ -197,7 +197,7 @@ PageLoadResult WikiPageLoader::BuildPageSync(
             // 環境プリセット適用
             auto preset = game::components::GetEnvironmentPreset(theme);
             if (ctx.postProcess) {
-                ctx.postProcess->UpdateFromEnvironment(preset, ctx.time);
+                ctx.postProcess->UpdateFromEnvironment(preset, ctx.frame.time);
             }
             auto particleConfig =
                 game::systems::GetParticleConfig(preset.particlePreset);

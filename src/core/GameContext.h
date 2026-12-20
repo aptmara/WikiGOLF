@@ -4,6 +4,8 @@
  * @brief シーンとメインループが共有するもの（リソース・ワールド・描画・入力など）の入れ物
 */
 
+#include "FrameTime.h"
+
 namespace resources {
 class ResourceManager;
 }
@@ -45,25 +47,15 @@ struct GameContext {
   // シーン遷移や終了リクエスト
   bool shouldClose = false;
 
-  // 時間管理
-  // 最初のフレームが始まる前に使う仮のデルタタイム (秒)。実フレームでは毎フレーム上書きされる。
-  static constexpr float kInitialFrameDt = 0.016f;
-  // 1フレームの時間の上限 (秒)。ウィンドウのドラッグや読み込みで止まった直後に、
-  // dt が大きくなりすぎてゲージやアニメーションが飛ぶのを防ぐ。
-  static constexpr float kMaxFrameDt = 0.1f;
-  static constexpr float ClampFrameDt(float frameDt) {
-    return frameDt < kMaxFrameDt ? frameDt : kMaxFrameDt;
-  }
-  float dt = kInitialFrameDt; // デルタタイム (秒)。kMaxFrameDt で上限をかけた値
-  float unclampedDt = kInitialFrameDt; // 上限をかける前のフレーム時間。実時間を数える用途だけが使う
-  float time = 0.0f; // ゲーム開始からの経過時間 (秒)
+  // 時間（実体はメインループが持つ。シーンは読むだけ）
+  const FrameTime &frame;
 
   graphics::TextRenderer *textRenderer = nullptr; // テキスト・D2D描画
   game::systems::PostProcessSystem *postProcess = nullptr; // 霧/色調補正/ビネット/ブルームのパラメータ
 
   GameContext(resources::ResourceManager &r, ecs::World &w,
-              graphics::GraphicsDevice &g, core::Input &i)
-      : resource(r), world(w), graphics(g), input(i) {}
+              graphics::GraphicsDevice &g, core::Input &i, const FrameTime &f)
+      : resource(r), world(w), graphics(g), input(i), frame(f) {}
 };
 
 } // namespace core

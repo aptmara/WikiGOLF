@@ -1,4 +1,4 @@
-#include "src/core/GameContext.h"
+#include "src/core/FrameTime.h"
 
 #include <iostream>
 
@@ -14,20 +14,21 @@ bool Check(bool condition, const char *message) {
 } // namespace
 
 int main() {
-  using core::GameContext;
+  using core::ClampFrameDt;
+  using core::kMaxFrameDt;
   bool ok = true;
 
   // 上限以下はそのまま通す
-  ok &= Check(GameContext::ClampFrameDt(0.016f) == 0.016f,
+  ok &= Check(ClampFrameDt(0.016f) == 0.016f,
               "dt below the limit must pass through");
-  ok &= Check(GameContext::ClampFrameDt(GameContext::kMaxFrameDt) ==
-                  GameContext::kMaxFrameDt,
+  ok &= Check(ClampFrameDt(kMaxFrameDt) ==
+                  kMaxFrameDt,
               "dt at the limit must pass through");
 
   // 止まった直後の大きな dt は上限に丸める
-  ok &= Check(GameContext::ClampFrameDt(0.5f) == GameContext::kMaxFrameDt,
+  ok &= Check(ClampFrameDt(0.5f) == kMaxFrameDt,
               "long stall must be clamped to the limit");
-  ok &= Check(GameContext::ClampFrameDt(30.0f) == GameContext::kMaxFrameDt,
+  ok &= Check(ClampFrameDt(30.0f) == kMaxFrameDt,
               "very long stall must be clamped to the limit");
 
   if (!ok) {

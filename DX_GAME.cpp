@@ -443,7 +443,8 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
   postProcessSystem.SetBloom(0.18f, 0.75f, 1.2f); // 常時ごく控えめなハイライトの発光にじみ
 
   // ゲームコンテキスト
-  core::GameContext ctx(resource, world, graphics, input);
+  core::FrameTime frameTime; // メインループだけが書く。シーンは ctx.frame で読む
+  core::GameContext ctx(resource, world, graphics, input, frameTime);
   ctx.audio = &audioSystem;
   ctx.textRenderer = &textRenderer;
   ctx.displaySettings = &displaySettings;
@@ -526,10 +527,10 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
 #ifdef WIKIGOLF_DEBUG_TOOLS
       dt = game::scenes::title_cinematic::TitleFrameCapture::Instance().OverrideDeltaTime(dt);
 #endif
-      const float frameDt = core::GameContext::ClampFrameDt(dt);
-      ctx.dt = frameDt;
-      ctx.unclampedDt = dt;
-      ctx.time += frameDt;
+      const float frameDt = core::ClampFrameDt(dt);
+      frameTime.dt = frameDt;
+      frameTime.unclampedDt = dt;
+      frameTime.time += frameDt;
 
 #ifdef WIKIGOLF_DEBUG_TOOLS
       debugUi.BeginFrame();
@@ -542,10 +543,10 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
       if (debugUi.IsTimeScaleCycleRequested()) {
         debugTime.CycleTimeScale();
       }
-      ctx.dt = debugTime.SimulationDelta(frameDt);
+      frameTime.dt = debugTime.SimulationDelta(frameDt);
       // 一時停止中は実時間も進めない
-      if (ctx.dt <= 0.0f) {
-        ctx.unclampedDt = 0.0f;
+      if (frameTime.dt <= 0.0f) {
+        frameTime.unclampedDt = 0.0f;
       }
       ++debugFrameCount;
       // タイトルの初期化が済んでから移る
@@ -622,13 +623,13 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
           // オーディオ更新
           {
               PROFILE_SCOPE("Logic.AudioSystem");
-              audioSystem.Update(ctx.dt);
+              audioSystem.Update(frameTime.dt);
           }
 
           // 実績トースト通知の更新（シーン非依存で常時動作）
           if constexpr (!core::kTrialBuild) {
               PROFILE_SCOPE("Logic.AchievementManager");
-              achievementManager.Update(ctx.dt);
+              achievementManager.Update(frameTime.dt);
           }
       }
 
@@ -667,7 +668,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
                   game::systems::PrepareRendering(ctx.world);
                   ecs::RunSystem(ctx.world, game::systems::RenderSystem,
                                  ctx.graphics, ctx.resource, ctx.displaySettings,
-                                 ctx.time);
+                                 frameTime.time);
               }
           }
 
@@ -694,7 +695,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
               pp.colorTint = pc.colorTint;
               pp.colorParams = pc.colorParams;
               pp.vignetteParams = pc.vignetteParams;
-              pp.timeParams = {ctx.time, pc.timeParams.y, pc.timeParams.z,
+              pp.timeParams = {frameTime.time, pc.timeParams.y, pc.timeParams.z,
                                pc.timeParams.w};
               pp.depthParams = {camNear, camFar, 0.0f, 0.0f}; // zはGraphicsDevice側で決定
 
@@ -742,7 +743,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
                   {
                       PROFILE_SCOPE("Render.UIButton");
                       uiButtonRenderSystem(
-                          ctx.time,
+                          frameTime.time,
                           ecs::EntitiesWith<const game::components::UIButton>(ctx.world));
                   }
                   if (ctx.displaySettings && ctx.displaySettings->GetData().showFps) {

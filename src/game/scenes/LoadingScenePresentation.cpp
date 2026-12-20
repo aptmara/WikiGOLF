@@ -148,7 +148,7 @@ void LoadingScene::UpdateUI(core::GameContext &ctx) {
     progress->text = L"LOADING " + std::to_wstring(percent) + L"%" + dots;
   }
 
-  m_tipTimer += ctx.dt;
+  m_tipTimer += ctx.frame.dt;
   if (m_tipTimer > 2.8f) {
     m_tipTimer = 0.0f;
     m_tipIndex = (m_tipIndex + 1) % tips.size();
@@ -162,7 +162,7 @@ void LoadingScene::UpdateUI(core::GameContext &ctx) {
     caption->text = tips[m_tipIndex];
   }
 
-  m_logTimer += ctx.dt;
+  m_logTimer += ctx.frame.dt;
   if (m_logTimer > 1.5f) {
     LOG_INFO("LoadingScene",
              "phase={} progress={}%, spawned={}/{} settled={} moving={} "

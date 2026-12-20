@@ -119,7 +119,8 @@ int main() {
   resources::ResourceManager resources(graphics);
   ecs::World world;
   core::Input input;
-  core::GameContext context(resources, world, graphics, input);
+  const core::FrameTime frameTime;
+  core::GameContext context(resources, world, graphics, input, frameTime);
   game::controllers::WikiGolfHUD hud;
 
   hud.Initialize(world, context.textRenderer);

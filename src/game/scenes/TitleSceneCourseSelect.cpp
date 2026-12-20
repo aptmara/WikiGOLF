@@ -467,7 +467,7 @@ void TitleScene::UpdateCourseSelect(core::GameContext& ctx) {
 
   // カーソル点滅表示
   std::wstring cursor;
-  if (static_cast<int>(ctx.time * 2.0f) % 2 == 0) {
+  if (static_cast<int>(ctx.frame.time * 2.0f) % 2 == 0) {
     cursor = L"_";
   }
   if (auto* t1 = ctx.world.Get<components::UIText>(m_startInputText)) {
