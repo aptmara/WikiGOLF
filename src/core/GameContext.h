@@ -1,7 +1,7 @@
 #pragma once
 /**
  * @file GameContext.h
- * @brief ゲーム全体で共有されるコンテキスト（Bridge）
+ * @brief シーンとメインループが共有するもの（リソース・ワールド・描画・入力など）の入れ物
 */
 
 namespace resources {
@@ -17,9 +17,6 @@ class TextRenderer;
 namespace core {
 class Input;
 }
-namespace core {
-class Input;
-}
 namespace game::systems {
 class AudioSystem;
 class PostProcessSystem;
@@ -28,8 +25,8 @@ class AchievementManager;
 }
 
 namespace core {
-class SceneManager; // 前方宣言
-class DisplaySettings; // 前方宣言
+class SceneManager;
+class DisplaySettings;
 }
 
 namespace core {
@@ -39,9 +36,9 @@ struct GameContext {
   ecs::World &world;
   graphics::GraphicsDevice &graphics;
   core::Input &input;
-  game::systems::AudioSystem *audio = nullptr; // オーディオシステムへの参照
-  core::SceneManager *sceneManager = nullptr;  // シーンマネージャーへの参照
-  core::DisplaySettings *displaySettings = nullptr; // ウィンドウ表示設定への参照
+  game::systems::AudioSystem *audio = nullptr;
+  core::SceneManager *sceneManager = nullptr;
+  core::DisplaySettings *displaySettings = nullptr;
   game::systems::AchievementEventBus *achievementEvents = nullptr; // 実績イベントの発行口
   game::systems::AchievementManager *achievements = nullptr; // 実績の進捗参照用
 
@@ -57,7 +54,6 @@ struct GameContext {
   graphics::TextRenderer *textRenderer = nullptr; // テキスト・D2D描画
   game::systems::PostProcessSystem *postProcess = nullptr; // 霧/色調補正/ビネット/ブルームのパラメータ
 
-  // コンストラクタ
   GameContext(resources::ResourceManager &r, ecs::World &w,
               graphics::GraphicsDevice &g, core::Input &i)
       : resource(r), world(w), graphics(g), input(i) {}
