@@ -7,12 +7,11 @@
 #include "../components/WikiComponents.h"
 #include "../utils/TutorialGuideRules.h"
 #include "../../audio/AudioSystem.h"
-#include "../../ecs/World.h"
 #include "../utils/SoundCues.h"
 
 namespace game::controllers {
 
-void TutorialOverlayController::UpdateUI(core::GameContext& ctx) {
+void TutorialOverlayController::UpdateUI(const components::GolfGameState* golf) {
     game::utils::TutorialGuideState state;
     state.step = m_step;
     state.cardIndex = m_terrainCardIndex;
@@ -23,7 +22,7 @@ void TutorialOverlayController::UpdateUI(core::GameContext& ctx) {
         state.cardName = targets[m_terrainCardIndex].name;
         state.cardDescription = targets[m_terrainCardIndex].desc;
     }
-    if (const auto* golf = ctx.world.GetGlobal<components::GolfGameState>()) {
+    if (golf) {
         state.goalCleared = golf->gameCleared;
     }
     state.wrongCupName = m_wrongCupName;
@@ -41,8 +40,8 @@ TutorialOverlayController::GetActiveEventCameraTargets() const {
     return empty;
 }
 
-void TutorialOverlayController::TriggerStepClear(core::GameContext& ctx,
-                                                 bool achieved) {
+void TutorialOverlayController::TriggerStepClear(
+    game::systems::AudioSystem* audio, bool achieved) {
     if (m_stepClearPending) return;
     m_stepClearPending = true;
     m_panel.SetSpotlight(game::utils::TutorialSpotlight::None);
@@ -54,7 +53,7 @@ void TutorialOverlayController::TriggerStepClear(core::GameContext& ctx,
     m_stepClearTimer = 0.0f;
     m_panel.PlayStepClear();
     // 打球音と聞き分けられるよう、高めの音程で短く鳴らす。
-    if (ctx.audio) ctx.audio->PlaySE("se_shot_soft.mp3", game::sound_volume::kTutorialStepClear, 0.6f);
+    if (audio) audio->PlaySE("se_shot_soft.mp3", game::sound_volume::kTutorialStepClear, 0.6f);
 }
 
 } // namespace game::controllers

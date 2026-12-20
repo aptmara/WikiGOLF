@@ -112,7 +112,7 @@ void WikiGolfScene::UpdatePageLoaderAsync(core::GameContext &ctx) {
 */
 void WikiGolfScene::SetupTutorialOverlayAfterTransition(core::GameContext &ctx) {
   m_tutorialOverlay = std::make_unique<game::controllers::TutorialOverlayController>();
-  m_tutorialOverlay->Initialize(ctx);
+  m_tutorialOverlay->Initialize(ctx.world, ctx.textRenderer);
   const auto tutorialPresentation =
       m_tutorialOverlay->GetPresentationPolicy();
   if (m_hud) {
@@ -160,7 +160,7 @@ void WikiGolfScene::OnTransitionFinished(core::GameContext &ctx) {
   // ロード完了: HUD/ミニマップを再表示する
   if (m_hud) m_hud->SetVisible(true);
   if (m_minimapController) m_minimapController->SetVisible(ctx, true);
-  if (m_tutorialOverlay) m_tutorialOverlay->SetVisible(ctx, true);
+  if (m_tutorialOverlay) m_tutorialOverlay->SetVisible(true);
   if (m_cameraController) {
       m_cameraController->BeginReturnFromTransition(
           game::controllers::CameraReadTransforms(ctx.world));
@@ -352,9 +352,13 @@ bool WikiGolfScene::UpdateTutorialOverlay(core::GameContext &ctx,
                                           TutorialFrameState &tutorial) {
   if (!m_isTutorial || !m_tutorialOverlay) return false;
   PROFILE_SCOPE("WikiGolf.TutorialOverlay");
-  m_tutorialOverlay->Update(ctx, m_cameraController.get(), m_clubController.get(),
-                            m_shotController.get(), m_minimapController.get(),
-                            m_skyboxEntity);
+  const auto tutorialResult = m_tutorialOverlay->Update(
+      ctx.input, ctx.dt, ctx.audio, game::controllers::TutorialWorld(ctx.world),
+      m_cameraController.get(), m_clubController.get(), m_shotController.get(),
+      m_minimapController.get());
+  if (tutorialResult.closeMapView && m_minimapController) {
+    m_minimapController->ToggleMapView(ctx, m_skyboxEntity);
+  }
   if (m_tutorialOverlay->IsDone()) {
     UpdateTutorialConnectionCheck(ctx);
     return true;

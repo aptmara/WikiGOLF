@@ -447,7 +447,7 @@ void WikiGolfScene::TransitionToPage(core::GameContext &ctx,
     // ロード中は地球儀のみ表示するためHUD/ミニマップを非表示
     if (m_hud) m_hud->SetVisible(false);
     if (m_minimapController) m_minimapController->SetVisible(ctx, false);
-    if (m_tutorialOverlay) m_tutorialOverlay->SetVisible(ctx, false);
+    if (m_tutorialOverlay) m_tutorialOverlay->SetVisible(false);
     // 遷移中は更新が呼ばれなくなるため、予測表示もここで消しておく
     if (m_shotGuide) m_shotGuide->Hide(ctx);
     // 遷移中はUpdateTrajectoryAndGuideが呼ばれなくなるため、傾斜可視化オーバーレイも
@@ -543,7 +543,7 @@ void WikiGolfScene::OnExit(core::GameContext &ctx) {
   }
 
   if (m_tutorialOverlay) {
-    m_tutorialOverlay->Shutdown(ctx);
+    m_tutorialOverlay->Shutdown(ctx.world);
     m_tutorialOverlay.reset();
   }
 

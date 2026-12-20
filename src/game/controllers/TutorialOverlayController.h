@@ -4,14 +4,31 @@
  * @brief WikiGolf チュートリアルの進行管理とオーバーレイUIを制御するコントローラー
 */
 
-#include "../../core/GameContext.h"
+#include "../../ecs/EntitiesWith.h"
 #include "../../ecs/Entity.h"
+#include "../components/Camera.h"
+#include "../components/PhysicsComponents.h"
+#include "../components/Transform.h"
+#include "../components/WikiComponents.h"
 #include "MinimapController.h"
 #include "TutorialStep.h"
 #include "hud/TutorialGuidePanel.h"
 #include <DirectXMath.h>
 #include <string>
 #include <vector>
+
+namespace ecs {
+class World;
+}
+namespace graphics {
+class TextRenderer;
+}
+namespace core {
+class Input;
+}
+namespace game::systems {
+class AudioSystem;
+}
 
 namespace game::controllers {
 
@@ -33,6 +50,22 @@ struct TutorialPresentationPolicy {
     bool minimap = false;
 };
 
+/** @brief チュートリアルが読み書きする world のデータ。毎フレーム作り直して渡す*/
+struct TutorialWorld {
+    ecs::EntitiesWith<components::Transform, components::Camera,
+                      components::RigidBody> entities;
+    components::ShotState* shot = nullptr;
+    components::GolfGameState* golf = nullptr;
+    components::AimPinState* aimPin = nullptr;
+
+    explicit TutorialWorld(ecs::World& world);
+};
+
+/** @brief Update の結果。シーンが行う操作を知らせる*/
+struct TutorialUpdateResult {
+    bool closeMapView = false; ///< 全体マップを開いたままなので、閉じてほしい
+};
+
 class TutorialOverlayController {
 public:
     TutorialOverlayController() = default;
@@ -48,17 +81,18 @@ public:
         std::wstring desc;          ///< 説明文（UI表示用）
     };
 
-    void Initialize(core::GameContext& ctx);
-    void Update(core::GameContext& ctx,
-                CameraController* cameraCtrl,
-                ClubController* clubCtrl,
-                ShotController* shotCtrl,
-                MinimapController* minimapCtrl,
-                ecs::Entity skyboxEntity);
-    void Shutdown(core::GameContext& ctx);
+    void Initialize(ecs::World& world, graphics::TextRenderer* textRenderer);
+    TutorialUpdateResult Update(const core::Input& input, float dt,
+                                game::systems::AudioSystem* audio,
+                                TutorialWorld world,
+                                CameraController* cameraCtrl,
+                                ClubController* clubCtrl,
+                                ShotController* shotCtrl,
+                                MinimapController* minimapCtrl);
+    void Shutdown(ecs::World& world);
 
     bool IsDone() const { return m_step == TutorialStep::Done; }
-    void SetVisible(core::GameContext& ctx, bool visible);
+    void SetVisible(bool visible);
     TutorialStep GetStep() const { return m_step; }
     /** @brief 案内パネルの上で押したマウス操作を、このフレームはパネルが使ったか*/
     bool IsPointerOnGuide() const { return m_panel.IsCapturingPointer(); }
@@ -66,9 +100,11 @@ public:
     TutorialPresentationPolicy GetPresentationPolicy() const;
     game::controllers::MinimapController::InputPermissions GetMapInputPermissions() const;
     bool CanAcceptCupIn(const std::string& linkTarget, bool isTarget) const;
-    void NotifyLinkCupIn(core::GameContext& ctx);
+    void NotifyLinkCupIn(game::systems::AudioSystem* audio);
     /** @brief 違う旗に入って最初の場所へ戻したことを、理由とともに案内へ出す。*/
-    void NotifyWrongCupIn(core::GameContext& ctx, const std::wstring& name);
+    void NotifyWrongCupIn(game::systems::AudioSystem* audio,
+                          const components::GolfGameState* golf,
+                          const std::wstring& name);
 
     // -------------------------------------------------------
     // イベントカメラ設定
@@ -85,12 +121,13 @@ public:
     bool IsInputLocked() const;
 
     /** @brief イベントカメラを毎フレーム更新する。*/
-    void UpdateEventCamera(core::GameContext& ctx);
+    void UpdateEventCamera(float dt, TutorialWorld world);
 
 private:
-    void NextStep(core::GameContext& ctx);
-    void UpdateUI(core::GameContext& ctx);
-    void CheckCompletion(core::GameContext& ctx,
+    void NextStep(TutorialWorld world);
+    void UpdateUI(const components::GolfGameState* golf);
+    void CheckCompletion(game::systems::AudioSystem* audio, float dt,
+                         TutorialWorld world,
                          CameraController* cameraCtrl,
                          ClubController* clubCtrl,
                          ShotController* shotCtrl,
@@ -101,9 +138,9 @@ private:
      * @brief 少し待ってから次の段階へ進める
      * @param achieved 操作をやり遂げたか。Enterで送ったときはfalseにし、合図を出さない
     */
-    void TriggerStepClear(core::GameContext& ctx, bool achieved = true);
+    void TriggerStepClear(game::systems::AudioSystem* audio, bool achieved = true);
     /** @brief 枠で示すHUD部品を、いまの操作状況に合わせて切り替える*/
-    void UpdateSpotlight(core::GameContext& ctx,
+    void UpdateSpotlight(const components::ShotState* shot,
                          MinimapController* minimapCtrl);
 
     TutorialStep m_step = TutorialStep::Intro;

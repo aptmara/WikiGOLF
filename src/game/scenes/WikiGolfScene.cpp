@@ -142,7 +142,8 @@ bool WikiGolfScene::CheckCupIn(core::GameContext &ctx) {
         }
         // 黙って戻すと理由が分からないので、案内に出す。
         m_tutorialOverlay->NotifyWrongCupIn(
-            ctx, core::ToWString(hole->linkTarget));
+            ctx.audio, ctx.world.GetGlobal<game::components::GolfGameState>(),
+            core::ToWString(hole->linkTarget));
         return true;
       }
 
@@ -332,7 +333,7 @@ bool WikiGolfScene::CheckCupIn(core::GameContext &ctx) {
       }
 
       if (m_isTutorial) {
-        m_tutorialOverlay->NotifyLinkCupIn(ctx);
+        m_tutorialOverlay->NotifyLinkCupIn(ctx.audio);
         ClearTutorialFlagSamples(ctx);
         if (m_pageLoader) {
           std::vector<game::WikiLink> links = {

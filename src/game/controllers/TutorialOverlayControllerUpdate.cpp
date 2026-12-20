@@ -22,25 +22,25 @@
 namespace game::controllers {
 namespace {
 
-void ResetPracticeShot(core::GameContext& ctx) {
-    if (auto* shot = ctx.world.GetGlobal<components::ShotState>()) shot->Reset();
-    if (auto* state = ctx.world.GetGlobal<components::GolfGameState>()) {
+void ResetPracticeShot(const TutorialWorld& world) {
+    if (auto* shot = world.shot) shot->Reset();
+    if (auto* state = world.golf) {
         state->canShoot = true;
         state->gameCleared = false;
         state->isBallGrounded = true;
-        if (auto* tr = ctx.world.Get<components::Transform>(state->ballEntity)) {
+        if (auto* tr = world.entities.Get<components::Transform>(state->ballEntity)) {
             tr->position = {
                 0.0f,
                 game::physics::kTerrainVisualSurfaceOffset +
                     game::physics::kBallRadius,
                 -32.0f};
         }
-        if (auto* rb = ctx.world.Get<components::RigidBody>(state->ballEntity)) {
+        if (auto* rb = world.entities.Get<components::RigidBody>(state->ballEntity)) {
             rb->velocity = {0.0f, 0.0f, 0.0f};
             rb->angularVelocity = {0.0f, 0.0f, 0.0f};
         }
     }
-    if (auto* pin = ctx.world.GetGlobal<components::AimPinState>()) {
+    if (auto* pin = world.aimPin) {
         pin->active = false;
     }
 }
@@ -123,29 +123,31 @@ bool TutorialOverlayController::CanAcceptCupIn(
     return m_step == TutorialStep::GoalCup && isTarget;
 }
 
-void TutorialOverlayController::NotifyLinkCupIn(core::GameContext& ctx) {
-    if (m_step == TutorialStep::LinkCup) TriggerStepClear(ctx);
+void TutorialOverlayController::NotifyLinkCupIn(
+    game::systems::AudioSystem* audio) {
+    if (m_step == TutorialStep::LinkCup) TriggerStepClear(audio);
 }
 
-void TutorialOverlayController::NotifyWrongCupIn(core::GameContext& ctx,
-                                                 const std::wstring& name) {
+void TutorialOverlayController::NotifyWrongCupIn(
+    game::systems::AudioSystem* audio, const components::GolfGameState* golf,
+    const std::wstring& name) {
     if (m_step != TutorialStep::LinkCup && m_step != TutorialStep::GoalCup) {
         return;
     }
     m_wrongCupName = name;
-    UpdateUI(ctx);
-    if (ctx.audio) ctx.audio->PlaySE("se_cancel.mp3", game::sound_volume::kCancel);
+    UpdateUI(golf);
+    if (audio) audio->PlaySE("se_cancel.mp3", game::sound_volume::kCancel);
 }
 
-void TutorialOverlayController::UpdateEventCamera(core::GameContext& ctx) {
+void TutorialOverlayController::UpdateEventCamera(float dt, TutorialWorld world) {
     if (m_cameraEntity == UINT32_MAX) return;
     const auto& targets = GetActiveEventCameraTargets();
     if (m_terrainCardIndex >= targets.size()) return;
-    auto* camTr = ctx.world.Get<components::Transform>(m_cameraEntity);
+    auto* camTr = world.entities.Get<components::Transform>(m_cameraEntity);
     if (!camTr) return;
 
     const auto& target = targets[m_terrainCardIndex];
-    m_eventCamLerpTimer = std::min(m_eventCamLerpTimer + ctx.dt * 1.5f, 1.0f);
+    m_eventCamLerpTimer = std::min(m_eventCamLerpTimer + dt * 1.5f, 1.0f);
     float t = m_eventCamLerpTimer;
     t = t * t * (3.0f - 2.0f * t);
     camTr->position.x = m_eventCamFromPos.x + (target.camPos.x - m_eventCamFromPos.x) * t;
@@ -161,7 +163,7 @@ void TutorialOverlayController::UpdateEventCamera(core::GameContext& ctx) {
         pos, at, XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f));
     const XMVECTOR rot = XMQuaternionRotationMatrix(XMMatrixTranspose(view));
     XMStoreFloat4(&camTr->rotation, rot);
-    if (auto* cam = ctx.world.Get<components::Camera>(m_cameraEntity)) {
+    if (auto* cam = world.entities.Get<components::Camera>(m_cameraEntity)) {
         cam->isMainCamera = true;
     }
 }
@@ -171,24 +173,24 @@ bool TutorialOverlayController::IsInputLocked() const {
     return !p.camera && !p.aimPin && !p.club && !p.shot && !p.map;
 }
 
-void TutorialOverlayController::Update(core::GameContext& ctx,
-                                       CameraController* cameraCtrl,
-                                       ClubController* clubCtrl,
-                                       ShotController* shotCtrl,
-                                       MinimapController* minimapCtrl,
-                                       ecs::Entity skyboxEntity) {
-    m_panel.Update(ctx.input, ctx.dt);
-    if (m_step == TutorialStep::Done) return;
+TutorialUpdateResult TutorialOverlayController::Update(
+    const core::Input& input, float dt, game::systems::AudioSystem* audio,
+    TutorialWorld world, CameraController* cameraCtrl,
+    ClubController* clubCtrl, ShotController* shotCtrl,
+    MinimapController* minimapCtrl) {
+    TutorialUpdateResult result;
+    m_panel.Update(input, dt);
+    if (m_step == TutorialStep::Done) return result;
 
     if (m_stepClearPending) {
-        m_stepClearTimer += ctx.dt;
+        m_stepClearTimer += dt;
         if (m_stepClearTimer >= hud::TutorialGuidePanel::kStepClearSeconds) {
             m_stepClearPending = false;
-            NextStep(ctx);
+            NextStep(world);
         }
-        return;
+        return result;
     }
-    UpdateSpotlight(ctx, minimapCtrl);
+    UpdateSpotlight(world.shot, minimapCtrl);
 
     const bool info = m_step == TutorialStep::TerrainInfo ||
                       m_step == TutorialStep::FlagInfo;
@@ -197,68 +199,70 @@ void TutorialOverlayController::Update(core::GameContext& ctx,
         m_terrainCardIndex = 0;
         m_eventCamLerpTimer = 0.0f;
         if (m_cameraEntity != UINT32_MAX) {
-            if (auto* tr = ctx.world.Get<components::Transform>(m_cameraEntity)) {
+            if (auto* tr = world.entities.Get<components::Transform>(m_cameraEntity)) {
                 m_eventCamFromPos = tr->position;
             }
         }
-        UpdateUI(ctx);
+        UpdateUI(world.golf);
     }
-    if (info) UpdateEventCamera(ctx);
+    if (info) UpdateEventCamera(dt, world);
 
-    if (ctx.input.GetKeyDown(VK_RETURN)) {
-        if (ctx.audio) ctx.audio->PlaySE("se_shot_soft.mp3", game::sound_volume::kUiSoft);
+    if (input.GetKeyDown(VK_RETURN)) {
+        if (audio) audio->PlaySE("se_shot_soft.mp3", game::sound_volume::kUiSoft);
         if (info) {
             const auto& targets = GetActiveEventCameraTargets();
             ++m_terrainCardIndex;
             if (m_terrainCardIndex >= targets.size()) {
-                TriggerStepClear(ctx, false);
+                TriggerStepClear(audio, false);
             } else {
                 if (m_cameraEntity != UINT32_MAX) {
-                    if (auto* tr = ctx.world.Get<components::Transform>(m_cameraEntity)) {
+                    if (auto* tr = world.entities.Get<components::Transform>(m_cameraEntity)) {
                         m_eventCamFromPos = tr->position;
                     }
                 }
                 m_eventCamLerpTimer = 0.0f;
-                UpdateUI(ctx);
+                UpdateUI(world.golf);
             }
-            return;
+            return result;
         }
         if (m_step == TutorialStep::Power || m_step == TutorialStep::Impact) {
-            ResetPracticeShot(ctx);
+            ResetPracticeShot(world);
             m_step = TutorialStep::TerrainInfo;
             m_terrainEventStarted = false;
             m_practiceShotLaunched = false;
-            UpdateUI(ctx);
-            return;
+            UpdateUI(world.golf);
+            return result;
         }
         if (m_step == TutorialStep::GoalCup) {
             // 最後の画面は Enter で終えない（直前の画面を飛ばすつもりの
             // 2回押しで、ゴールに入れないまま終わってしまうため）。
             // やめるときは Esc のポーズから。
-            return;
+            return result;
         }
         if (m_step >= TutorialStep::MapOpen && m_step <= TutorialStep::MapClose) {
             if (minimapCtrl && minimapCtrl->IsMapView()) {
-                minimapCtrl->ToggleMapView(ctx, skyboxEntity);
+                result.closeMapView = true;
             }
             m_step = TutorialStep::LinkCup;
             m_wrongCupName.clear();
-            UpdateUI(ctx);
-            return;
+            UpdateUI(world.golf);
+            return result;
         }
-        TriggerStepClear(ctx, false);
-        return;
+        TriggerStepClear(audio, false);
+        return result;
     }
 
-    CheckCompletion(ctx, cameraCtrl, clubCtrl, shotCtrl, minimapCtrl);
+    CheckCompletion(audio, dt, world, cameraCtrl, clubCtrl, shotCtrl, minimapCtrl);
+    return result;
 }
 
-void TutorialOverlayController::CheckCompletion(core::GameContext& ctx,
+void TutorialOverlayController::CheckCompletion(game::systems::AudioSystem* audio,
+                                                float dt, TutorialWorld world,
                                                 CameraController* cameraCtrl,
                                                 ClubController* clubCtrl,
                                                 ShotController*,
                                                 MinimapController* minimapCtrl) {
-    auto* shot = ctx.world.GetGlobal<components::ShotState>();
+    auto* shot = world.shot;
     switch (m_step) {
     case TutorialStep::Camera:
         if (m_initialCameraDistance == 0.0f && cameraCtrl) {
@@ -268,12 +272,12 @@ void TutorialOverlayController::CheckCompletion(core::GameContext& ctx,
         // 回せば次へ進む（寄る・引くは試せることを伝えるだけにする）。
         if (cameraCtrl &&
             std::abs(cameraCtrl->GetYaw() - m_initialCameraYaw) > 0.25f) {
-            TriggerStepClear(ctx);
+            TriggerStepClear(audio);
         }
         break;
     case TutorialStep::Aim: {
-        const auto* pin = ctx.world.GetGlobal<components::AimPinState>();
-        if (pin && pin->active) TriggerStepClear(ctx);
+        const auto* pin = world.aimPin;
+        if (pin && pin->active) TriggerStepClear(audio);
         break;
     }
     case TutorialStep::Club:
@@ -281,11 +285,11 @@ void TutorialOverlayController::CheckCompletion(core::GameContext& ctx,
             m_initialClubIndex = clubCtrl->GetCurrentClubIndex();
         if (clubCtrl && m_initialClubIndex >= 0 &&
             clubCtrl->GetCurrentClubIndex() != m_initialClubIndex)
-            TriggerStepClear(ctx);
+            TriggerStepClear(audio);
         break;
     case TutorialStep::Power:
         if (shot && shot->phase == components::ShotState::Phase::ImpactTiming)
-            TriggerStepClear(ctx);
+            TriggerStepClear(audio);
         break;
     case TutorialStep::Impact: {
         if (!shot) break;
@@ -297,35 +301,35 @@ void TutorialOverlayController::CheckCompletion(core::GameContext& ctx,
         const bool resultShown = shot->phase == Phase::RestoringCamera ||
                                  shot->phase == Phase::Idle;
         if (m_practiceShotLaunched && resultShown) {
-            TriggerStepClear(ctx);
+            TriggerStepClear(audio);
         } else if (!m_practiceShotLaunched && shot->phase == Phase::Idle) {
             // 右クリックで強さからやり直した
             m_step = TutorialStep::Power;
-            UpdateUI(ctx);
+            UpdateUI(world.golf);
         }
         break;
     }
     case TutorialStep::MapOpen:
         if (minimapCtrl && minimapCtrl->GetInputActivity().opened > m_mapActivityAtStep.opened) {
             m_mapActivityAtStep = minimapCtrl->GetInputActivity();
-            TriggerStepClear(ctx);
+            TriggerStepClear(audio);
         }
         break;
     case TutorialStep::MapPan:
         if (minimapCtrl && minimapCtrl->GetInputActivity().panned > m_mapActivityAtStep.panned) {
             m_mapActivityAtStep = minimapCtrl->GetInputActivity();
-            TriggerStepClear(ctx);
+            TriggerStepClear(audio);
         }
         break;
     case TutorialStep::MapZoom:
         if (minimapCtrl && minimapCtrl->GetInputActivity().wheelZoomed > m_mapActivityAtStep.wheelZoomed) {
             m_mapActivityAtStep = minimapCtrl->GetInputActivity();
-            TriggerStepClear(ctx);
+            TriggerStepClear(audio);
         }
         break;
     case TutorialStep::MapAim: {
-        const auto* pin = ctx.world.GetGlobal<components::AimPinState>();
-        if (pin && pin->active) TriggerStepClear(ctx);
+        const auto* pin = world.aimPin;
+        if (pin && pin->active) TriggerStepClear(audio);
         break;
     }
     case TutorialStep::MapHelp:
@@ -333,21 +337,21 @@ void TutorialOverlayController::CheckCompletion(core::GameContext& ctx,
         if (minimapCtrl && minimapCtrl->GetInputActivity().helpToggled >=
                                m_mapActivityAtStep.helpToggled + 2) {
             m_mapActivityAtStep = minimapCtrl->GetInputActivity();
-            TriggerStepClear(ctx);
+            TriggerStepClear(audio);
         }
         break;
     case TutorialStep::MapClose:
         if (minimapCtrl && minimapCtrl->GetInputActivity().closed > m_mapActivityAtStep.closed) {
             m_mapActivityAtStep = minimapCtrl->GetInputActivity();
-            TriggerStepClear(ctx);
+            TriggerStepClear(audio);
         }
         break;
     case TutorialStep::GoalCup: {
-        const auto* state = ctx.world.GetGlobal<components::GolfGameState>();
+        const auto* state = world.golf;
         if (state && state->gameCleared) {
-            m_cupInWaitTimer += ctx.dt;
-            UpdateUI(ctx);
-            if (m_cupInWaitTimer >= 2.0f) NextStep(ctx);
+            m_cupInWaitTimer += dt;
+            UpdateUI(world.golf);
+            if (m_cupInWaitTimer >= 2.0f) NextStep(world);
         }
         break;
     }
@@ -355,10 +359,10 @@ void TutorialOverlayController::CheckCompletion(core::GameContext& ctx,
     }
 }
 
-void TutorialOverlayController::NextStep(core::GameContext& ctx) {
+void TutorialOverlayController::NextStep(TutorialWorld world) {
     m_step = static_cast<TutorialStep>(static_cast<int>(m_step) + 1);
     if (m_step == TutorialStep::TerrainInfo) {
-        ResetPracticeShot(ctx);
+        ResetPracticeShot(world);
     }
     m_terrainEventStarted = false;
     m_terrainCardIndex = 0;
@@ -369,14 +373,14 @@ void TutorialOverlayController::NextStep(core::GameContext& ctx) {
     m_cupInWaitTimer = 0.0f;
     m_practiceShotLaunched = false;
     m_wrongCupName.clear();
-    UpdateUI(ctx);
+    UpdateUI(world.golf);
 }
 
 } // namespace game::controllers
 
 namespace game::controllers {
 
-void TutorialOverlayController::UpdateSpotlight(core::GameContext& ctx,
+void TutorialOverlayController::UpdateSpotlight(const components::ShotState* shot,
                                                 MinimapController* minimapCtrl) {
     using game::utils::TutorialSpotlight;
     TutorialSpotlight target = m_spotlight;
@@ -387,7 +391,6 @@ void TutorialOverlayController::UpdateSpotlight(core::GameContext& ctx,
     }
     // 定規はスイングを始めるまで出ていないので、出てから示す。
     if (target == TutorialSpotlight::ShotRuler) {
-        const auto* shot = ctx.world.GetGlobal<components::ShotState>();
         const bool swinging =
             shot && (shot->phase == components::ShotState::Phase::PowerCharging ||
                      shot->phase == components::ShotState::Phase::ImpactTiming);
