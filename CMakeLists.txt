@@ -1321,4 +1321,11 @@ if(MSVC)
 endif()
 add_test(NAME occlusion_fade_rules COMMAND test_occlusion_fade_rules)
 
+add_executable(test_frame_dt_clamp test_frame_dt_clamp.cpp)
+target_include_directories(test_frame_dt_clamp PRIVATE src)
+if(MSVC)
+    target_compile_options(test_frame_dt_clamp PRIVATE /utf-8 /Zc:__cplusplus)
+endif()
+add_test(NAME frame_dt_clamp COMMAND test_frame_dt_clamp)
+
 wikigolf_add_debug_tests()

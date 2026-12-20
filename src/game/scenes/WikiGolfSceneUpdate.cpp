@@ -919,7 +919,7 @@ void WikiGolfScene::OnUpdate(core::GameContext &ctx) {
   auto *shot = ctx.world.GetGlobal<game::components::ShotState>();
   if (!state || !shot) return;
 
-  UpdateDailyChallengeTimer(*state, dt);
+  UpdateDailyChallengeTimer(*state, ctx.unclampedDt);
   UpdatePageLoaderAsync(ctx);
 
   if (UpdateTransitionPhase(ctx, dt)) return;

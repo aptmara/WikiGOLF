@@ -525,8 +525,10 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
 #ifdef WIKIGOLF_DEBUG_TOOLS
       dt = game::scenes::title_cinematic::TitleFrameCapture::Instance().OverrideDeltaTime(dt);
 #endif
-      ctx.dt = dt;
-      ctx.time += dt;
+      const float frameDt = core::GameContext::ClampFrameDt(dt);
+      ctx.dt = frameDt;
+      ctx.unclampedDt = dt;
+      ctx.time += frameDt;
 
 #ifdef WIKIGOLF_DEBUG_TOOLS
       debugUi.BeginFrame();
@@ -539,7 +541,11 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
       if (debugUi.IsTimeScaleCycleRequested()) {
         debugTime.CycleTimeScale();
       }
-      ctx.dt = debugTime.SimulationDelta(dt);
+      ctx.dt = debugTime.SimulationDelta(frameDt);
+      // 一時停止中は実時間も進めない
+      if (ctx.dt <= 0.0f) {
+        ctx.unclampedDt = 0.0f;
+      }
       ++debugFrameCount;
       // タイトルの初期化が済んでから移る
       if (debugAutoStartPending && debugFrameCount >= 3) {
