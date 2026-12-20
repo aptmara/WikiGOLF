@@ -1,0 +1,50 @@
+name: Publish verified WikiGOLF v1.5.2
+on:
+  push:
+    branches: [release-build/v1.5.2]
+    paths: ['.github/workflows/publish-verified-v1.5.2.yml']
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: wikigolf-publish-v1.5.2
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          repository: aptmara/WikiGOLF
+          run-id: 50653058911
+          name: WikiGOLF_v1.5.2-Windows
+      - name: Verify ZIP checksum and runtime layout
+        run: |
+          set -euo pipefail
+          echo 'c8ffb6e006f7a961671b36210c22d9230a71970268b815469064c5c0e051dbec  WikiGOLF_v1.5.2.zip' | sha256sum --check
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("WikiGOLF_v1.5.2.zip") as z:
+              assert z.testzip() is None
+              assert z.read("WikiGolf.exe")[:2] == b"MZ"
+              assert z.read("assimp-vc143-mt.dll")[:2] == b"MZ"
+              assert z.getinfo("Assets/data/jawiki.linkgraph").file_size > 1000000
+              assert z.getinfo("licenses/WIKIPEDIA-LICENSE").file_size > 0
+              assert z.getinfo("CREDITS.md").file_size > 0
+          PY
+      - name: Publish without replacing any release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=aptmara/WikiGOLF
+          target=9c9bba41e0bfd8deec3c167196a9c0697579be92
+          test "$(gh api "repos/$repo/git/ref/heads/master" --jq .object.sha)" = "$target"
+          test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = "v1.5.1"
+          refs="$(gh api --paginate "repos/$repo/git/matching-refs/tags/v1.5.2" --jq '.[].ref')"
+          if grep -Fxq refs/tags/v1.5.2 <<< "$refs"; then echo 'Release tag already exists'; exit 1; fi
+          gh release create v1.5.2 WikiGOLF_v1.5.2.zip --repo "$repo" --target "$target" --latest --title 'WikiGOLF v1.5.2' --notes 'Windows x64 版です。WikiGOLF_v1.5.2.zip を展開し、WikiGolf.exe を起動してください。'
+          test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = "v1.5.2"
+          test "$(gh api "repos/$repo/releases/latest" --jq '.assets[] | select(.name == "WikiGOLF_v1.5.2.zip") | .state')" = uploaded
