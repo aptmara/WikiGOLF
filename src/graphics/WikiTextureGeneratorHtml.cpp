@@ -14,6 +14,7 @@
 
 namespace graphics {
 namespace {
+constexpr std::uint32_t kTileHeight = 512;
 D2D1_COLOR_F Color(litehtml::web_color c) { return D2D1::ColorF(c.red/255.f, c.green/255.f, c.blue/255.f, c.alpha/255.f); }
 D2D1_RECT_F Rect(const litehtml::position& p) {
     return D2D1::RectF(p.x.value(), p.y.value(), (p.x+p.width).value(), (p.y+p.height).value());
@@ -233,7 +234,7 @@ bool WikiTextureGenerator::GenerateHtmlTile(WikiTextureGenerationState& state) {
                 state.result.layoutWidth,state.result.layoutHeight,state.result.width,state.result.height,state.result.links.size());
             return false;
         }
-        const auto height = std::min(512u, state.remainingHeight);
+        const auto height = std::min(kTileHeight, state.remainingHeight);
         PROFILE_SCOPE("HTMLTile.Total");
         D3D11_TEXTURE2D_DESC renderDesc{};
         renderDesc.Width=state.actualWidth; renderDesc.Height=height;

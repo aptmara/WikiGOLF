@@ -31,6 +31,17 @@ namespace game::systems {
 using namespace DirectX;
 using namespace game::components;
 
+namespace {
+
+// 球の速さ（m/s）に応じたサブステップ数
+constexpr float kSlowSpeed = 0.75f;
+constexpr float kFastSpeed = 8.0f;
+constexpr int kSlowSubSteps = 1;
+constexpr int kMidSubSteps = 2;
+constexpr int kFastSubSteps = 4;
+
+} // namespace
+
 void MoveBalls(float dt, PhysicsBodies bodies,
                ecs::EntitiesWith<const TerrainCollider> terrains,
                ecs::EntitiesWith<const Transform, const GolfHole> holes,
@@ -84,11 +95,11 @@ void MoveBalls(float dt, PhysicsBodies bodies,
   }
 
   // サブステップ（速度に応じて可変化）
-  int subSteps = 4;
-  if (ballSpeedForSubsteps < 0.75f) {
-    subSteps = 1;
-  } else if (ballSpeedForSubsteps < 8.0f) {
-    subSteps = 2;
+  int subSteps = kFastSubSteps;
+  if (ballSpeedForSubsteps < kSlowSpeed) {
+    subSteps = kSlowSubSteps;
+  } else if (ballSpeedForSubsteps < kFastSpeed) {
+    subSteps = kMidSubSteps;
   }
   float subDt = 0.0f;
   if (subSteps > 0) {
