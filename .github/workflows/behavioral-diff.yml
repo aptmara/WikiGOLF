@@ -1,30 +1,16 @@
 name: Behavioral Diff
-
-on:
-  pull_request:
+on: pull_request
 
 permissions:
   contents: read
-
-# 同じ PR の古い実行は止める
-concurrency:
-  group: behavioral-diff-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  actions: read
+  pull-requests: write
 
 jobs:
   behavioral-diff:
-    runs-on: windows-2022
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-          lfs: false
-
-      - uses: aptmara/behavioral-diff@a83f35b7379623b89cc46e0a41d6e4f778cf9e35
-        with:
-          targets: DX_GAME
-          ignore-defines: WIKIGOLF_BUILD_COMMIT
-          # 最後の定義は、assimp のヘッダーを解析するときだけ要る。ほかは CMake の既定値
-          cmake-args: -DCMAKE_CXX_FLAGS=-DWIN32 -D_WINDOWS -EHsc -DAI_CONFIG_CHECK_IDENTITY_MATRIX_EPSILON_DEFAULT=10e-3f
+    uses: aptmara/behavioral-diff/.github/workflows/pr.yml@v1
+    with:
+      targets: DX_GAME
+      ignore-defines: WIKIGOLF_BUILD_COMMIT
+      # 最後の定義は、assimp のヘッダーを解析するときだけ要る。ほかは CMake の既定値
+      cmake-args: -DCMAKE_CXX_FLAGS=-DWIN32 -D_WINDOWS -EHsc -DAI_CONFIG_CHECK_IDENTITY_MATRIX_EPSILON_DEFAULT=10e-3f
