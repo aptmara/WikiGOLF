@@ -148,7 +148,17 @@ public:
                              game::components::GolfGameState *golfState,
                              int mouseX, int mouseY, float fieldWidth,
                              float fieldDepth, ecs::Entity skyboxEntity,
-                             const InputPermissions &permissions = {});
+                             const InputPermissions &permissions);
+  /** @brief すべての操作を許可して入力処理を行う（既定引数の {} は Clang でエラーになるため多重定義にしている） */
+  MapViewResult ProcessInput(const core::Input &input, float dt, float time,
+                             const Parts &parts,
+                             game::components::GolfGameState *golfState,
+                             int mouseX, int mouseY, float fieldWidth,
+                             float fieldDepth, ecs::Entity skyboxEntity) {
+    return ProcessInput(input, dt, time, parts, golfState, mouseX, mouseY,
+                        fieldWidth, fieldDepth, skyboxEntity,
+                        InputPermissions{});
+  }
 
   /** @brief ポインターが旗表示トグル上にあるかを返します。*/
   bool IsPointerOverFlagFilters(int mouseX, int mouseY) const;

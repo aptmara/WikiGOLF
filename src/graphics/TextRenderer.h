@@ -201,7 +201,12 @@ public:
    */
   TextBlockResult DrawTextBlock(const std::wstring &text, const D2D1_RECT_F &rect,
                                 const TextStyle &style,
-                                const TextBlockOptions &options = {});
+                                const TextBlockOptions &options);
+  /** @brief 細かい指定なしで描画する（既定引数の {} は Clang でエラーになるため多重定義にしている） */
+  TextBlockResult DrawTextBlock(const std::wstring &text, const D2D1_RECT_F &rect,
+                                const TextStyle &style) {
+    return DrawTextBlock(text, rect, style, TextBlockOptions{});
+  }
 
   /**
    * @brief デバイス依存のリソース（ブラシ・レイヤー用の図形など）を作り置く側が、作り直しの要否を調べる番号。
