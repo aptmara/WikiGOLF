@@ -22,7 +22,9 @@ jobs:
           persist-credentials: false
           lfs: false
 
-      - uses: aptmara/behavioral-diff@8860c12446e3500dd2645b8e1f4b4705845e9bf5
+      - uses: aptmara/behavioral-diff@1d63eb3a8aed49e581598e4b3ce114acfe843fc8
         with:
           targets: DX_GAME
           ignore-defines: WIKIGOLF_BUILD_COMMIT
+          # 最後の定義は、assimp のヘッダーを解析するときだけ要る。ほかは CMake の既定値
+          cmake-args: -DCMAKE_CXX_FLAGS=-DWIN32 -D_WINDOWS -EHsc -DAI_CONFIG_CHECK_IDENTITY_MATRIX_EPSILON_DEFAULT=10e-3f
