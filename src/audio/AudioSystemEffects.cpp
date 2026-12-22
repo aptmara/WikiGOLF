@@ -71,7 +71,7 @@ void AudioSystem::PlaySE(const std::string &name,
   }
 
   // 同時再生数管理（全体のキュー方式：古いものから破棄）
-  if (m_activeSEs.size() >= MAX_ACTIVE_SE) {
+  if (m_activeSEs.size() > MAX_ACTIVE_SE) {
     auto &oldest = m_activeSEs.front();
     audio_detail::StopAndDestroyVoice(oldest->voice);
     m_activeSEs.erase(m_activeSEs.begin());
