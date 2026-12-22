@@ -1,0 +1,94 @@
+# Ignore everything by default
+*
+
+# --- Whitelist: Directories ---
+!src/
+!src/**
+!shaders/
+!shaders/**
+!libs/
+!libs/**
+!models/
+!models/**
+!sounds/
+!sounds/**
+!Assets/
+!Assets/**
+!docs/
+!docs/**
+!.Agents/
+!.Agents/**
+!licenses/
+!licenses/**
+
+# --- Whitelist: Root Files ---
+!.gitignore
+!Doxyfile
+!*.cpp
+!*.h
+!*.rc
+!*.ico
+!build.bat
+!build-debugtools.bat
+!build-static-release.bat
+!build-vs2026.bat
+!build-trial.bat
+
+# --- Blacklist: Specific exclusions (override whitelist) ---
+# Build & Temp directories (just in case they matched above patterns)
+.vs/
+.vscode/
+build/
+build-trial/
+out/
+Debug/
+Release/
+x64/
+tmp/
+dumps/
+!tools/
+tools/*
+# リンクグラフを作る道具は管理する
+!tools/linkgraph/
+!tools/linkgraph/**
+# 計測スクリプトは管理する
+!tools/bench/
+!tools/bench/**
+.gemini/
+.claude/
+libs/assimp-6.0.2/static/
+# NVIDIA DLSS SDK は各自 https://github.com/NVIDIA/DLSS から配置する（大容量・独自ライセンス）
+libs/DLSS/
+
+# File extensions to ignore
+*.txt
+*.log
+*.tlog
+*.obj
+*.pdb
+*.idb
+*.user
+*.suo
+*.aps
+*.opendb
+*.db
+*.sqlite
+*.zip
+*.gz
+*.slnx
+*.vcxproj
+*.vcxproj.filters
+*.sln
+
+# --- Explicitly Include ---
+!CMakeLists.txt
+
+# Doxygen の生成物は設定ファイルと分離し、Git管理へ含めない
+docs/doxygen/
+docs/doxygen-warnings.log
+
+!cmake/
+!cmake/**
+!.github/
+!.github/workflows/
+!.github/workflows/wiki-html.yml

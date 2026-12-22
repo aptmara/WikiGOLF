@@ -1,0 +1,514 @@
+---
+config:
+  layout: elk
+  elk:
+    mergeEdges: true
+    nodePlacementStrategy: NETWORK_SIMPLEX
+    cycleBreakingStrategy: GREEDY
+  theme: base
+  themeVariables:
+    clusterBkg: "#fafafa"
+    clusterBorder: "#9ca3af"
+    lineColor: "#374151"
+    primaryTextColor: "#111827"
+    edgeLabelBackground: "#ffffff"
+  class:
+    padding: 6
+    hideEmptyMembersBox: true
+  themeCSS: |
+    path[id*="id_iso__"] { display: none; }
+    .node.core .outer-path path:nth-child(1) { fill: #fef3c7 !important; }
+    .node.core .outer-path path:nth-child(2) { stroke: #d97706 !important; }
+    .node.core .divider path { stroke: #d97706 !important; }
+    .node.ecs .outer-path path:nth-child(1) { fill: #ffedd5 !important; }
+    .node.ecs .outer-path path:nth-child(2) { stroke: #ea580c !important; }
+    .node.ecs .divider path { stroke: #ea580c !important; }
+    .node.audio_resources .outer-path path:nth-child(1) { fill: #fce7f3 !important; }
+    .node.audio_resources .outer-path path:nth-child(2) { stroke: #db2777 !important; }
+    .node.audio_resources .divider path { stroke: #db2777 !important; }
+    .node.graphics .outer-path path:nth-child(1) { fill: #dcfce7 !important; }
+    .node.graphics .outer-path path:nth-child(2) { stroke: #16a34a !important; }
+    .node.graphics .divider path { stroke: #16a34a !important; }
+    .node.game_components .outer-path path:nth-child(1) { fill: #dbeafe !important; }
+    .node.game_components .outer-path path:nth-child(2) { stroke: #2563eb !important; }
+    .node.game_components .divider path { stroke: #2563eb !important; }
+    .node.game_controllers .outer-path path:nth-child(1) { fill: #e0e7ff !important; }
+    .node.game_controllers .outer-path path:nth-child(2) { stroke: #4f46e5 !important; }
+    .node.game_controllers .divider path { stroke: #4f46e5 !important; }
+    .node.game_debug .outer-path path:nth-child(1) { fill: #f3f4f6 !important; }
+    .node.game_debug .outer-path path:nth-child(2) { stroke: #6b7280 !important; }
+    .node.game_debug .divider path { stroke: #6b7280 !important; }
+    .node.game_scenes .outer-path path:nth-child(1) { fill: #fee2e2 !important; }
+    .node.game_scenes .outer-path path:nth-child(2) { stroke: #dc2626 !important; }
+    .node.game_scenes .divider path { stroke: #dc2626 !important; }
+    .node.game_systems .outer-path path:nth-child(1) { fill: #ccfbf1 !important; }
+    .node.game_systems .outer-path path:nth-child(2) { stroke: #0d9488 !important; }
+    .node.game_systems .divider path { stroke: #0d9488 !important; }
+    .node.game_utils_physics .outer-path path:nth-child(1) { fill: #ede9fe !important; }
+    .node.game_utils_physics .outer-path path:nth-child(2) { stroke: #7c3aed !important; }
+    .node.game_utils_physics .divider path { stroke: #7c3aed !important; }
+    .node.refnode .outer-path path:nth-child(1) { fill: #ffffff !important; }
+    .node.refnode .outer-path path:nth-child(2) { stroke: #9ca3af !important; }
+    .node.refnode .divider path { stroke: #9ca3af !important; }
+---
+%% WikiGOLF クラス図: game-debug (generate_class_full.py による自動生成。手で編集しないこと)
+%% 根拠: Doxygen XML (src + DX_GAME。テストと src/thirdparty は除外)
+%% <|-- 継承 / *-- 所有 (値, unique_ptr, コンテナ) / o-- 非所有 (生ポインタ, 参照, shared_ptr, weak_ptr)
+%% .. ネスト型 / ..> 生成 (make_unique, make_shared, new) または ECS 利用
+classDiagram
+    direction LR
+    namespace game.debug {
+        class iso__game__debug__DebugBallImpulseResult["DebugBallImpulseResult"] {
+            <<enumeration>>
+            Success
+            MissingBall
+            ZeroMass
+        }
+        class game__debug__DebugBallInspector["DebugBallInspector"] {
+            -XMFLOAT3 m_target
+            -bool m_hasTarget
+            -bool m_resetMotion
+            -string m_result
+            -DebugBallPhysicsValues m_physics
+            -bool m_hasPhysics
+            -XMFLOAT3 m_impulse
+            +Draw(GameContext#amp; ctx) void
+        }
+        class game__debug__DebugBallPhysicsSnapshot["DebugBallPhysicsSnapshot"] {
+            <<struct>>
+            +bool available
+            +uint32_t entity
+            +XMFLOAT3 position
+            +XMFLOAT3 velocity
+            +XMFLOAT3 acceleration
+            +XMFLOAT3 angularVelocity
+            +float speed
+            +float mass
+            +float drag
+            +float rollingFriction
+            +float restitution
+            +float spinDecay
+        }
+        class game__debug__DebugBallPhysicsValues["DebugBallPhysicsValues"] {
+            <<struct>>
+            +float mass
+            +float drag
+            +float rollingFriction
+            +float restitution
+            +float spinDecay
+        }
+        class game__debug__DebugBallTelemetryHistory["DebugBallTelemetryHistory"] {
+            +size_t kMaximumFrames$
+            -vector#lt;DebugBallTelemetrySample#gt; m_samples
+            +Update(World#amp; world, bool simulationAdvanced) bool
+            +Clear() void
+            +Samples() const vector#lt;DebugBallTelemetrySample#gt;#amp; #123;const#125;
+            +SpeedSeries() vector#lt;float#gt; #123;const#125;
+            +VerticalVelocitySeries() vector#lt;float#gt; #123;const#125;
+            +AngularSpeedSeries() vector#lt;float#gt; #123;const#125;
+            +GroundedSeries() vector#lt;float#gt; #123;const#125;
+        }
+        class game__debug__DebugBallTelemetryInspector["DebugBallTelemetryInspector"] {
+            -DebugBallTelemetryHistory m_history
+            +Update(GameContext#amp; ctx, bool simulationAdvanced) void
+            +Draw() void
+        }
+        class game__debug__DebugBallTelemetrySample["DebugBallTelemetrySample"] {
+            <<struct>>
+            +float speed
+            +float verticalVelocity
+            +float angularSpeed
+            +float grounded
+        }
+        class iso__game__debug__DebugBallTeleportResult["DebugBallTeleportResult"] {
+            <<enumeration>>
+            Success
+            MissingGameState
+            MissingBallComponents
+        }
+        class game__debug__DebugBallTrailHistory["DebugBallTrailHistory"] {
+            -deque#lt;XMFLOAT3#gt; m_points
+            -Entity m_entity
+            -int m_sampleFrame
+            +Update(Entity entity, const XMFLOAT3#amp; position, int sampleInterval, size_t maximumPoints) void
+            +Clear() void
+            +Points() const deque#lt;XMFLOAT3#gt;#amp; #123;const#125;
+        }
+        class game__debug__DebugCheckpointInspector["DebugCheckpointInspector"] {
+            -DebugGameplayCheckpoint m_checkpoint
+            -string m_result
+            +Draw(GameContext#amp; ctx) void
+        }
+        class game__debug__DebugColliderRenderer["DebugColliderRenderer"] {
+            -DebugBallTrailHistory m_ballTrail
+            -int m_seenTrailClearGeneration
+            +Draw(GameContext#amp; ctx, const DebugColliderSettings#amp; settings) void
+        }
+        class game__debug__DebugColliderSettings["DebugColliderSettings"] {
+            <<struct>>
+            +bool enabled
+            +bool spheres
+            +bool boxes
+            +bool cylinders
+            +bool terrain
+            +bool terrainMaterials
+            +bool holes
+            +bool entityIds
+            +bool contactPoints
+            +bool collisionNormals
+            +bool velocityVector
+            +bool ballTrail
+            +bool cupInGuide
+            +bool raycast
+            +int trailMaximumPoints
+            +int trailSampleInterval
+            +int trailClearGeneration
+        }
+        class game__debug__DebugCollisionBreakSettings["DebugCollisionBreakSettings"] {
+            <<struct>>
+            +bool enabled
+            +bool anyCollision
+            +bool hole
+            +bool terrain
+            +bool entity
+            +uint32_t entityId
+        }
+        class game__debug__DebugCollisionHistory["DebugCollisionHistory"] {
+            +size_t kMaximumEvents$
+            -uint64_t m_simulationFrame
+            -vector#lt;DebugCollisionRecord#gt; m_records
+            +Update(const CollisionEvents#42; events, bool simulationAdvanced) bool
+            +Clear() void
+            +Records() const vector#lt;DebugCollisionRecord#gt;#amp; #123;const#125;
+        }
+        class game__debug__DebugCollisionRecord["DebugCollisionRecord"] {
+            <<struct>>
+            +uint64_t simulationFrame
+            +CollisionEvent event
+        }
+        class iso__game__debug__DebugCupInStatus["DebugCupInStatus"] {
+            <<struct>>
+            +bool available
+            +bool readyForCupIn
+            +bool holeInOne
+            +bool targetHole
+            +bool withinHorizontalRange
+            +bool withinVerticalRange
+            +bool slowEnough
+            +uint32_t holeEntity
+            +string linkTarget
+            +float horizontalDistance
+            +float captureRadius
+            +float verticalOffset
+            +float speed
+            +XMFLOAT3 ballPosition
+            +XMFLOAT3 holePosition
+        }
+        class game__debug__DebugEntityInspector["DebugEntityInspector"] {
+            -uint32_t m_entity
+            +Draw(GameContext#amp; ctx, DebugColliderSettings#amp; colliderSettings) void
+        }
+        class iso__game__debug__DebugEntitySnapshot["DebugEntitySnapshot"] {
+            <<struct>>
+            +uint32_t entity
+            +bool alive
+            +bool hasTransform
+            +XMFLOAT3 position
+            +XMFLOAT4 rotation
+            +XMFLOAT3 scale
+            +bool hasRigidBody
+            +XMFLOAT3 velocity
+            +XMFLOAT3 acceleration
+            +XMFLOAT3 angularVelocity
+            +float mass
+            +float drag
+            +float rollingFriction
+            +float restitution
+            +float spinDecay
+            +bool isStatic
+            +bool hasCollider
+            +string colliderType
+            +float colliderRadius
+            +XMFLOAT3 colliderSize
+            +XMFLOAT3 colliderOffset
+            +bool hasHeading
+            +string headingText
+            +string headingLink
+            +int headingHealth
+            +int headingMaximumHealth
+            +bool headingDestroyed
+            +bool hasGolfHole
+            +string holeLink
+            +float holeRadius
+            +float holeGravity
+            +bool targetHole
+        }
+        class game__debug__DebugFreeCamera["DebugFreeCamera"] {
+            -bool m_enabled
+            -float m_moveSpeed
+            -float m_fastMultiplier
+            -float m_mouseSensitivity
+            -Entity m_cameraEntity
+            -DebugFreeCameraPose m_pose
+            +DrawControls() void
+            +Apply(GameContext#amp; ctx, float realDeltaSeconds) void
+        }
+        class iso__game__debug__DebugFreeCameraInput["DebugFreeCameraInput"] {
+            <<struct>>
+            +float moveForward
+            +float moveRight
+            +float moveUp
+            +float yawDelta
+            +float pitchDelta
+            +float speedMultiplier
+        }
+        class game__debug__DebugFreeCameraPose["DebugFreeCameraPose"] {
+            <<struct>>
+            +XMFLOAT3 position
+            +float yaw
+            +float pitch
+        }
+        class game__debug__DebugGameplayCheckpoint["DebugGameplayCheckpoint"] {
+            -bool m_saved
+            -uint32_t m_ballEntity
+            -Transform m_transform
+            -RigidBody m_body
+            -GolfGameState m_golf
+            -ShotState m_shot
+            +Save(World#amp; world) bool
+            +Restore(World#amp; world) bool #123;const#125;
+            +HasSnapshot() bool #123;const#125;
+        }
+        class game__debug__DebugGameplaySnapshot["DebugGameplaySnapshot"] {
+            <<struct>>
+            +DebugGolfStateSnapshot golf
+            +DebugShotStateSnapshot shot
+            +DebugBallPhysicsSnapshot ball
+        }
+        class game__debug__DebugGolfStateSnapshot["DebugGolfStateSnapshot"] {
+            <<struct>>
+            +bool available
+            +string currentPage
+            +string targetPage
+            +string material
+            +XMFLOAT2 windDirection
+            +XMFLOAT3 lastShotPosition
+            +float windSpeed
+            +float ballSpeed
+            +int shotCount
+            +int par
+            +int moveCount
+            +bool grounded
+            +bool outOfBounds
+            +bool canShoot
+            +bool mapView
+            +bool gameCleared
+        }
+        class game__debug__DebugLine3D["DebugLine3D"] {
+            <<struct>>
+            +XMFLOAT3 from
+            +XMFLOAT3 to
+        }
+        class game__debug__DebugOverlay["DebugOverlay"] {
+            -bool m_visible
+            -array#lt;bool, 4#gt; m_logLevels
+            -char m_logFilter[128]
+            -DebugColliderSettings m_colliderSettings
+            -DebugBallInspector m_ballInspector
+            -DebugCollisionHistory m_collisionHistory
+            -DebugFreeCamera m_freeCamera
+            -DebugEntityInspector m_entityInspector
+            -DebugCheckpointInspector m_checkpointInspector
+            -DebugBallTelemetryInspector m_ballTelemetryInspector
+            -DebugProfilerInspector m_profilerInspector
+            -DebugCollisionBreakSettings m_collisionBreak
+            -bool m_hideTerrainMeshes
+            +Toggle() void
+            +IsVisible() bool #123;const#125;
+            +Draw(GameContext#amp; ctx, DebugTimeController#amp; time) void
+            +ApplyFreeCamera(GameContext#amp; ctx, float realDeltaSeconds) void
+            +GetColliderSettings() const DebugColliderSettings#amp; #123;const#125;
+            -DrawSimulation(DebugTimeController#amp; time) void
+            -DrawLog() void
+            -DrawColliders(GameContext#amp; ctx, DebugTimeController#amp; time) void
+            -DrawSceneSelector(GameContext#amp; ctx, DebugTimeController#amp; time) void
+        }
+        class game__debug__DebugProfilerHistory["DebugProfilerHistory"] {
+            +size_t kMaximumFrames$
+            -vector#lt;ProfilerFrameSnapshot#gt; m_frames
+            +Update(const ProfilerFrameSnapshot#amp; snapshot) void
+            +Clear() void
+            +Frames() const vector#lt;ProfilerFrameSnapshot#gt;#amp; #123;const#125;
+            +CpuFrameSeries() vector#lt;float#gt; #123;const#125;
+            +CpuScopeSeries(string_view name, bool inclusive) vector#lt;float#gt; #123;const#125;
+            +GpuScopeSeries(string_view name) vector#lt;float#gt; #123;const#125;
+            +CounterSeries(string_view name) vector#lt;float#gt; #123;const#125;
+        }
+        class game__debug__DebugProfilerInspector["DebugProfilerInspector"] {
+            -DebugProfilerHistory m_history
+            -string m_cpuScope
+            -string m_gpuScope
+            -string m_counter
+            +Draw() void
+        }
+        class iso__game__debug__DebugRaycastState["DebugRaycastState"] {
+            <<struct>>
+            +bool hasRay
+            +XMFLOAT3 origin
+            +XMFLOAT3 direction
+            +bool hit
+            +XMFLOAT3 hitPosition
+            +float maxDistance
+        }
+        class iso__game__debug__DebugRenderState["DebugRenderState"] {
+            <<struct>>
+            +bool hideTerrainMeshes
+        }
+        class game__debug__DebugSceneNavigator["DebugSceneNavigator"] {
+            +Navigate(GameContext#amp; ctx, DebugSceneTarget target, bool replaceCurrent)$ void
+        }
+        class iso__game__debug__DebugSceneTarget["DebugSceneTarget"] {
+            <<enumeration>>
+            Title
+            Loading
+            Golf
+            Result
+            Settings
+        }
+        class game__debug__DebugShotStateSnapshot["DebugShotStateSnapshot"] {
+            <<struct>>
+            +bool available
+            +string phase
+            +string judgement
+            +float powerGauge
+            +float powerDirection
+            +float confirmedPower
+            +float impactGauge
+            +float impactPerfectCenter
+            +float confirmedImpact
+            +float maxPower
+            +float resultDisplayTime
+        }
+        class game__debug__DebugSlopeEvaluation["DebugSlopeEvaluation"] {
+            <<struct>>
+            +bool isOnSlope
+            +float normalY
+            +float angleDegrees
+        }
+        class game__debug__DebugSlopeStatus["DebugSlopeStatus"] {
+            <<struct>>
+            +bool available
+            +DebugSlopeEvaluation evaluation
+        }
+        class game__debug__DebugTerrainMaterialLine["DebugTerrainMaterialLine"] {
+            <<struct>>
+            +DebugLine3D line
+            +uint8_t material
+        }
+        class iso__game__debug__DebugTerrainVisibility["DebugTerrainVisibility"] {
+            -unordered_map#lt;Entity, bool#gt; m_originalVisibility
+            +Apply(World#amp; world, const DebugRenderState#42; state) void
+            -Hide(World#amp; world) void
+            -Restore(World#amp; world) void
+        }
+        class iso__game__debug__DebugTimeController["DebugTimeController"] {
+            +float kStepDelta$
+            +size_t kDefaultTimeScaleIndex$
+            +array#lt;float, 5#gt; kTimeScales$
+            -bool m_paused
+            -bool m_stepRequested
+            -size_t m_timeScaleIndex
+            +IsPaused() bool #123;const#125;
+            +SetPaused(bool paused) void
+            +TogglePaused() void
+            +RequestStep() void
+            +GetTimeScale() float #123;const#125;
+            +SetTimeScaleIndex(int index) void
+            +CycleTimeScale() void
+            +Reset() void
+            +SimulationDelta(float realDelta) float
+        }
+        class game__debug__DebugUiLayer["DebugUiLayer"] {
+            -DebugUiLayer#42; s_activeLayer$
+            -bool m_initialized
+            -DebugOverlay m_overlay
+            -DebugColliderRenderer m_colliderRenderer
+            +Initialize(HWND window, ID3D11Device#42; device, ID3D11DeviceContext#42; context) bool
+            +Shutdown() void
+            +BeginFrame() void
+            +ApplyPreRender(GameContext#amp; ctx, float realDeltaSeconds) void
+            +Render(GameContext#amp; ctx, DebugTimeController#amp; time) void
+            +IsPauseToggleRequested() bool #123;const#125;
+            +IsFrameStepRequested() bool #123;const#125;
+            +IsTimeScaleCycleRequested() bool #123;const#125;
+            +ProcessWindowMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam)$ LRESULT
+        }
+        class iso__game__debug__anonymous_namespace_DebugColliderRenderer_cpp___ProjectionContext["ProjectionContext"] {
+            <<struct>>
+            +XMMATRIX viewProjection
+            +ImVec2 displaySize
+        }
+        class game__debug__anonymous_namespace_DebugSceneNavigator_cpp___CleanSceneTransition["CleanSceneTransition"] {
+            -DebugSceneTarget m_target
+            -bool m_requested
+            +CleanSceneTransition(DebugSceneTarget target)
+            +virtual GetName() const char#42; #123;const#125;
+            +virtual OnEnter(GameContext#amp; ctx) void
+            +virtual OnUpdate(GameContext#amp; ctx) void
+        }
+    }
+    %% 他モジュール / 外部の参照ノード
+    class core__ProfilerFrameSnapshot["core::ProfilerFrameSnapshot"]
+    class core__Scene["core::Scene"]
+    class game__components__CollisionEvent["game::components::CollisionEvent"]
+    class game__components__GolfGameState["game::components::GolfGameState"]
+    class game__components__RigidBody["game::components::RigidBody"]
+    class game__components__ShotState["game::components::ShotState"]
+    class game__components__Transform["game::components::Transform"]
+    %% 関係
+    core__Scene <|-- game__debug__anonymous_namespace_DebugSceneNavigator_cpp___CleanSceneTransition
+    game__debug__DebugBallInspector *-- "1" game__debug__DebugBallPhysicsValues : m_physics
+    game__debug__DebugBallTelemetryHistory *-- "0..*" game__debug__DebugBallTelemetrySample : m_samples
+    game__debug__DebugBallTelemetryInspector *-- "1" game__debug__DebugBallTelemetryHistory : m_history
+    game__debug__DebugCheckpointInspector *-- "1" game__debug__DebugGameplayCheckpoint : m_checkpoint
+    game__debug__DebugColliderRenderer *-- "1" game__debug__DebugBallTrailHistory : m_ballTrail
+    game__debug__DebugCollisionHistory *-- "0..*" game__debug__DebugCollisionRecord : m_records
+    game__debug__DebugCollisionRecord *-- "1" game__components__CollisionEvent : event
+    game__debug__DebugFreeCamera *-- "1" game__debug__DebugFreeCameraPose : m_pose
+    game__debug__DebugGameplayCheckpoint *-- "1" game__components__GolfGameState : m_golf
+    game__debug__DebugGameplayCheckpoint *-- "1" game__components__RigidBody : m_body
+    game__debug__DebugGameplayCheckpoint *-- "1" game__components__ShotState : m_shot
+    game__debug__DebugGameplayCheckpoint *-- "1" game__components__Transform : m_transform
+    game__debug__DebugGameplaySnapshot *-- "1" game__debug__DebugBallPhysicsSnapshot : ball
+    game__debug__DebugGameplaySnapshot *-- "1" game__debug__DebugGolfStateSnapshot : golf
+    game__debug__DebugGameplaySnapshot *-- "1" game__debug__DebugShotStateSnapshot : shot
+    game__debug__DebugOverlay *-- "1" game__debug__DebugBallInspector : m_ballInspector
+    game__debug__DebugOverlay *-- "1" game__debug__DebugBallTelemetryInspector : m_ballTelemetryInspector
+    game__debug__DebugOverlay *-- "1" game__debug__DebugCheckpointInspector : m_checkpointInspector
+    game__debug__DebugOverlay *-- "1" game__debug__DebugColliderSettings : m_colliderSettings
+    game__debug__DebugOverlay *-- "1" game__debug__DebugCollisionBreakSettings : m_collisionBreak
+    game__debug__DebugOverlay *-- "1" game__debug__DebugCollisionHistory : m_collisionHistory
+    game__debug__DebugOverlay *-- "1" game__debug__DebugEntityInspector : m_entityInspector
+    game__debug__DebugOverlay *-- "1" game__debug__DebugFreeCamera : m_freeCamera
+    game__debug__DebugOverlay *-- "1" game__debug__DebugProfilerInspector : m_profilerInspector
+    game__debug__DebugProfilerHistory *-- "0..*" core__ProfilerFrameSnapshot : m_frames
+    game__debug__DebugProfilerInspector *-- "1" game__debug__DebugProfilerHistory : m_history
+    game__debug__DebugSlopeStatus *-- "1" game__debug__DebugSlopeEvaluation : evaluation
+    game__debug__DebugTerrainMaterialLine *-- "1" game__debug__DebugLine3D : line
+    game__debug__DebugUiLayer *-- "1" game__debug__DebugColliderRenderer : m_colliderRenderer
+    game__debug__DebugUiLayer *-- "1" game__debug__DebugOverlay : m_overlay
+    game__debug__DebugUiLayer o-- "0..1" game__debug__DebugUiLayer : s_activeLayer
+    game__debug__DebugSceneNavigator ..> game__debug__anonymous_namespace_DebugSceneNavigator_cpp___CleanSceneTransition : 生成
+    %% 孤立クラスを格子に並べるための配置専用の線 (themeCSS で非表示)
+    iso__game__debug__DebugTerrainVisibility .. iso__game__debug__DebugCupInStatus
+    iso__game__debug__DebugCupInStatus .. iso__game__debug__DebugEntitySnapshot
+    iso__game__debug__DebugEntitySnapshot .. iso__game__debug__anonymous_namespace_DebugColliderRenderer_cpp___ProjectionContext
+    iso__game__debug__DebugEntitySnapshot .. iso__game__debug__DebugRenderState
+    iso__game__debug__DebugEntitySnapshot .. iso__game__debug__DebugFreeCameraInput
+    iso__game__debug__DebugEntitySnapshot .. iso__game__debug__DebugRaycastState
+    iso__game__debug__anonymous_namespace_DebugColliderRenderer_cpp___ProjectionContext .. iso__game__debug__DebugBallTeleportResult
+    iso__game__debug__DebugRenderState .. iso__game__debug__DebugBallImpulseResult
+    iso__game__debug__DebugFreeCameraInput .. iso__game__debug__DebugSceneTarget
+    %% 配色
+    cssClass "iso__game__debug__DebugBallImpulseResult,game__debug__DebugBallInspector,game__debug__DebugBallPhysicsSnapshot,game__debug__DebugBallPhysicsValues,game__debug__DebugBallTelemetryHistory,game__debug__DebugBallTelemetryInspector,game__debug__DebugBallTelemetrySample,iso__game__debug__DebugBallTeleportResult,game__debug__DebugBallTrailHistory,game__debug__DebugCheckpointInspector,game__debug__DebugColliderRenderer,game__debug__DebugColliderSettings,game__debug__DebugCollisionBreakSettings,game__debug__DebugCollisionHistory,game__debug__DebugCollisionRecord,iso__game__debug__DebugCupInStatus,game__debug__DebugEntityInspector,iso__game__debug__DebugEntitySnapshot,game__debug__DebugFreeCamera,iso__game__debug__DebugFreeCameraInput,game__debug__DebugFreeCameraPose,game__debug__DebugGameplayCheckpoint,game__debug__DebugGameplaySnapshot,game__debug__DebugGolfStateSnapshot,game__debug__DebugLine3D,game__debug__DebugOverlay,game__debug__DebugProfilerHistory,game__debug__DebugProfilerInspector,iso__game__debug__DebugRaycastState,iso__game__debug__DebugRenderState,game__debug__DebugSceneNavigator,iso__game__debug__DebugSceneTarget,game__debug__DebugShotStateSnapshot,game__debug__DebugSlopeEvaluation,game__debug__DebugSlopeStatus,game__debug__DebugTerrainMaterialLine,iso__game__debug__DebugTerrainVisibility,iso__game__debug__DebugTimeController,game__debug__DebugUiLayer,iso__game__debug__anonymous_namespace_DebugColliderRenderer_cpp___ProjectionContext,game__debug__anonymous_namespace_DebugSceneNavigator_cpp___CleanSceneTransition" game_debug
+    cssClass "core__ProfilerFrameSnapshot,core__Scene,game__components__CollisionEvent,game__components__GolfGameState,game__components__RigidBody,game__components__ShotState,game__components__Transform" refnode
