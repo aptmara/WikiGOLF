@@ -59,6 +59,15 @@ endif()
 # テスト有効化
 enable_testing()
 
+# HTML の解析テストだけを作るときは、ここで終える。
+# 以降のターゲットは Windows の API を使うため、Linux ではコンパイルできない。
+option(WIKIGOLF_HTML_TESTS_ONLY "Build portable HTML tests without DirectX" OFF)
+if(WIKIGOLF_HTML_TESTS_ONLY)
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
+    include(cmake/WikiHtml.cmake)
+    return()
+endif()
+
 # 全ターゲットで共有する PCH (src/pch.h) を1度だけコンパイルするための専用ターゲット。
 # 個々のターゲットで target_precompile_headers(... PRIVATE src/pch.h) を呼ぶと
 # クリーンビルド時に同じ内容の PCH を何十回も再生成してしまうため、
@@ -168,7 +177,6 @@ if(NOT WIKIGOLF_STATIC_BUILD)
 endif()
 
 option(WIKIGOLF_HTML_COURSES "Render course articles with litehtml" ON)
-option(WIKIGOLF_HTML_TESTS_ONLY "Build portable HTML tests without DirectX" OFF)
 option(WIKIGOLF_DEBUG_TOOLS "Build the dedicated Dear ImGui debug tools" OFF)
 option(WIKIGOLF_PROFILING "Enable CPU/GPU profiling and report output" OFF)
 option(WIKIGOLF_DISABLE_LOGGING "Disable all runtime log output" OFF)
@@ -187,12 +195,9 @@ else()
     set(ASSIMP_LIBRARIES assimp-vc143-mt)
 endif()
 
-if(WIKIGOLF_HTML_COURSES OR WIKIGOLF_HTML_TESTS_ONLY)
+if(WIKIGOLF_HTML_COURSES)
     set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
     include(cmake/WikiHtml.cmake)
-endif()
-if(WIKIGOLF_HTML_TESTS_ONLY)
-    return()
 endif()
 
 # ソースファイルの収集
