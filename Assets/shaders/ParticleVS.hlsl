@@ -3,8 +3,6 @@
  * @brief パーティクル専用頂点シェーダー
  */
 
-#include "ParticleShapes.hlsli"
-
 cbuffer ConstantBuffer : register(b0) {
     matrix World_unused;
     matrix View;
@@ -21,8 +19,7 @@ cbuffer ConstantBuffer : register(b0) {
 struct InstanceData {
     matrix World; /**< ワールド行列 */
     float4 Color; /**< パーティクルカラー */
-    float4 Flags; /**< x,y: texture flags, z: shape mode, w: variant */
-    matrix PrevWorld; /**< 前フレームのワールド行列（BasicVSと共通のレイアウト。未使用） */
+    float4 Flags; /**< x: phase, y: amplitude, z,w: 未使用 */
 };
 
 /** @brief パーティクルインスタンスバッファ */
@@ -55,42 +52,42 @@ struct VS_OUTPUT {
 /**
  * @brief パーティクル頂点シェーダーメインエントリ
  * @param input 頂点入力情報
- * @return CPU側で設定した変換と透明度を保持した頂点出力
+ * @return オービット・パルス変形後の頂点出力
  */
 VS_OUTPUT main(VS_INPUT input) {
     VS_OUTPUT output;
     
     InstanceData inst = g_instances[input.instanceID];
     
-    float4 worldPos = mul(float4(input.position, 1.0f), inst.World);
+    float globalTime = LightDir.w;
+    float phase = inst.Flags.x;
+    float amplitude = inst.Flags.y;
+    
+    float orbit = (globalTime + phase) * (0.75f + amplitude * 0.45f);
+    float radius = 0.25f + 0.22f * amplitude;
+    
+    float3 offset = float3(0, 0, 0);
+    offset.x = cos(orbit) * radius;
+    offset.z = sin(orbit * 0.9f) * radius;
+    offset.y = 0.18f * sin(orbit * 1.7f);
+    
+    float pulse = 0.5f + 0.5f * sin((globalTime + phase) * 3.3f);
+    float scaleFactor = 0.75f + pulse * 0.55f;
+    
+    float3 localPos = input.position * scaleFactor;
+    
+    float4 worldPos = mul(float4(localPos, 1.0f), inst.World);
+    worldPos.xyz += offset;
     
     float4 viewPos = mul(worldPos, View);
-    if (inst.Flags.x > 0.5) {
-        float3 axisX = inst.World[0].xyz;
-        float3 axisY = inst.World[1].xyz;
-        float3 axisZ = inst.World[2].xyz;
-        float2 size = float2(length(axisX), max(length(axisY), length(axisZ)));
-        if (IsParticleShape(inst.Flags.z, kParticleShapeGrassBlade)) {
-            size.y = length(axisZ);
-        }
-        float roll = atan2(axisX.y, axisX.x);
-        float sn, cs;
-        sincos(roll, sn, cs);
-        float2 offset = input.position.xy * size;
-        offset = float2(offset.x * cs - offset.y * sn,
-                        offset.x * sn + offset.y * cs);
-        viewPos = mul(float4(inst.World[3].xyz, 1.0), View);
-        viewPos.xy += offset;
-    }
     output.position = mul(viewPos, Projection);
     
     output.normal = mul(input.normal, (float3x3)inst.World);
     output.texCoord = input.texCoord;
     
     output.color = input.color * inst.Color;
-    if (IsParticleShape(inst.Flags.z, kParticleShapeGroundRing)) {
-        output.color.a *= saturate(input.normal.y);
-    }
+    output.color.a = 0.16f + 0.26f * pulse * amplitude;
+    
     output.materialFlags = inst.Flags;
     
     return output;

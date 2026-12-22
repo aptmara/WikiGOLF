@@ -12,11 +12,11 @@
 
 namespace game::systems {
 
-struct TerrainData;
+class WikiTerrainSystem;
 
 /** @brief 傾斜可視化メッシュの生成パラメータ*/
 struct SlopeOverlayConfig {
-  float radius = 13.0f;        /**< ボール中心からの表示半径(m)*/
+  float radius = 9.0f;         /**< ボール中心からの表示半径(m)*/
   float cellSize = 0.5f;       /**< グリッドセル間隔(m)*/
   float sampleOffset = 0.35f;  /**< 勾配サンプリング用の隣接オフセット(m)*/
   float maxSlope = 0.12f;      /**< 色が最大(赤)になる傾斜(高さ差/水平距離)*/
@@ -41,17 +41,13 @@ public:
   };
 
   /**
-   * @brief 中心座標を基準に円形の傾斜可視化メッシュを構築します。
-   *        （内部的には正方形グリッドを生成し、各頂点のtexCoord.xに
-   *        中心からの正規化距離[0,1]を格納して、ピクセルシェーダー側で
-   *        円形にフェードアウトさせています。地形端ではグリッドを
-   *        有効範囲内へ切り詰めます）
-   * @param terrain 高さ取得に使う地形データ
+   * @brief 中心座標を基準に正方形グリッドの傾斜可視化メッシュを構築します。
+   * @param terrain 高さ取得に使う地形システム
    * @param center 表示範囲の中心（通常はボール位置）
    * @param config 生成設定
    * @return 構築済みの頂点・インデックス列
   */
-  static BuildResult Build(const TerrainData &terrain,
+  static BuildResult Build(const WikiTerrainSystem &terrain,
                            const DirectX::XMFLOAT3 &center,
                            const SlopeOverlayConfig &config);
 
@@ -63,7 +59,7 @@ private:
     float slope01 = 0.0f;                       /**< 正規化済みの傾斜強度[0,1]*/
   };
 
-  static SampledPoint SamplePoint(const TerrainData &terrain,
+  static SampledPoint SamplePoint(const WikiTerrainSystem &terrain,
                                   float worldX, float worldZ,
                                   const SlopeOverlayConfig &config);
 

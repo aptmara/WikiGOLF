@@ -12,7 +12,6 @@
 #include "../graphics/ObjLoader.h"
 #include <algorithm>
 #include <chrono>
-#include <cstdlib>
 #include <vector>
 
 namespace resources {
@@ -61,11 +60,150 @@ MeshHandle ResourceManager::LoadMesh(const std::string &path) {
   } else if (path == "builtin/cylinder_smooth") {
     mesh = graphics::MeshPrimitives::CreateCylinder(m_device.GetDevice(), 24);
     success = true;
-  } else if (path == "builtin/golf_cup") {
-    mesh = graphics::MeshPrimitives::CreateGolfCup(m_device.GetDevice());
-    success = true;
   } else if (path == "builtin/rock" || path == "rock") {
     mesh = graphics::MeshPrimitives::CreateRock(m_device.GetDevice());
+    success = true;
+  } else if (path == "builtin/grass_clump" || path == "grass_clump") {
+    mesh = graphics::MeshPrimitives::CreateGrassClump(m_device.GetDevice());
+    success = true;
+  } else if (path == "builtin/grass_patch" || path == "grass_patch") {
+    mesh = graphics::MeshPrimitives::CreateGrassPatch(m_device.GetDevice());
+    success = true;
+  } else if (path == "builtin/grass_patch_0") {
+    mesh = graphics::MeshPrimitives::CreateGrassPatch(m_device.GetDevice(), 0);
+    success = true;
+  } else if (path == "builtin/grass_patch_1") {
+    mesh = graphics::MeshPrimitives::CreateGrassPatch(m_device.GetDevice(), 1);
+    success = true;
+  } else if (path == "builtin/grass_patch_2") {
+    mesh = graphics::MeshPrimitives::CreateGrassPatch(m_device.GetDevice(), 2);
+    success = true;
+  } else if (path == "builtin/grass_patch_3") {
+    mesh = graphics::MeshPrimitives::CreateGrassPatch(m_device.GetDevice(), 3);
+    success = true;
+  } else if (path == "builtin/grass_patch_low_0") {
+    mesh = graphics::MeshPrimitives::CreateGrassPatch(m_device.GetDevice(), 0,
+                                                       6, 1);
+    success = true;
+  } else if (path == "builtin/grass_patch_low_1") {
+    mesh = graphics::MeshPrimitives::CreateGrassPatch(m_device.GetDevice(), 1,
+                                                       6, 1);
+    success = true;
+  } else if (path == "builtin/grass_patch_low_2") {
+    mesh = graphics::MeshPrimitives::CreateGrassPatch(m_device.GetDevice(), 2,
+                                                       6, 1);
+    success = true;
+  } else if (path == "builtin/grass_patch_low_3") {
+    mesh = graphics::MeshPrimitives::CreateGrassPatch(m_device.GetDevice(), 3,
+                                                       6, 1);
+    success = true;
+  } else if (path == "builtin/grass_patch_medium_0") {
+    mesh = graphics::MeshPrimitives::CreateGrassPatch(m_device.GetDevice(), 0,
+                                                       8, 1);
+    success = true;
+  } else if (path == "builtin/grass_patch_medium_1") {
+    mesh = graphics::MeshPrimitives::CreateGrassPatch(m_device.GetDevice(), 1,
+                                                       8, 1);
+    success = true;
+  } else if (path == "builtin/grass_patch_medium_2") {
+    mesh = graphics::MeshPrimitives::CreateGrassPatch(m_device.GetDevice(), 2,
+                                                       8, 1);
+    success = true;
+  } else if (path == "builtin/grass_patch_medium_3") {
+    mesh = graphics::MeshPrimitives::CreateGrassPatch(m_device.GetDevice(), 3,
+                                                       8, 1);
+    success = true;
+  } else if (path == "builtin/grass_patch_ultra_0") {
+    mesh = graphics::MeshPrimitives::CreateGrassPatch(m_device.GetDevice(), 0,
+                                                       12, 3);
+    success = true;
+  } else if (path == "builtin/grass_patch_ultra_1") {
+    mesh = graphics::MeshPrimitives::CreateGrassPatch(m_device.GetDevice(), 1,
+                                                       12, 3);
+    success = true;
+  } else if (path == "builtin/grass_patch_ultra_2") {
+    mesh = graphics::MeshPrimitives::CreateGrassPatch(m_device.GetDevice(), 2,
+                                                       12, 3);
+    success = true;
+  } else if (path == "builtin/grass_patch_ultra_3") {
+    mesh = graphics::MeshPrimitives::CreateGrassPatch(m_device.GetDevice(), 3,
+                                                       12, 3);
+    success = true;
+  } else if (path == "builtin/turf_patch_0") {
+    mesh = graphics::MeshPrimitives::CreateTurfPatch(m_device.GetDevice(), 0);
+    success = true;
+  } else if (path == "builtin/turf_patch_1") {
+    mesh = graphics::MeshPrimitives::CreateTurfPatch(m_device.GetDevice(), 1);
+    success = true;
+  } else if (path == "builtin/turf_patch_2") {
+    mesh = graphics::MeshPrimitives::CreateTurfPatch(m_device.GetDevice(), 2);
+    success = true;
+  } else if (path == "builtin/turf_patch_3") {
+    mesh = graphics::MeshPrimitives::CreateTurfPatch(m_device.GetDevice(), 3);
+    success = true;
+  } else if (path == "builtin/turf_patch_dense_0") {
+    mesh =
+        graphics::MeshPrimitives::CreateDenseTurfPatch(m_device.GetDevice(), 0);
+    success = true;
+  } else if (path == "builtin/turf_patch_dense_1") {
+    mesh =
+        graphics::MeshPrimitives::CreateDenseTurfPatch(m_device.GetDevice(), 1);
+    success = true;
+  } else if (path == "builtin/turf_patch_dense_2") {
+    mesh =
+        graphics::MeshPrimitives::CreateDenseTurfPatch(m_device.GetDevice(), 2);
+    success = true;
+  } else if (path == "builtin/turf_patch_dense_3") {
+    mesh =
+        graphics::MeshPrimitives::CreateDenseTurfPatch(m_device.GetDevice(), 3);
+    success = true;
+  } else if (path == "builtin/turf_patch_ultra_0") {
+    mesh = graphics::MeshPrimitives::CreateUltraDenseTurfPatch(
+        m_device.GetDevice(), 0);
+    success = true;
+  } else if (path == "builtin/turf_patch_ultra_1") {
+    mesh = graphics::MeshPrimitives::CreateUltraDenseTurfPatch(
+        m_device.GetDevice(), 1);
+    success = true;
+  } else if (path == "builtin/turf_patch_ultra_2") {
+    mesh = graphics::MeshPrimitives::CreateUltraDenseTurfPatch(
+        m_device.GetDevice(), 2);
+    success = true;
+  } else if (path == "builtin/turf_patch_ultra_3") {
+    mesh = graphics::MeshPrimitives::CreateUltraDenseTurfPatch(
+        m_device.GetDevice(), 3);
+    success = true;
+  } else if (path == "builtin/fairway_turf_patch_dense_0") {
+    mesh = graphics::MeshPrimitives::CreateDenseFairwayTurfPatch(
+        m_device.GetDevice(), 0);
+    success = true;
+  } else if (path == "builtin/fairway_turf_patch_dense_1") {
+    mesh = graphics::MeshPrimitives::CreateDenseFairwayTurfPatch(
+        m_device.GetDevice(), 1);
+    success = true;
+  } else if (path == "builtin/fairway_turf_patch_dense_2") {
+    mesh = graphics::MeshPrimitives::CreateDenseFairwayTurfPatch(
+        m_device.GetDevice(), 2);
+    success = true;
+  } else if (path == "builtin/fairway_turf_patch_dense_3") {
+    mesh = graphics::MeshPrimitives::CreateDenseFairwayTurfPatch(
+        m_device.GetDevice(), 3);
+    success = true;
+  } else if (path == "builtin/fairway_turf_patch_ultra_0") {
+    mesh = graphics::MeshPrimitives::CreateUltraDenseFairwayTurfPatch(
+        m_device.GetDevice(), 0);
+    success = true;
+  } else if (path == "builtin/fairway_turf_patch_ultra_1") {
+    mesh = graphics::MeshPrimitives::CreateUltraDenseFairwayTurfPatch(
+        m_device.GetDevice(), 1);
+    success = true;
+  } else if (path == "builtin/fairway_turf_patch_ultra_2") {
+    mesh = graphics::MeshPrimitives::CreateUltraDenseFairwayTurfPatch(
+        m_device.GetDevice(), 2);
+    success = true;
+  } else if (path == "builtin/fairway_turf_patch_ultra_3") {
+    mesh = graphics::MeshPrimitives::CreateUltraDenseFairwayTurfPatch(
+        m_device.GetDevice(), 3);
     success = true;
   } else if (path == "builtin/sand_crater" || path == "sand_crater") {
     mesh = graphics::MeshPrimitives::CreateSandCrater(m_device.GetDevice());
@@ -161,28 +299,6 @@ MeshHandle ResourceManager::CreateDynamicMesh(
   LOG_DEBUG("Resource", "Created dynamic mesh: {} ({} vertices)", name,
            vertices.size());
   return handle;
-}
-
-MeshHandle ResourceManager::CreateDynamicSkinnedMesh(
-    const std::vector<graphics::Vertex> &initialVertices,
-    const std::vector<uint32_t> &indices) {
-  graphics::Mesh mesh;
-  if (!mesh.CreateDynamic(m_device.GetDevice(), initialVertices, indices)) {
-    LOG_ERROR("Resource", "Failed to create dynamic skinned mesh");
-    return {};
-  }
-
-  return m_meshPool.Add(std::move(mesh));
-}
-
-void ResourceManager::ReleaseDynamicMesh(MeshHandle handle) {
-  if (!handle.IsValid() || handle.generation == 0) {
-    return;
-  }
-  std::erase_if(m_meshCache, [handle](const auto &entry) {
-    return entry.second == handle;
-  });
-  m_meshPool.Remove(handle);
 }
 
 MeshHandle ResourceManager::FindMesh(const std::string &name) const {

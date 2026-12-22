@@ -4,13 +4,12 @@
  * @brief UIボタンのマウスインタラクション処理
 */
 
-#include "../../ecs/EntitiesWith.h"
+#include "../../core/GameContext.h"
 #include "../../core/Input.h"
 #include "../../core/Logger.h"
-#include "../../core/Scene.h"
+#include "../../core/SceneManager.h"
 #include "../../ecs/World.h"
 #include "../components/UIButton.h"
-#include "../../graphics/TextRenderer.h"
 #include <functional>
 
 namespace game::systems {
@@ -26,26 +25,19 @@ public:
     m_callback = std::move(callback);
   }
 
-  /**
-   * @brief システム実行
-   * @param input マウスの状態（読むだけ）
-   * @param textRenderer 傾けて描いたボタンの判定に使う（なければ傾きを無視する）
-   * @param inputScene いまのシーン（読むだけ。なければ null）
-   * @param buttons 判定してホバー状態などを書き込むボタン
-   */
-  void operator()(const core::Input &input,
-                  const graphics::TextRenderer *textRenderer,
-                  const core::Scene *inputScene,
-                  ecs::EntitiesWith<components::UIButton> buttons) {
-    auto mousePos = input.GetMousePosition();
+  /** @brief システム実行*/
+  void operator()(core::GameContext &ctx) {
+    auto mousePos = ctx.input.GetMousePosition();
     float mx = static_cast<float>(mousePos.x);
     float my = static_cast<float>(mousePos.y);
-    bool lmbDown = input.GetMouseButton(0);
-    bool lmbPressed = input.GetMouseButtonDown(0);
+    bool lmbDown = ctx.input.GetMouseButton(0);
+    bool lmbPressed = ctx.input.GetMouseButtonDown(0);
+    const core::Scene *inputScene =
+        ctx.sceneManager ? ctx.sceneManager->Current() : nullptr;
     const bool blocksUnderlyingInput =
         inputScene && inputScene->BlocksUnderlyingInput();
 
-    buttons.Each(
+    ctx.world.Query<components::UIButton>().Each(
         [&](ecs::Entity entity, components::UIButton &btn) {
           if (blocksUnderlyingInput && !inputScene->OwnsEntity(entity)) {
             if (btn.state != components::ButtonState::Disabled) {
@@ -53,23 +45,11 @@ public:
             }
             return;
           }
-          if (!btn.visible || btn.state == components::ButtonState::Disabled) {
-            if (btn.state != components::ButtonState::Disabled) {
-              btn.state = components::ButtonState::Normal;
-            }
+          if (!btn.visible || btn.state == components::ButtonState::Disabled)
             return;
-          }
 
-          // 傾けて描いたボタンは、マウスの位置を傾ける前の平面へ戻して判定する
-          float px = mx, py = my;
-          if (btn.perspectiveGroup != 0 && textRenderer) {
-            if (const auto *group =
-                    textRenderer->FindPerspectiveGroup(btn.perspectiveGroup)) {
-              group->Unproject(mx, my, px, py);
-            }
-          }
-          bool inside = (px >= btn.x && px <= btn.x + btn.width &&
-                         py >= btn.y && py <= btn.y + btn.height);
+          bool inside = (mx >= btn.x && mx <= btn.x + btn.width &&
+                         my >= btn.y && my <= btn.y + btn.height);
 
           if (inside) {
             if (lmbDown) {

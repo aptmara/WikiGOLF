@@ -5,6 +5,7 @@
 
 #include "AudioSystem.h"
 #include "AudioSystemInternals.h"
+#include "../core/GameContext.h"
 #include "../core/Logger.h"
 #include "../resources/ResourceManager.h"
 #include "AudioClip.h"
@@ -19,8 +20,7 @@ namespace game::systems {
 
 AudioSystem::~AudioSystem() { Shutdown(); }
 
-bool AudioSystem::Initialize(resources::ResourceManager &resource) {
-  m_resource = &resource;
+bool AudioSystem::Initialize() {
   HRESULT hr;
 
   // COM初期化 (二重初期化はS_FALSEが返るだけで問題ない)
@@ -90,8 +90,8 @@ void AudioSystem::Shutdown() {
   m_xaudio2.Reset();
 }
 
-void AudioSystem::Update(float dt) {
-  dt = std::clamp(dt, 0.0f, 0.1f);
+void AudioSystem::Update(core::GameContext &ctx) {
+  const float dt = std::clamp(ctx.dt, 0.0f, 0.1f);
 
   // 終了したSEボイスを削除
   auto it = m_activeSEs.begin();
@@ -113,8 +113,6 @@ void AudioSystem::Update(float dt) {
       ++oneShotIt;
     }
   }
-
-  UpdateBgmDuck(dt);
 
   // 着地音ボイスの更新
   if (m_landingVoice) {

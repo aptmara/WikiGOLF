@@ -5,7 +5,6 @@
 
 #define NOMINMAX
 #include "ResultScene.h"
-#include "../../core/BuildEdition.h"
 #include "../../audio/AudioSystem.h"
 #include "../../core/GameContext.h"
 #include "../../core/Input.h"
@@ -24,10 +23,8 @@
 #include "../components/UIText.h"
 #include "../components/WikiComponents.h"
 #include "../systems/SkyboxRenderSystem.h"
-#include "../systems/PlayFabRules.h"
 #include "TitleScene.h"
 #include "WikiGolfScene.h"
-#include "../../core/ScreenConstants.h"
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -58,20 +55,11 @@ void ResultScene::CreateLuxuryUI(core::GameContext &ctx) {
       if (text == L"Play Again (R)") {
         buttonCenterX = 420.0f;
       }
-      if constexpr (core::kTrialBuild) {
-        // 体験版は「もう一度」が無いので、タイトルへ戻るボタンを中央に置く。
-        buttonCenterX = 640.0f;
-      }
       float btnX = buttonCenterX - btnW / 2.0f;
       if (btnId == "center")
         btnX = 640.0f - btnW / 2.0f;
 
       btn = UIButton::Create(text, btnId, btnX, y, btnW, 60.0f);
-      if (btnId == "route") {
-        btn.x = 480.0f;
-        btn.width = 320.0f;
-        btn.height = 48.0f;
-      }
       btn.textStyle = style;
       btn.textStyle.fontSize = 26.0f;
       btn.normalColor = {0.1f, 0.1f, 0.1f, 0.8f};
@@ -108,31 +96,25 @@ void ResultScene::CreateLuxuryUI(core::GameContext &ctx) {
   std::wstring grade = L"EXPLORER";
   DirectX::XMFLOAT4 gradeColor = {0.9f, 0.9f, 0.95f, 1.0f};
   int diff = m_data.shotCount - m_data.par;
-  // パーとの差をゴルフの呼び名に合わせる(ラウンド通算の打数とラウンドパー)。
   if (m_data.par > 0) {
-    if (m_data.shotCount == 1) {
-      grade = L"HOLE IN ONE";
-      gradeColor = {1.0f, 0.92f, 0.55f, 1.0f};
-    } else if (diff <= -3) {
+    if (diff <= -2) {
       grade = L"ALBATROSS";
       gradeColor = {1.0f, 0.92f, 0.55f, 1.0f};
-    } else if (diff == -2) {
+    } else if (diff <= -1) {
       grade = L"EAGLE";
       gradeColor = {1.0f, 0.8f, 0.8f, 1.0f};
-    } else if (diff == -1) {
+    }
+    else if (diff <= 0) {
       grade = L"BIRDIE";
       gradeColor = {0.7f, 1.0f, 0.7f, 1.0f};
-    } else if (diff == 0) {
-      grade = L"PAR";
+    } else if (diff <= 2) {
+      grade = L"PAR SAVE";
       gradeColor = {0.6f, 0.85f, 1.0f, 1.0f};
-    } else if (diff == 1) {
+    } else if (diff <= 5) {
       grade = L"BOGEY";
       gradeColor = {1.0f, 0.85f, 0.6f, 1.0f};
-    } else if (diff == 2) {
-      grade = L"DOUBLE BOGEY";
-      gradeColor = {1.0f, 0.75f, 0.6f, 1.0f};
     } else {
-      grade = L"+" + std::to_wstring(diff);
+      grade = L"KEEP SWINGING";
       gradeColor = {1.0f, 0.65f, 0.65f, 1.0f};
     }
   }
@@ -149,7 +131,7 @@ void ResultScene::CreateLuxuryUI(core::GameContext &ctx) {
   badge.style.outlineColor = {0.0f, 0.0f, 0.0f, 1.0f};
   badge.style.outlineWidth = 3.0f;
   badge.x = 0.0f;
-  badge.width = core::kVirtualScreenWidth;
+  badge.width = 1280.0f;
   badge.y = 220.0f;
   badge.visible = true;
   badge.layer = 11;
@@ -173,84 +155,38 @@ void ResultScene::CreateLuxuryUI(core::GameContext &ctx) {
   subStyle.align = graphics::TextAlign::Center;
   addUI(L"Target: " + core::ToWString(m_data.targetPage), 290.0f, subStyle);
 
+  // 移動経路履歴を文字列に合成します。
+  std::wstring routeStr = L"Route: ";
   size_t hops = 0;
   if (!m_data.pathHistory.empty()) {
     hops = m_data.pathHistory.size() - 1;
   }
+  size_t start = 0;
+  if (m_data.pathHistory.size() > 4) {
+    start = m_data.pathHistory.size() - 4;
+  }
+  if (m_data.pathHistory.size() > 4)
+    routeStr += L"... ";
+  for (size_t i = start; i < m_data.pathHistory.size(); ++i) {
+    if (i != start)
+      routeStr += L" > ";
+    routeStr += core::ToWString(m_data.pathHistory[i]);
+  }
 
   // スコア統計値テキストを追加します。
   statStyle.align = graphics::TextAlign::Center;
-  std::wstring stats = L"Shots: " + std::to_wstring(m_data.shotCount);
-  if (m_data.par > 0) {
-    stats += L" (Par " + std::to_wstring(m_data.par) + L")";
-  }
-  stats += L"  |  Hops: " + std::to_wstring(hops);
-  if (m_data.isDailyChallenge) {
-    stats += L"  |  Time: " +
-             game::systems::FormatClearTime(m_data.clearTimeMs);
-  }
+  std::wstring stats = L"Shots: " + std::to_wstring(m_data.shotCount) + L"  |  Hops: " + std::to_wstring(hops);
   addUI(stats, 340.0f, statStyle);
-
-  if constexpr (!core::kTrialBuild) {
-    if (m_data.isDailyChallenge) {
-      m_rankingStatusEntity = CreateEntity(ctx.world);
-      auto &rankingStatus =
-          ctx.world.Add<components::UIText>(m_rankingStatusEntity);
-      switch (m_data.dailyPracticeReason) {
-      case game::systems::DailyPracticeReason::None:
-        rankingStatus.text = L"オンラインランキングへ送信中...";
-        break;
-      case game::systems::DailyPracticeReason::AlreadyPlayedToday:
-        rankingStatus.text =
-            L"今日の2回目以降は練習です。ランキングには送信しません";
-        break;
-      case game::systems::DailyPracticeReason::SafeMode:
-        rankingStatus.text =
-            L"セーフモード中は条件が違うため、ランキングには送信しません";
-        break;
-      case game::systems::DailyPracticeReason::UnknownDate:
-        rankingStatus.text =
-            L"日付を確認できなかったため、ランキングには送信しません";
-        break;
-      }
-      rankingStatus.x = 0.0f;
-      rankingStatus.y = 445.0f;
-      rankingStatus.width = core::kVirtualScreenWidth;
-      rankingStatus.height = 30.0f;
-      rankingStatus.style = statStyle;
-      rankingStatus.style.fontSize = 18.0f;
-      rankingStatus.style.align = graphics::TextAlign::Center;
-      rankingStatus.visible = true;
-      rankingStatus.layer = 10;
-    }
-  }
 
   // 遷移経路文字列のテキストを追加します。日本語の記事名を含むため丸ゴシックにする。
   auto routeStyle = statStyle;
   routeStyle.fontFamily = "Kiwi Maru Medium";
   routeStyle.align = graphics::TextAlign::Center;
   routeStyle.fontSize = 22.0f;
-  routeStyle.fontSize = 24.0f;
-  routeStyle.color = {1.0f, 0.9f, 0.55f, 1.0f};
-  addUI(L"最短記事を見る", 388.0f, routeStyle, true, "route");
-
-  auto attributionStyle = routeStyle;
-  attributionStyle.fontSize = 15.0f;
-  addUI(L"記事本文: Wikipedia (CC BY-SA 4.0)。レイアウト変更や一部省略をしています。",
-        630.0f, attributionStyle);
+  addUI(routeStr, 390.0f, routeStyle);
 
   // 操作ボタンを追加します。
-  if constexpr (core::kTrialBuild) {
-    // 体験版はチュートリアル後の1プレイで終了する。
-    auto trialStyle = statStyle;
-    trialStyle.fontFamily = "Kiwi Maru Medium";
-    trialStyle.align = graphics::TextAlign::Center;
-    trialStyle.color = {1.0f, 0.9f, 0.3f, 1.0f};
-    addUI(L"体験版はここまでです。遊んでいただきありがとうございました！",
-          490.0f, trialStyle);
-  } else {
-    addUI(L"Play Again (R)", 550.0f, btnStyle, true, "retry");
-  }
+  addUI(L"Play Again (R)", 550.0f, btnStyle, true, "retry");
   addUI(L"Title Screen", 550.0f, btnStyle, true, "title");
 }
 

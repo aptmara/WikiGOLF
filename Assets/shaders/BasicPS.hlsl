@@ -13,21 +13,6 @@ cbuffer ConstantBuffer : register(b0) {
     matrix Projection_unused;
     float4 MaterialColor_unused;
     float4 MaterialFlags_unused;
-    float4 LightDir;
-    float4 CameraPos;
-    matrix ShadowViewProjection;
-    float4 ShadowParams;
-};
-
-#include "ShadowSampling.hlsli"
-#include "GolfCupClip.hlsli"
-#include "TemporalVelocity.hlsli"
-
-static const float kDither4x4[16] = {
-    1.0f / 32.0f, 17.0f / 32.0f, 5.0f / 32.0f, 21.0f / 32.0f,
-    25.0f / 32.0f, 9.0f / 32.0f, 29.0f / 32.0f, 13.0f / 32.0f,
-    7.0f / 32.0f, 23.0f / 32.0f, 3.0f / 32.0f, 19.0f / 32.0f,
-    31.0f / 32.0f, 15.0f / 32.0f, 27.0f / 32.0f, 11.0f / 32.0f
 };
 
 /**
@@ -87,24 +72,14 @@ struct PS_INPUT {
     float3 bitangent : BINORMAL;     /**< ワールド従法線 */
     float2 worldXZ : TEXCOORD1;      /**< ワールドXZ座標 */
     float4 materialFlags : TEXCOORD4;/**< マテリアルフラグ */
-    float4 shadowPosition : TEXCOORD5;/**< 光源空間座標 */
-    float3 worldPosition : TEXCOORD6;/**< ワールド座標 */
-    float cupClip : TEXCOORD7;       /**< 1ならカップ開口部をくり抜く */
-    float ditherFade : TEXCOORD8;    /**< ドット状フェードの描画率 */
-    float4 prevClip : TEXCOORD9;     /**< 前フレームのクリップ座標 */
 };
 
 /**
  * @brief 基本ピクセルシェーダーメインエントリ
  * @param input ピクセル入力情報
- * @return 陰影計算済みピクセルカラーと速度
+ * @return 陰影計算済みピクセルカラー
  */
-SceneOutput main(PS_INPUT input) {
-    // 地表を覆う記事オーバーレイはカップの開口部を描かない
-    if (input.cupClip > 0.5f) {
-        ClipGolfCupOpening(input.worldPosition);
-    }
-
+float4 main(PS_INPUT input) : SV_TARGET {
     float hasDiffuse = input.materialFlags.x;
     float hasNormalMap = input.materialFlags.y;
 
@@ -124,10 +99,6 @@ SceneOutput main(PS_INPUT input) {
         baseColor.rgb *= texColor.rgb;
         baseColor.a *= texColor.a;
     }
-
-    uint2 ditherCoord = uint2(input.position.xy) & 3;
-    float ditherThreshold = kDither4x4[ditherCoord.y * 4 + ditherCoord.x];
-    clip(input.ditherFade - ditherThreshold);
 
     // アルファテスト（地形用はほぼ不透明なので緩めのスレッショルド）
     clip(baseColor.a - 0.02f);
@@ -174,14 +145,11 @@ SceneOutput main(PS_INPUT input) {
     }
 
     // シンプルなディレクショナルライティング
-    float3 lightDir = normalize(LightDir.xyz);
+    float3 lightDir = normalize(float3(0.5f, -1.0f, 0.5f));
     
     float diffuse = max(dot(normal, -lightDir), 0.0f);
     float ambient = 0.3f;
-    float shadow = SampleShadow(input.shadowPosition, normal, lightDir,
-                                ShadowParams.x);
-    float lighting = saturate(diffuse * shadow + ambient);
+    float lighting = saturate(diffuse + ambient);
     
-    return MakeSceneOutput(float4(baseColor.rgb * lighting, baseColor.a),
-                           EncodeVelocity(input.position, input.prevClip));
+    return float4(baseColor.rgb * lighting, baseColor.a);
 }

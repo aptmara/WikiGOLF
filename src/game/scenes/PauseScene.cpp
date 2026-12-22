@@ -10,8 +10,6 @@
 #include "../components/UIButton.h"
 #include "../components/UIText.h"
 #include "TitleScene.h"
-#include "../utils/SoundCues.h"
-#include "../../core/ScreenConstants.h"
 
 namespace game::scenes {
 
@@ -22,10 +20,9 @@ constexpr float kButtonWidth = 300.0f;
 constexpr float kButtonHeight = 56.0f;
 } // namespace
 
-PauseScene::PauseScene(bool canReturnToPreviousPage, int returnPenalty,
+PauseScene::PauseScene(bool canReturnToPreviousPage,
                        ActionCallback returnToPreviousPage)
     : m_canReturnToPreviousPage(canReturnToPreviousPage),
-      m_returnPenalty(returnPenalty),
       m_returnToPreviousPage(std::move(returnToPreviousPage)) {}
 
 void PauseScene::OnEnter(core::GameContext& ctx) {
@@ -34,8 +31,8 @@ void PauseScene::OnEnter(core::GameContext& ctx) {
   overlay.text = L"";
   overlay.x = 0.0f;
   overlay.y = 0.0f;
-  overlay.width = core::kVirtualScreenWidth;
-  overlay.height = core::kVirtualScreenHeight;
+  overlay.width = 1280.0f;
+  overlay.height = 720.0f;
   overlay.style.bgColor = {0.02f, 0.03f, 0.06f, 0.68f};
   overlay.visible = true;
   overlay.layer = static_cast<int>(kOverlayLayer);
@@ -71,16 +68,8 @@ void PauseScene::OnEnter(core::GameContext& ctx) {
 
   auto helpEntity = CreateEntity(ctx.world);
   auto& help = ctx.world.Add<components::UIText>(helpEntity);
-  // 戻るときの罰打を先に見せる(ゴールへ届かない行き止まりの記事からは無償)。
-  // 1行に収まるよう、罰打の有無を付けるときは「戻る」を省く。
-  std::wstring backLine = L"Backspace: 前のページへ戻る";
-  if (m_canReturnToPreviousPage) {
-    backLine = L"Backspace: 前のページへ";
-    backLine += m_returnPenalty > 0
-                    ? L"（" + std::to_wstring(m_returnPenalty) + L"打罰）"
-                    : std::wstring(L"（罰打なし）");
-  }
-  help.text = L"ESC: 再開\n" + backLine + L"\nM: マップ中は先にマップを閉じます";
+  help.text =
+      L"ESC: 再開\nBackspace: 前のページへ戻る\nM: マップ中は先にマップを閉じます";
   help.x = 440.0f;
   help.y = 220.0f;
   help.width = 400.0f;
@@ -99,9 +88,15 @@ void PauseScene::OnEnter(core::GameContext& ctx) {
 }
 
 void PauseScene::OnUpdate(core::GameContext& ctx) {
+  if (!ctx.sceneManager) {
+    return;
+  }
+
   if (ctx.input.GetKeyDown(VK_ESCAPE)) {
-    ctx.audio.PlaySE("se_cancel.mp3", game::sound_volume::kCancel);
-    ctx.sceneSwitch.PopScene();
+    if (ctx.audio) {
+      ctx.audio->PlaySE(ctx, "se_cancel.mp3", 0.45f);
+    }
+    ctx.sceneManager->PopScene();
     return;
   }
 
@@ -109,8 +104,10 @@ void PauseScene::OnUpdate(core::GameContext& ctx) {
     if (m_returnToPreviousPage) {
       m_returnToPreviousPage(ctx);
     }
-    ctx.audio.PlaySE("se_warp.mp3", game::sound_volume::kWarp);
-    ctx.sceneSwitch.PopScene();
+    if (ctx.audio) {
+      ctx.audio->PlaySE(ctx, "se_warp.mp3", 0.75f);
+    }
+    ctx.sceneManager->PopScene();
     return;
   }
 
@@ -122,8 +119,10 @@ void PauseScene::OnUpdate(core::GameContext& ctx) {
         }
 
         if (button.action == "resume") {
-          ctx.audio.PlaySE("se_cancel.mp3", game::sound_volume::kCancel);
-          ctx.sceneSwitch.PopScene();
+          if (ctx.audio) {
+            ctx.audio->PlaySE(ctx, "se_cancel.mp3", 0.45f);
+          }
+          ctx.sceneManager->PopScene();
           return;
         }
 
@@ -131,14 +130,18 @@ void PauseScene::OnUpdate(core::GameContext& ctx) {
           if (m_returnToPreviousPage) {
             m_returnToPreviousPage(ctx);
           }
-          ctx.audio.PlaySE("se_warp.mp3", game::sound_volume::kWarp);
-          ctx.sceneSwitch.PopScene();
+          if (ctx.audio) {
+            ctx.audio->PlaySE(ctx, "se_warp.mp3", 0.75f);
+          }
+          ctx.sceneManager->PopScene();
           return;
         }
 
         if (button.action == "goto_title") {
-          ctx.audio.PlaySE("se_cancel.mp3", game::sound_volume::kCancelToTitle);
-          ctx.sceneSwitch.ResetToScene(std::make_unique<TitleScene>(TitleScene::Entry::ReturnToMenu));
+          if (ctx.audio) {
+            ctx.audio->PlaySE(ctx, "se_cancel.mp3", 0.55f);
+          }
+          ctx.sceneManager->ResetToScene(std::make_unique<TitleScene>());
         }
       });
 }

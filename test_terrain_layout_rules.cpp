@@ -20,13 +20,13 @@ int main() {
     CHECK(minimum.x == 96 && minimum.z == 96,
           "小さいフィールドの解像度を下限へ制限する");
 
-    const auto maximum = TerrainLayoutRules::CalculateResolution(1000.0f, 5000.0f);
-    CHECK(maximum.x == 160 && maximum.z == 2048,
+    const auto maximum = TerrainLayoutRules::CalculateResolution(1000.0f, 1000.0f);
+    CHECK(maximum.x == 160 && maximum.z == 320,
           "大きいフィールドの解像度を軸ごとの上限へ制限する");
 
-    CHECK(TerrainLayoutRules::DetermineBiome({"科学技術"}, "記事") == game::systems::Biome::Ice,
+    CHECK(TerrainLayoutRules::DetermineBiome({"科学技術"}, "記事") == 2,
           "科学カテゴリをバイオーム2へ分類する");
-    CHECK(TerrainLayoutRules::DetermineBiome({"歴史"}, "記事") == game::systems::Biome::Desert,
+    CHECK(TerrainLayoutRules::DetermineBiome({"歴史"}, "記事") == 1,
           "歴史カテゴリをバイオーム1へ分類する");
 
     game::systems::TerrainData data;
@@ -44,8 +44,6 @@ int main() {
     std::vector<graphics::Vertex> source(16);
     source[0].position.y = 1.0f;
     source[15].position.y = 9.0f;
-    source[0].color = {0.32f, 0.58f, 0.41f,
-                       (5.0f + 0.5f) / 255.0f};
     std::vector<std::uint32_t> indices;
     const auto grid = TerrainLayoutRules::BuildMinimapTerrainGrid(
         source, 4, 4, indices);
@@ -53,11 +51,6 @@ int main() {
           "ミニマップ用グリッドの頂点数と三角形数を保つ");
     CHECK(grid.front().normal.y == 1.0f && grid.front().tangent.x == 1.0f,
           "ミニマップ頂点へ既定の法線と接線を設定する");
-    CHECK(std::fabs(grid.front().color.x - 0.32f) < 0.0001f &&
-              std::fabs(grid.front().color.y - 0.58f) < 0.0001f &&
-              std::fabs(grid.front().color.z - 0.41f) < 0.0001f &&
-              std::fabs(grid.front().color.w - 1.0f) < 0.0001f,
-          "ミニマップ頂点で補間済みの材質色を保持する");
 
     const auto quad = TerrainLayoutRules::BuildMinimapOverlayQuad(
         20.0f, 5.0f, -5.0f, 3.0f, indices);
@@ -83,15 +76,12 @@ int main() {
                         60.0f) < 0.0001f,
           "壁の内側面をフィールド外周へ一致させる");
     CHECK(std::fabs(walls[0].scale.x - 6.0f) < 0.0001f &&
-              std::fabs(walls[0].scale.y - 300.0f) < 0.0001f &&
+              std::fabs(walls[0].scale.y - 100.0f) < 0.0001f &&
               std::fabs(walls[0].scale.z - 120.0f) < 0.0001f &&
               std::fabs(walls[2].scale.x - 80.0f) < 0.0001f &&
-              std::fabs(walls[2].scale.y - 300.0f) < 0.0001f &&
+              std::fabs(walls[2].scale.y - 100.0f) < 0.0001f &&
               std::fabs(walls[2].scale.z - 6.0f) < 0.0001f,
           "壁の表示寸法をコライダー寸法と一致させる");
-    CHECK(walls[0].position.y - walls[0].scale.y * 0.5f < -50.0f &&
-              walls[0].position.y + walls[0].scale.y * 0.5f > 150.0f,
-          "谷や山の標高でもボールが壁の上下から抜けない");
 
     graphics::ImageRegion image;
     image.x = 100.0f;

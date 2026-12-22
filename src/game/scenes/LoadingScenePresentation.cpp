@@ -57,9 +57,9 @@ void LoadingScene::UpdateFade(core::GameContext &ctx, float dt) {
     m_loadedData.reset();
 
     // 次のシーンへ遷移
-    if (m_nextSceneFactory) {
+    if (ctx.sceneManager && m_nextSceneFactory) {
       LOG_INFO("LoadingScene", "Explosion finished, switching scene");
-      ctx.sceneSwitch.ChangeScene(m_nextSceneFactory());
+      ctx.sceneManager->ChangeScene(m_nextSceneFactory());
     }
   }
 }
@@ -148,7 +148,7 @@ void LoadingScene::UpdateUI(core::GameContext &ctx) {
     progress->text = L"LOADING " + std::to_wstring(percent) + L"%" + dots;
   }
 
-  m_tipTimer += ctx.frame.dt;
+  m_tipTimer += ctx.dt;
   if (m_tipTimer > 2.8f) {
     m_tipTimer = 0.0f;
     m_tipIndex = (m_tipIndex + 1) % tips.size();
@@ -162,7 +162,7 @@ void LoadingScene::UpdateUI(core::GameContext &ctx) {
     caption->text = tips[m_tipIndex];
   }
 
-  m_logTimer += ctx.frame.dt;
+  m_logTimer += ctx.dt;
   if (m_logTimer > 1.5f) {
     LOG_INFO("LoadingScene",
              "phase={} progress={}%, spawned={}/{} settled={} moving={} "

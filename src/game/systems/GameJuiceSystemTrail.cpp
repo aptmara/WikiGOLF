@@ -5,8 +5,8 @@
 
 #include "GameJuiceSystem.h"
 #include "GameJuiceVisualRules.h"
-#include "ParticleShapes.h"
 #include "../utils/GameplayPhysicsConstants.h"
+#include "../../core/GameContext.h"
 #include "../../core/Logger.h"
 #include "../../ecs/World.h"
 #include "../components/Camera.h"
@@ -28,61 +28,71 @@ using namespace DirectX;
 using namespace game::components;
 using namespace juice_detail;
 
-void GameJuiceSystem::CreateTrailEntities(ecs::World &world,
-                                         resources::ResourceManager &resource) {
+void GameJuiceSystem::CreateTrailEntities(core::GameContext &ctx) {
   m_trailEntities.clear();
-  m_trailCoreEntities.clear();
   m_trailPositions.clear();
   m_trailBaseColors.clear();
   m_trailPositions.resize(kTrailCount, {0, -100, 0}); // 画面外で初期化
   m_trailBaseColors.resize(kTrailCount);
 
   for (int i = 0; i < kTrailCount; ++i) {
-    auto e = m_entityOwner.Create(world);
+    auto e = m_entityOwner.Create(ctx.world);
 
-    auto &t = world.Add<Transform>(e);
+    auto &t = ctx.world.Add<Transform>(e);
     t.position = {0, -100, 0};     // 画面外
-    t.scale = {0.08f, 0.08f, 0.08f};
+    t.scale = {0.08f, 0.08f, 0.08f}; // 大きめ
 
-    auto &mr = world.Add<MeshRenderer>(e);
-    mr.mesh = resource.LoadMesh("builtin/quad");
-    mr.shader = resource.LoadShader("Trail", L"Assets/shaders/TrailVS.hlsl",
-                                    L"Assets/shaders/ParticlePS.hlsl");
+    auto &mr = ctx.world.Add<MeshRenderer>(e);
+    mr.mesh = ctx.resource.LoadMesh("builtin/sphere");
+    mr.shader = ctx.resource.LoadShader("Trail", L"shaders/TrailVS.hlsl",
+                                        L"shaders/ParticlePS.hlsl");
     mr.isTransparent = true;
-    mr.blendMode = BlendMode::Add;
-    mr.customFlags = {game::particle::shape::kTrail, game::particle::variant::kDefault, 0.0f, 0.0f};
 
-    // 白い先端からシアン、青紫へ移る一本の彗星状トレイル。
-    float ratio = static_cast<float>(i) / static_cast<float>(kTrailCount - 1);
-    const float middleBlend = std::clamp(ratio * 2.0f, 0.0f, 1.0f);
-    const float tailBlend = std::clamp((ratio - 0.48f) * 1.92f, 0.0f, 1.0f);
-    float r = 1.45f + (0.22f - 1.45f) * middleBlend;
-    float g = 1.58f + (1.22f - 1.58f) * middleBlend;
-    float b = 1.62f + (1.72f - 1.62f) * middleBlend;
-    r += (0.50f - r) * tailBlend;
-    g += (0.36f - g) * tailBlend;
-    b += (1.45f - b) * tailBlend;
-    const float alpha = 1.0f * std::pow(1.0f - ratio, 0.66f);
-    mr.color = {r * 1.18f, g * 1.18f, b * 1.18f, alpha};
+    // 虹色グラデーション（派手に）
+    float ratio = (float)i / (float)(kTrailCount - 1);
+    float hue = ratio * 360.0f; // 0-360度
+    float h = hue / 60.0f;
+    int hi = (int)h % 6;
+    float f = h - (int)h;
+    float r, g, b;
+    switch (hi) {
+    case 0:
+      r = 1.0f;
+      g = f;
+      b = 0.0f;
+      break;
+    case 1:
+      r = 1.0f - f;
+      g = 1.0f;
+      b = 0.0f;
+      break;
+    case 2:
+      r = 0.0f;
+      g = 1.0f;
+      b = f;
+      break;
+    case 3:
+      r = 0.0f;
+      g = 1.0f - f;
+      b = 1.0f;
+      break;
+    case 4:
+      r = f;
+      g = 0.0f;
+      b = 1.0f;
+      break;
+    default:
+      r = 1.0f;
+      g = 0.0f;
+      b = 1.0f - f;
+      break;
+    }
+    float alpha = 0.95f * (1.0f - ratio * 0.6f);
+    mr.color = {r * 1.5f, g * 1.5f, b * 1.5f, alpha}; // 発光感
     m_trailBaseColors[i] = mr.color;
     mr.isVisible = false;
 
     m_trailEntities.push_back(e);
-
-    auto coreEntity = m_entityOwner.Create(world);
-    auto &coreTransform = world.Add<Transform>(coreEntity);
-    coreTransform.position = {0, -100, 0};
-    coreTransform.scale = {0.03f, 0.03f, 0.03f};
-
-    auto &coreRenderer = world.Add<MeshRenderer>(coreEntity);
-    coreRenderer.mesh = mr.mesh;
-    coreRenderer.shader = mr.shader;
-    coreRenderer.customFlags = mr.customFlags;
-    coreRenderer.isTransparent = true;
-    coreRenderer.blendMode = BlendMode::Add;
-    coreRenderer.color = {1.8f, 1.75f, 1.45f, 0.0f};
-    coreRenderer.isVisible = false;
-    m_trailCoreEntities.push_back(coreEntity);
   }
 
   m_trailWriteIndex = 0;
@@ -93,68 +103,43 @@ void GameJuiceSystem::ResetTrail() {
   m_trailWriteIndex = 0;
   m_trailUpdateTimer = 0.0f;
   m_hasLastTrailTargetPosition = false;
-  m_cupApproachTrailTimer = 0.0f;
   for (auto &pos : m_trailPositions) {
     pos = {0, -100, 0};
   }
 }
 
-void GameJuiceSystem::TriggerCupApproachTrail(float duration) {
-  m_cupApproachTrailTimer = std::max(m_cupApproachTrailTimer, duration);
-}
+void GameJuiceSystem::UpdateTrail(core::GameContext &ctx,
+                                  ecs::Entity targetEntity) {
+  if (!ctx.world.IsAlive(targetEntity))
+    return;
 
-void GameJuiceSystem::UpdateTrail(float dt, ecs::Entity targetEntity,
-                                  JuiceParticles particles, JuiceBall ball,
-                                  const GolfGameState *gameState) {
-  auto *targetT = ball.Get<Transform>(targetEntity);
+  auto *targetT = ctx.world.Get<Transform>(targetEntity);
   if (!targetT)
     return;
 
   const float effectDt =
-      std::min(dt, game::physics::kMaxSimulationDeltaTime);
-  const bool cupApproachTrail = m_cupApproachTrailTimer > 0.0f;
-  m_cupApproachTrailTimer =
-      std::max(0.0f, m_cupApproachTrailTimer - dt);
+      std::min(ctx.dt, game::physics::kMaxSimulationDeltaTime);
   if (!m_hasLastTrailTargetPosition) {
     m_lastTrailTargetPosition = targetT->position;
     m_hasLastTrailTargetPosition = true;
   }
 
-  // 飛行中だけ、全ショット共通のトレイルを表示する。
-  auto *rb = ball.Get<components::RigidBody>(targetEntity);
+  // ボールが動いているかチェック
+  auto *rb = ctx.world.Get<components::RigidBody>(targetEntity);
   bool isMoving = false;
   if (rb) {
     float speed = std::sqrt(rb->velocity.x * rb->velocity.x +
                             rb->velocity.y * rb->velocity.y +
                             rb->velocity.z * rb->velocity.z);
-    float minimumTrailSpeed = 0.5f;
-    if (cupApproachTrail) {
-      minimumTrailSpeed = 0.025f;
-    }
-    isMoving = speed > minimumTrailSpeed;
+    isMoving = speed > 0.5f;
   }
 
-  const bool isAirborne = !gameState || !gameState->isBallGrounded;
-  if (!isMoving || (!isAirborne && !cupApproachTrail)) {
-    if (!isAirborne && !cupApproachTrail) {
-      for (auto &position : m_trailPositions) {
-        position = targetT->position;
-      }
-      m_trailWriteIndex = 0;
-    }
+  // 動いていない場合はトレイルを非表示
+  if (!isMoving) {
     for (auto e : m_trailEntities) {
-      auto *mr = particles.Get<MeshRenderer>(e);
+      auto *mr = ctx.world.Get<MeshRenderer>(e);
       if (mr) {
-        mr->color.w *= std::exp(-12.0f * effectDt);
-        if (mr->color.w < 0.02f) {
-          mr->isVisible = false;
-        }
-      }
-    }
-    for (auto e : m_trailCoreEntities) {
-      auto *mr = particles.Get<MeshRenderer>(e);
-      if (mr) {
-        mr->color.w *= std::exp(-17.0f * effectDt);
+        mr->color.w *= 0.85f;
         if (mr->color.w < 0.02f) {
           mr->isVisible = false;
         }
@@ -169,6 +154,12 @@ void GameJuiceSystem::UpdateTrail(float dt, ecs::Entity targetEntity,
       std::sqrt(rb->velocity.x * rb->velocity.x + rb->velocity.y * rb->velocity.y +
                 rb->velocity.z * rb->velocity.z);
   float speedNormalized = std::clamp(speed / 35.0f, 0.0f, 1.0f);
+  auto *shotState = ctx.world.GetGlobal<components::ShotState>();
+  components::ShotJudgement judgement = components::ShotJudgement::None;
+  if (shotState) {
+    judgement = shotState->judgement;
+  }
+
   const float moveX = targetT->position.x - m_lastTrailTargetPosition.x;
   const float moveY = targetT->position.y - m_lastTrailTargetPosition.y;
   const float moveZ = targetT->position.z - m_lastTrailTargetPosition.z;
@@ -178,20 +169,14 @@ void GameJuiceSystem::UpdateTrail(float dt, ecs::Entity targetEntity,
   if (effectDt > 0.0f) {
     measuredSpeed = frameDistance / effectDt;
   }
-  float updateInterval = kTrailUpdateInterval;
-  float maxSpacing = kTrailMaxSpacing;
-  if (cupApproachTrail) {
-    updateInterval = 0.012f;
-    maxSpacing = 0.04f;
-  }
-  float spatialInterval = updateInterval;
+  float spatialInterval = kTrailUpdateInterval;
   if (measuredSpeed > 0.001f) {
-    spatialInterval = maxSpacing / measuredSpeed;
+    spatialInterval = kTrailMaxSpacing / measuredSpeed;
   }
   const float sampleInterval =
-      std::clamp(std::min(updateInterval, spatialInterval),
+      std::clamp(std::min(kTrailUpdateInterval, spatialInterval),
                  effectDt / static_cast<float>(kTrailCount),
-                 updateInterval);
+                 kTrailUpdateInterval);
 
   // フレーム内の移動区間を補間し、描画FPSと速度に依存しない密度で位置を記録する。
   const float elapsedBeforeFrame =
@@ -226,76 +211,39 @@ void GameJuiceSystem::UpdateTrail(float dt, ecs::Entity targetEntity,
     if (i == 0) {
       pos = targetT->position;
     }
-    const int olderHistoryIndex =
-        (m_trailWriteIndex - i - 1 + kTrailCount) % kTrailCount;
-    const DirectX::XMFLOAT3 olderPos = m_trailPositions[olderHistoryIndex];
 
     auto e = m_trailEntities[i];
-    auto *t = particles.Get<Transform>(e);
-    auto *mr = particles.Get<MeshRenderer>(e);
-    auto *coreT = particles.Get<Transform>(m_trailCoreEntities[i]);
-    auto *coreMr = particles.Get<MeshRenderer>(m_trailCoreEntities[i]);
+    auto *t = ctx.world.Get<Transform>(e);
+    auto *mr = ctx.world.Get<MeshRenderer>(e);
 
-    if (t && mr && coreT && coreMr) {
+    if (t && mr) {
+      t->position = pos;
+
       // 現在位置を最大・不透明にし、古い履歴ほど小さく透明にする。
-      float ratio = static_cast<float>(i) / static_cast<float>(kTrailCount - 1);
-      float fade = std::pow(1.0f - ratio, 1.35f);
-      float sizeEase = 0.32f + 0.86f * std::pow(1.0f - ratio, 2.1f);
-      float pulse = 0.96f + std::sin(ratio * 17.0f + speed * 0.08f) * 0.04f;
-      float scaleBase = (0.068f + speedNormalized * 0.058f) * sizeEase * pulse;
-      if (cupApproachTrail) {
-        const float approachHead = std::pow(1.0f - ratio, 1.4f);
-        scaleBase = (0.055f + 0.075f * approachHead) *
-                    (0.42f + 0.78f * approachHead) * pulse;
-      }
-      const float segmentX = pos.x - olderPos.x;
-      const float segmentY = pos.y - olderPos.y;
-      const float segmentZ = pos.z - olderPos.z;
-      const float segmentLength = std::sqrt(segmentX * segmentX +
-                                            segmentY * segmentY +
-                                            segmentZ * segmentZ);
-      if (olderPos.y > -50.0f && segmentLength > 0.001f) {
-        t->position = {(pos.x + olderPos.x) * 0.5f,
-                       (pos.y + olderPos.y) * 0.5f,
-                       (pos.z + olderPos.z) * 0.5f};
-        const float horizontalLength =
-            std::sqrt(segmentX * segmentX + segmentZ * segmentZ);
-        const float yaw = std::atan2(segmentX, segmentZ);
-        const float pitch = -std::atan2(segmentY, horizontalLength);
-        XMStoreFloat4(&t->rotation,
-                      XMQuaternionRotationRollPitchYaw(pitch, yaw, 0.0f));
-        t->scale = {scaleBase, scaleBase,
-                    std::max(scaleBase, segmentLength * 1.30f)};
-      } else {
-        t->position = pos;
-        t->scale = {scaleBase, scaleBase, scaleBase};
-      }
+      float ratio = (float)i / (float)(kTrailCount - 1);
+      float fade = std::pow(1.0f - ratio, 1.5f);
+      float sizeEase = 0.65f + 0.45f * std::pow(1.0f - ratio, 2.3f);
+      float scaleBase = (0.07f + speedNormalized * 0.05f) * sizeEase;
+      t->scale = {scaleBase, scaleBase, scaleBase};
 
       DirectX::XMFLOAT4 baseColor = m_trailBaseColors[i];
-      const float brightness = 0.96f + speedNormalized * 0.44f;
-      if (cupApproachTrail) {
-        const float tailMix = std::pow(ratio, 0.72f);
-        mr->color.x = 1.85f + (0.28f - 1.85f) * tailMix;
-        mr->color.y = 1.58f + (1.18f - 1.58f) * tailMix;
-        mr->color.z = 0.54f + (1.62f - 0.54f) * tailMix;
-        mr->color.w = std::pow(1.0f - ratio, 0.82f) * 0.92f;
-      } else {
-        mr->color.x = baseColor.x * brightness;
-        mr->color.y = baseColor.y * brightness;
-        mr->color.z = baseColor.z * brightness;
-        mr->color.w = baseColor.w * fade;
+      DirectX::XMFLOAT3 tint = {1.0f, 0.5f + speedNormalized * 0.5f, 0.15f};
+      if (judgement == components::ShotJudgement::Great) {
+        tint = {1.2f, 1.0f, 0.35f};
+      } else if (judgement == components::ShotJudgement::Nice) {
+        tint = {0.4f, 0.9f, 1.2f};
+      } else if (judgement == components::ShotJudgement::Miss) {
+        tint = {0.9f, 0.3f, 0.3f};
       }
 
-      coreT->position = t->position;
-      coreT->rotation = t->rotation;
-      coreT->scale = {t->scale.x * 0.34f, t->scale.y * 0.34f,
-                      t->scale.z * 0.92f};
-      coreMr->color = {2.1f, 1.95f, 1.55f,
-                       mr->color.w * 0.48f * std::pow(1.0f - ratio, 0.55f)};
+      float mix = 0.25f + speedNormalized * 0.55f;
+      mr->color.x = baseColor.x * (1.0f - mix) + tint.x * mix;
+      mr->color.y = baseColor.y * (1.0f - mix) + tint.y * mix;
+      mr->color.z = baseColor.z * (1.0f - mix) + tint.z * mix;
+      mr->color.w = baseColor.w * fade;
 
       // 画面外でなければ表示
       mr->isVisible = (pos.y > -50.0f);
-      coreMr->isVisible = mr->isVisible;
     }
   }
 }

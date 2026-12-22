@@ -16,10 +16,7 @@
 #include "../components/UIText.h"
 #include "../systems/WikiClient.h"
 #include "../systems/WikiShortestPath.h"
-#include "../utils/ParRules.h"
 #include "LoadingSceneUtils.h"
-#include "WikiPageDataFetcher.h"
-#include "../../core/ScreenConstants.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -39,8 +36,7 @@ namespace {
 */
 bool HasExplicitStartData(const game::components::WikiGlobalData &data) {
   return data.isUserOverride || !data.startPage.empty() ||
-         !data.targetPage.empty() || data.targetPageId != -1 ||
-         data.isDailyChallenge;
+         !data.targetPage.empty() || data.targetPageId != -1;
 }
 
 /**
@@ -103,22 +99,12 @@ void LoadingScene::OnEnter(core::GameContext &ctx) {
   std::string overrideTargetPage;
   int overrideTargetId = -1;
   bool overrideIsUserOverride = false;
-  bool overrideIsDailyChallenge = false;
-  bool overrideIsOniMode = false;
-  std::uint32_t overrideDailyChallengeSeed = 0;
   if (auto* globalData = ctx.world.GetGlobal<game::components::WikiGlobalData>()) {
-    overrideIsOniMode = globalData->isOniMode;
     if (HasExplicitStartData(*globalData)) {
       overrideStartPage = globalData->startPage;
       overrideTargetPage = globalData->targetPage;
       overrideTargetId = globalData->targetPageId;
       overrideIsUserOverride = globalData->isUserOverride;
-      overrideIsDailyChallenge = globalData->isDailyChallenge;
-      overrideDailyChallengeSeed = globalData->dailyChallengeSeed;
-      // デイリーは全員同じ条件にするため、常に通常モードで遊ぶ。
-      if (overrideIsDailyChallenge) {
-        overrideIsOniMode = false;
-      }
       LOG_INFO("LoadingScene", "Found overridden global data: Start={}, Target={}", overrideStartPage, overrideTargetPage);
     } else {
       LOG_INFO("LoadingScene", "No explicit start data. Standard random selection will run.");
@@ -128,7 +114,7 @@ void LoadingScene::OnEnter(core::GameContext &ctx) {
   // 非同期ロード開始
   m_isLoading = true;
   auto progressPtr = m_loadProgress;
-  m_loadTask = std::async(std::launch::async, [progressPtr, overrideStartPage, overrideTargetPage, overrideTargetId, overrideIsUserOverride, overrideIsDailyChallenge, overrideIsOniMode, overrideDailyChallengeSeed]() {
+  m_loadTask = std::async(std::launch::async, [progressPtr, overrideStartPage, overrideTargetPage, overrideTargetId, overrideIsUserOverride]() {
     const auto loadStartedAt = std::chrono::steady_clock::now();
     const auto setProgress = [progressPtr](float value) {
       if (progressPtr) {
@@ -149,15 +135,12 @@ void LoadingScene::OnEnter(core::GameContext &ctx) {
     data->targetPage = overrideTargetPage;
     data->targetPageId = overrideTargetId;
     data->isUserOverride = overrideIsUserOverride;
-    data->isDailyChallenge = overrideIsDailyChallenge;
-    data->isOniMode = overrideIsOniMode;
-    data->dailyChallengeSeed = overrideDailyChallengeSeed;
 
     // WikiShortestPathの初期化（重い処理）
     const auto dbStartedAt = std::chrono::steady_clock::now();
     data->pathSystem = std::make_unique<game::systems::WikiShortestPath>();
     bool dbLoaded =
-        data->pathSystem->Initialize();
+        data->pathSystem->Initialize("Assets/data/jawiki_sdow-001.sqlite");
     setProgress(0.3f);
     const char *dbLoadedLabel = "false";
     if (dbLoaded) {
@@ -191,21 +174,8 @@ void LoadingScene::OnEnter(core::GameContext &ctx) {
     };
 
     // スタート選定
-    // デイリーは全員同じ条件にするため、スタートもゴールもサーバー日付から決める。
-    // スタートはゴールが決まってから、ゴールまでの手数を見て選ぶ(下の処理)。
     game::systems::WikiClient wikiClient;
-    const bool selectDailyStart =
-        data->isDailyChallenge && data->startPage.empty();
-    if (data->isDailyChallenge) {
-      data->dailyChallengeSeed = wikiClient.FetchServerDateSeed();
-      LOG_INFO("LoadingScene",
-               "AsyncLoad daily challenge server date seed={}",
-               data->dailyChallengeSeed);
-    }
-    if (selectDailyStart) {
-      LOG_INFO("LoadingScene",
-               "AsyncLoad daily start will be selected after the target");
-    } else if (data->startPage.empty()) {
+    if (data->startPage.empty()) {
       const auto randomStartedAt = std::chrono::steady_clock::now();
       data->startPage = wikiClient.FetchRandomPageTitle();
       LOG_INFO("LoadingScene",
@@ -221,23 +191,14 @@ void LoadingScene::OnEnter(core::GameContext &ctx) {
     // 人気記事からターゲット選定
     constexpr int kTargetMinIncomingLinks = 10000;
     constexpr int kFallbackTargetMinIncomingLinks = 5000;
-    std::uint32_t dailySelectionOffset = 0;
-    const auto fetchPopularTarget = [&](int minIncomingLinks) {
-      if (data->isDailyChallenge) {
-        return data->pathSystem->FetchPopularPageTitle(
-            minIncomingLinks,
-            data->dailyChallengeSeed + dailySelectionOffset++);
-      }
-      return data->pathSystem->FetchPopularPageTitle(minIncomingLinks);
-    };
     if (data->targetPage.empty() && dbLoaded && data->pathSystem->IsAvailable()) {
       const auto targetStartedAt = std::chrono::steady_clock::now();
-      auto result = fetchPopularTarget(kTargetMinIncomingLinks);
+      auto result = data->pathSystem->FetchPopularPageTitle(kTargetMinIncomingLinks);
       data->targetPage = result.first;
       data->targetPageId = result.second;
       setProgress(0.7f);
       if (data->targetPage.empty()) {
-        result = fetchPopularTarget(kFallbackTargetMinIncomingLinks);
+        result = data->pathSystem->FetchPopularPageTitle(kFallbackTargetMinIncomingLinks);
         data->targetPage = result.first;
         data->targetPageId = result.second;
       }
@@ -264,36 +225,7 @@ void LoadingScene::OnEnter(core::GameContext &ctx) {
                data->targetPage, ElapsedMs(fallbackStartedAt));
     }
 
-    // デイリーのスタート: ゴールまで3〜5手の記事を日付seedから決定的に選ぶ。
-    if (selectDailyStart) {
-      int dailyStartHops = -1;
-      if (dbLoaded && data->pathSystem && data->pathSystem->IsAvailable() &&
-          data->targetPageId != -1 && data->dailyChallengeSeed != 0) {
-        const auto dailyStartedAt = std::chrono::steady_clock::now();
-        const auto start = data->pathSystem->FetchDailyStartPage(
-            data->targetPageId, data->dailyChallengeSeed, &dailyStartHops);
-        data->startPage = start.first;
-        LOG_INFO("LoadingScene",
-                 "AsyncLoad daily start selected: title='{}' hops={} elapsed={}ms",
-                 data->startPage, dailyStartHops, ElapsedMs(dailyStartedAt));
-      }
-      if (data->startPage.empty()) {
-        // 選べなければ従来どおりランダム(この場合は全員同じにはならない)。
-        data->startPage = wikiClient.FetchRandomPageTitle();
-        LOG_WARN("LoadingScene",
-                 "AsyncLoad daily start fallback to random: title='{}'",
-                 data->startPage);
-      }
-    }
-
-    if (overrideTargetPage.empty() && data->startPage == data->targetPage &&
-        data->isDailyChallenge) {
-      data->startPage = wikiClient.FetchRandomPageTitle();
-      LOG_INFO("LoadingScene",
-               "AsyncLoad daily duplicate start replaced: title='{}'",
-               data->startPage);
-    } else if (overrideTargetPage.empty() &&
-               data->startPage == data->targetPage) {
+    if (overrideTargetPage.empty() && data->startPage == data->targetPage) {
       const auto retryStartedAt = std::chrono::steady_clock::now();
       data->targetPage = wikiClient.FetchTargetPageTitle();
       data->targetPageId = -1;
@@ -302,39 +234,6 @@ void LoadingScene::OnEnter(core::GameContext &ctx) {
       LOG_INFO("LoadingScene",
                "AsyncLoad duplicate target replaced: title='{}' elapsed={}ms",
                data->targetPage, ElapsedMs(retryStartedAt));
-    }
-
-    // 開始記事はここで確定する。記事の取得（HTML・画像）は時間がかかるので、
-    // 以降のゴール再抽選・パー計算・サムネイル取得と並行して進める。
-    //
-    // 記事の画像ライセンス確認は応答が1秒を超えやすく、超えると次のAPI呼び出しまで
-    // 5秒空けることになる。こちらの短い問い合わせ（パー計算・サムネイルの照会）が
-    // 巻き込まれないよう、それらが済むまでライセンス確認を始めさせない。
-    std::promise<void> quickLookupsDone;
-    const std::shared_future<void> quickLookupsFuture =
-        quickLookupsDone.get_future().share();
-    std::future<PageDataAsyncResult> startPageFetch;
-    // 途中で抜けても取得側が待ち続けないよう、スコープを出るときに必ず知らせる。
-    // startPageFetch より後に宣言して、先に破棄されるようにする。
-    struct LookupsDoneNotifier {
-      std::promise<void> &promise;
-      bool notified = false;
-      void Notify() {
-        if (!notified) {
-          notified = true;
-          promise.set_value();
-        }
-      }
-      ~LookupsDoneNotifier() { Notify(); }
-    } quickLookups{quickLookupsDone};
-    if (!data->startPage.empty()) {
-      LOG_INFO("LoadingScene", "AsyncLoad start page fetch launched: title='{}'",
-               data->startPage);
-      startPageFetch = std::async(
-          std::launch::async, [page = data->startPage, quickLookupsFuture]() {
-            return WikiPageDataFetcher::FetchLive(page, nullptr, {}, {},
-                                                  quickLookupsFuture);
-          });
     }
 
     // 最短1記事（または同一）のターゲットは自動選定時のみ再抽選します。
@@ -370,14 +269,13 @@ void LoadingScene::OnEnter(core::GameContext &ctx) {
                  attempt + 1, ElapsedMs(attemptStartedAt),
                  ElapsedMs(pathCheckStartedAt));
 
-        if (overrideIsUserOverride || data->isDailyChallenge ||
-            pathResult.degrees > 1) {
+        if (overrideIsUserOverride || pathResult.degrees > 1) {
           break;
         }
 
-        auto newTarget = fetchPopularTarget(100);
+        auto newTarget = data->pathSystem->FetchPopularPageTitle(100);
         if (newTarget.first.empty()) {
-          newTarget = fetchPopularTarget(50);
+          newTarget = data->pathSystem->FetchPopularPageTitle(50);
         }
 
         if (newTarget.first.empty()) {
@@ -392,54 +290,11 @@ void LoadingScene::OnEnter(core::GameContext &ctx) {
       logStage("path-check-ready", 0.9f);
     }
 
-    // ラウンドパーの元になる、最短経路でプレイする記事のコース長を見積もる。
-    // 記事を読み込む前なので、コース奥行は記事長(バイト数)から近似する。
-    if (dbLoaded && data->pathSystem && data->pathSystem->IsAvailable() &&
-        !data->startPage.empty() && !data->targetPage.empty()) {
-      constexpr int kParPathMaxDepth = 20;
-      const auto parStartedAt = std::chrono::steady_clock::now();
-      game::systems::ShortestPathResult parPath;
-      if (data->targetPageId != -1) {
-        parPath = data->pathSystem->FindShortestPath(
-            data->startPage, data->targetPageId, kParPathMaxDepth, false);
-      } else {
-        parPath = data->pathSystem->FindShortestPath(
-            data->startPage, data->targetPage, kParPathMaxDepth, false);
-      }
-      if (parPath.success && parPath.path.size() >= 2) {
-        // 最後はゴール記事。ゴールはカップインした時点で終わるのでプレイしない。
-        std::vector<std::string> playedArticles(parPath.path.begin(),
-                                                parPath.path.end() - 1);
-        std::vector<int> lengths;
-        if (wikiClient.FetchPageLengths(playedArticles, lengths)) {
-          float total = 0.0f;
-          for (const int length : lengths) {
-            total += game::utils::EstimateCourseDepthFromArticleBytes(length);
-          }
-          // 取得できなかった記事は最小のコースとして数える。
-          if (lengths.size() < playedArticles.size()) {
-            total += game::utils::kEstimatedCourseMinDepth *
-                     static_cast<float>(playedArticles.size() - lengths.size());
-          }
-          data->parCourseLength = total;
-          data->parArticleCount = static_cast<int>(playedArticles.size());
-        }
-        data->shortestHops = parPath.degrees;
-      }
-      LOG_INFO("LoadingScene",
-               "AsyncLoad par course length={:.1f}m articles={} shortestHops={} "
-               "elapsed={}ms",
-               data->parCourseLength, data->parArticleCount, data->shortestHops,
-               ElapsedMs(parStartedAt));
-    }
-
     // 目的記事の代表サムネイルを取得（ゴール看板表示用）。
     // ゲーム1回につき最大1回だけ（URL取得1リクエスト＋画像DL1回）。
     if (!data->targetPage.empty()) {
       const auto thumbStartedAt = std::chrono::steady_clock::now();
       std::string thumbUrl = wikiClient.FetchPageThumbnail(data->targetPage, 256);
-      // ここから先はAPIを使わないので、開始記事のライセンス確認を始めさせる
-      quickLookups.Notify();
       if (!thumbUrl.empty()) {
         std::string thumbBytes = wikiClient.DownloadBinary(thumbUrl);
         if (!thumbBytes.empty()) {
@@ -453,33 +308,31 @@ void LoadingScene::OnEnter(core::GameContext &ctx) {
                !thumbUrl.empty(), data->targetThumbnailWidth,
                data->targetThumbnailHeight, ElapsedMs(thumbStartedAt));
     }
-    quickLookups.Notify();
 
-    // 開始記事の取得を待つ。本編はこの内容をそのまま使うので、入った直後に通信を待たない。
-    if (startPageFetch.valid()) {
-      const auto waitStartedAt = std::chrono::steady_clock::now();
-      auto page = startPageFetch.get();
-      const bool usable = WikiPageDataFetcher::IsUsable(page);
+    // 初回ページのデータを先行ロード（通信ラグ解消）
+    if (!data->startPage.empty()) {
+      const auto linksStartedAt = std::chrono::steady_clock::now();
+      data->cachedLinks = wikiClient.FetchPageLinks(data->startPage, 0);
       LOG_INFO("LoadingScene",
-               "AsyncLoad start page ready: usable={} links={} images={} "
-               "waited={}ms",
-               usable, page.allLinks.size(), page.pendingImages.size(),
-               ElapsedMs(waitStartedAt));
-      if (usable) {
-        data->preloadedStartPage =
-            std::make_shared<PageDataAsyncResult>(std::move(page));
-      }
+               "AsyncLoad cached links fetched: count={} elapsed={}ms",
+               data->cachedLinks.size(), ElapsedMs(linksStartedAt));
+      const auto extractStartedAt = std::chrono::steady_clock::now();
+      data->cachedExtract = wikiClient.FetchPageExtract(data->startPage, 5000);
+      LOG_INFO("LoadingScene",
+               "AsyncLoad cached extract fetched: bytes={} elapsed={}ms",
+               data->cachedExtract.size(), ElapsedMs(extractStartedAt));
+      data->hasCachedData = true;
       setProgress(0.97f);
-      logStage("initial-page-ready", 0.97f);
+      logStage("initial-page-cache-ready", 0.97f);
     }
 
     setProgress(1.0f);
     LOG_INFO("LoadingScene",
              "AsyncLoad complete elapsed={}ms start='{}' target='{}' "
-             "targetId={} startPagePreloaded={}",
+             "targetId={} cachedLinks={} cachedExtractBytes={}",
              ElapsedMs(loadStartedAt), data->startPage, data->targetPage,
-             data->targetPageId,
-             static_cast<bool>(data->preloadedStartPage));
+             data->targetPageId, data->cachedLinks.size(),
+             data->cachedExtract.size());
     return data;
   });
   LOG_INFO("LoadingScene", "Async load task launched at {} ms",
@@ -545,7 +398,7 @@ void LoadingScene::OnEnter(core::GameContext &ctx) {
   titleText.text = L"WIKI GOLF LOADING";
   titleText.x = 0.0f;
   titleText.y = 110.0f;
-  titleText.width = core::kVirtualScreenWidth;
+  titleText.width = 1280.0f;
   titleText.style = m_primaryStyle;
   titleText.visible = true;
   titleText.layer = 12;
@@ -556,7 +409,7 @@ void LoadingScene::OnEnter(core::GameContext &ctx) {
   progressText.text = L"0%";
   progressText.x = 0.0f;
   progressText.y = 170.0f;
-  progressText.width = core::kVirtualScreenWidth;
+  progressText.width = 1280.0f;
   progressText.style = m_progressStyle;
   progressText.visible = true;
   progressText.layer = 12;
@@ -567,7 +420,7 @@ void LoadingScene::OnEnter(core::GameContext &ctx) {
   caption.text = L"芝目をスキャン中...";
   caption.x = 0.0f;
   caption.y = 210.0f;
-  caption.width = core::kVirtualScreenWidth;
+  caption.width = 1280.0f;
   caption.style = m_captionStyle;
   caption.visible = true;
   caption.layer = 11;

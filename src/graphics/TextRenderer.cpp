@@ -99,8 +99,6 @@ bool TextRenderer::Initialize(IDXGISwapChain *swapChain) {
               static_cast<uint32_t>(hr));
     return false;
   }
-  // 座標は実ピクセルで指定するので、OSの表示スケールに影響されないようにする。
-  m_d2dContext->SetDpi(96.0f, 96.0f);
 
   // バックバッファをBitmapとして取得・設定
   hr = CreateTargetBitmap(swapChain);
@@ -167,13 +165,13 @@ float TextRenderer::ComputeUniformScale() const {
   if (m_width <= 0.0f || m_height <= 0.0f) {
     return 1.0f;
   }
-  return (std::min)(m_width / core::kVirtualScreenWidth, m_height / core::kVirtualScreenHeight);
+  return (std::min)(m_width / kVirtualWidth, m_height / kVirtualHeight);
 }
 
 D2D1::Matrix3x2F TextRenderer::ComputeVirtualToScreenTransform() const {
   const float scale = ComputeUniformScale();
-  const float offsetX = (m_width - core::kVirtualScreenWidth * scale) * 0.5f;
-  const float offsetY = (m_height - core::kVirtualScreenHeight * scale) * 0.5f;
+  const float offsetX = (m_width - kVirtualWidth * scale) * 0.5f;
+  const float offsetY = (m_height - kVirtualHeight * scale) * 0.5f;
   return D2D1::Matrix3x2F::Scale(scale, scale) *
          D2D1::Matrix3x2F::Translation(offsetX, offsetY);
 }
@@ -199,22 +197,13 @@ bool TextRenderer::RecreateTargetAfterResize() {
 }
 
 void TextRenderer::Shutdown() {
-  m_buttonFireBitmap.Reset();
-  m_buttonFireTime = -1.0f;
   m_brushCache.Clear();
   m_bitmapCache.clear();
   m_srvBitmapCache.clear();
-  m_tintedBitmapCache.clear();
   m_layoutCache.clear();
-  m_blockLayoutCache.clear();
-  ++m_resourceGeneration;
   m_rasterCache.clear();
   m_rasterCacheBytes = 0;
   m_fontManager.Shutdown();
-  m_imageColorMatrixEffect.Reset();
-  m_groupBitmap.Reset();
-  m_groupPrevTarget.Reset();
-  m_activeGroupId = 0;
   m_d2dContext.Reset();
   m_dwriteFactory.Reset();
   m_wicFactory.Reset();
@@ -231,61 +220,6 @@ void TextRenderer::BeginDraw() {
     }
     m_drawRefCount++;
   }
-}
-
-bool TextRenderer::BeginPerspectiveGroup(int id) {
-  if (!m_d2dContext || m_activeGroupId != 0) return false;
-  const UiPerspective *group = FindPerspectiveGroup(id);
-  if (!group) return false;
-  const D2D1_RECT_F &b = group->bounds;
-  const float scale = ComputeUniformScale();
-  const UINT32 pxW = static_cast<UINT32>(std::ceil((b.right - b.left) * scale));
-  const UINT32 pxH = static_cast<UINT32>(std::ceil((b.bottom - b.top) * scale));
-  if (pxW == 0 || pxH == 0) return false;
-
-  if (!m_groupBitmap || m_groupBitmap->GetPixelSize().width != pxW ||
-      m_groupBitmap->GetPixelSize().height != pxH) {
-    m_groupBitmap.Reset();
-    const D2D1_BITMAP_PROPERTIES1 props = D2D1::BitmapProperties1(
-        D2D1_BITMAP_OPTIONS_TARGET,
-        D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
-    if (FAILED(m_d2dContext->CreateBitmap(D2D1::SizeU(pxW, pxH), nullptr, 0, &props,
-                                          &m_groupBitmap))) {
-      LOG_WARN("TextRenderer", "BeginPerspectiveGroup: CreateBitmap failed ({}x{})",
-               pxW, pxH);
-      return false;
-    }
-  }
-
-  m_d2dContext->GetTarget(&m_groupPrevTarget);
-  m_d2dContext->GetTransform(&m_groupPrevTransform);
-  m_groupPrevAA = m_d2dContext->GetTextAntialiasMode();
-  m_d2dContext->SetTarget(m_groupBitmap.Get());
-  m_d2dContext->Clear(D2D1::ColorF(0, 0, 0, 0));
-  // 透明な下地へ描くので ClearType は使えない（RenderTextCached と同じ理由）
-  m_d2dContext->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
-  m_d2dContext->SetTransform(D2D1::Matrix3x2F::Translation(-b.left, -b.top) *
-                             D2D1::Matrix3x2F::Scale(scale, scale));
-  m_activeGroupId = id;
-  return true;
-}
-
-void TextRenderer::EndPerspectiveGroup() {
-  if (!m_d2dContext || m_activeGroupId == 0) return;
-  const UiPerspective *found = FindPerspectiveGroup(m_activeGroupId);
-  const UiPerspective group = found ? *found : UiPerspective{};
-  m_activeGroupId = 0;
-  m_d2dContext->SetTarget(m_groupPrevTarget.Get());
-  m_groupPrevTarget.Reset();
-  m_d2dContext->SetTransform(m_groupPrevTransform);
-  m_d2dContext->SetTextAntialiasMode(m_groupPrevAA);
-
-  // 仮想座標の bounds へ貼り、平面上の点を傾けて写す（その後に画面への拡大がかかる）
-  const D2D1_MATRIX_4X4_F perspective = group.Matrix();
-  if (!found) return;  // 描いている間に登録が消えた。貼らずに戻すだけ
-  m_d2dContext->DrawBitmap(m_groupBitmap.Get(), &group.bounds, 1.0f,
-                           D2D1_INTERPOLATION_MODE_LINEAR, nullptr, // 透視変形では線形まで
-                           &perspective);
 }
 
 void TextRenderer::EndDraw() {
@@ -364,29 +298,6 @@ void TextRenderer::FillRoundedRect(const D2D1_RECT_F &rect, float radius,
     m_d2dContext->FillRoundedRectangle(
         D2D1::RoundedRect(rect, radius, radius), brush);
   }
-}
-
-void TextRenderer::FillPolygon(const D2D1_POINT_2F *points, UINT32 count,
-                               const DirectX::XMFLOAT4 &color) {
-  if (!m_d2dContext || !m_d2dFactory || !points || count < 3)
-    return;
-
-  ID2D1SolidColorBrush *brush = m_brushCache.GetBrush(color);
-  if (!brush)
-    return;
-
-  ComPtr<ID2D1PathGeometry> geometry;
-  if (FAILED(m_d2dFactory->CreatePathGeometry(&geometry)))
-    return;
-  ComPtr<ID2D1GeometrySink> sink;
-  if (FAILED(geometry->Open(&sink)))
-    return;
-  sink->BeginFigure(points[0], D2D1_FIGURE_BEGIN_FILLED);
-  sink->AddLines(points + 1, count - 1);
-  sink->EndFigure(D2D1_FIGURE_END_CLOSED);
-  if (FAILED(sink->Close()))
-    return;
-  m_d2dContext->FillGeometry(geometry.Get(), brush);
 }
 
 void TextRenderer::DrawRoundedRect(const D2D1_RECT_F &rect, float radius,

@@ -5,7 +5,6 @@
 */
 
 #include "../components/WikiComponents.h"
-#include "../utils/GameplayPhysicsConstants.h"
 #include <algorithm>
 #include <cmath>
 
@@ -27,7 +26,8 @@ inline float ComputeRollingFrictionDrop(float frictionCoeff, float dtSeconds) {
     return 0.0f;
   }
 
-  return coeff * game::physics::kGravity * dtSeconds;
+  constexpr float gravity = 9.8f; // [m/s^2]
+  return coeff * gravity * dtSeconds;
 }
 
 /**
@@ -105,14 +105,14 @@ inline bool CanStaticFrictionHold(float speed, float frictionCoeff,
  * ベース係数と速度に応じたブーストをまとめて管理する。
 */
 struct SurfaceFrictionSettings {
-  float baseRollingFriction = 0.22f;
+  float baseRollingFriction = 0.14f;
   float slowSpeedReference = 4.0f;
   float slowFrictionExponent = 0.8f;
   float slowFrictionMinMultiplier = 0.2f;
   float highSpeedBoostStart = 22.0f;
   float highSpeedBoostScale = 0.25f;
   float slopeFrictionFloor = 0.35f;
-  float constantBrake = 0.12f;
+  float constantBrake = 0.08f;
   float greenMultiplier = 1.45f;
   float roughMultiplier = 2.5f;
   float bunkerMultiplier = 7.5f;
@@ -193,7 +193,7 @@ ComputeGrassRollingAcceleration(float speed, float normalY,
                         (1.0f + speedBoost) * materialMul *
                         std::max(terrainScale, 0.0f);
 
-  float frictionAccel = frictionCoeff * game::physics::kGravity * slopeScale;
+  float frictionAccel = frictionCoeff * 9.8f * slopeScale;
   float brake =
       settings.constantBrake * (0.5f + 0.5f * slowMul); // 低速ほど粘らせる
   return frictionAccel + brake;

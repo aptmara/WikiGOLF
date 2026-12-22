@@ -4,7 +4,7 @@
  * @brief UI画像描画システム
 */
 
-#include "../../ecs/EntitiesWith.h"
+#include "../../core/GameContext.h"
 #include "../../graphics/TextRenderer.h"
 #include "../components/UIImage.h"
 #include <algorithm>
@@ -21,15 +21,15 @@ public:
 
   /**
    * @brief UI画像描画を実行します。
-   * @param imageEntities 描画する画像（読むだけ）
+   * @param ctx ゲームコンテキスト
    */
-  void operator()(ecs::EntitiesWith<const components::UIImage> imageEntities) {
+  void operator()(core::GameContext &ctx) {
     if (!m_renderer.IsValid())
       return;
 
     // 表示中のUI画像を収集
     std::vector<const components::UIImage *> images;
-    imageEntities.Each(
+    ctx.world.Query<components::UIImage>().Each(
         [&](ecs::Entity e, const components::UIImage &ui) {
           if (ui.visible) {
             images.push_back(&ui);
@@ -61,8 +61,7 @@ public:
 
       if (ui->textureSRV) {
         // 既存テクスチャで描画
-        m_renderer.RenderImage(ui->textureSRV, rect, ui->alpha * ui->opacity,
-                               ui->rotation, ui->grayscaleTint, ui->tintColor);
+        m_renderer.RenderImage(ui->textureSRV, rect, ui->alpha, ui->rotation);
       } else {
         // ファイルテクスチャで描画
         std::string path;
@@ -71,8 +70,7 @@ public:
         } else {
           path = "Assets/textures/" + ui->texturePath;
         }
-        m_renderer.RenderImage(path, rect, ui->alpha * ui->opacity,
-                               ui->rotation, ui->grayscaleTint, ui->tintColor);
+        m_renderer.RenderImage(path, rect, ui->alpha, ui->rotation);
       }
     }
 

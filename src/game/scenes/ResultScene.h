@@ -4,42 +4,25 @@
  * @brief ゲームクリア時のリザルトシーン
 */
 
-#include "../systems/DailyChallengeRules.h"
 #include "../../core/Scene.h"
 #include "../../graphics/WikiTextureGenerator.h"
-#include "../utils/ArticleRoute.h"
-#include "../systems/WikiShortestPath.h"
 #include <DirectXMath.h>
-#include <atomic>
-#include <memory>
 #include <string>
 #include <vector>
 
 
 namespace game::scenes {
-
-struct ResultRouteSearch {
-  std::atomic_bool completed = false;
-  game::systems::ShortestPathResult result;
-};
+using namespace DirectX;
 
 /**
  * @brief リザルト画面に渡すデータ
 */
 struct ResultData {
   std::string targetPage;
-  int shotCount = 0;
-  int clearTimeMs = 0;
-  int par = 0;
+  int shotCount;
+  int par;
   std::vector<std::string> pathHistory;
-  std::vector<game::utils::ArticleVisit> visitedRoute;
-  std::shared_ptr<ResultRouteSearch> shortestRoute;
-  bool isNewRecord = false;
-  bool isDailyChallenge = false;
-  /** @brief デイリーをランキングに載せない理由(None ならランキングへ送る)。*/
-  game::systems::DailyPracticeReason dailyPracticeReason =
-      game::systems::DailyPracticeReason::None;
-  bool isOniMode = false;
+  bool isNewRecord;
 };
 
 /**
@@ -70,14 +53,6 @@ private:
   ecs::Entity m_hintEntity = UINT32_MAX;
   ecs::Entity m_retryBtnEntity = UINT32_MAX;
   ecs::Entity m_titleBtnEntity = UINT32_MAX;
-  ecs::Entity m_rankingStatusEntity = UINT32_MAX;
-
-  struct RankingUploadState {
-    std::atomic_bool completed = false;
-    bool success = false;
-    std::string errorMessage;
-  };
-  std::shared_ptr<RankingUploadState> m_rankingUploadState;
 
   /**
    * @brief 結果画面のUI要素を構築します。

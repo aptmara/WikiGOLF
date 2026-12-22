@@ -4,6 +4,7 @@
 */
 
 #include "WikiTerrainSystem.h"
+#include "../../core/GameContext.h"
 #include "../../core/Logger.h"
 #include "../../ecs/World.h"
 #include "../../resources/ResourceManager.h"
@@ -23,23 +24,23 @@ using namespace game::components;
 /**
  * @brief バイオームに応じた装飾オブジェクトを生成します。
 */
-void WikiTerrainSystem::CreateDecorations(ecs::World &world, resources::ResourceManager &resource,
+void WikiTerrainSystem::CreateDecorations(core::GameContext &ctx,
                                           float fieldWidth, float fieldDepth,
-                                          Biome biome) {
+                                          int biome) {
   if (!m_terrainData) {
     return;
   }
 
   int targetClusters = 15;
-  if (biome == Biome::Desert) {
+  if (biome == 1) {
     targetClusters = 12;
-  } else if (biome == Biome::Ice) {
+  } else if (biome == 2) {
     targetClusters = 10;
-  } else if (biome == Biome::Rock) {
+  } else if (biome == 3) {
     targetClusters = 16;
   }
 
-  std::mt19937 rng(static_cast<unsigned>(static_cast<int>(biome) * 12345 + 67890));
+  std::mt19937 rng(static_cast<unsigned>(biome * 12345 + 67890));
   std::uniform_real_distribution<float> distX(-fieldWidth * 0.4f,
                                                fieldWidth * 0.4f);
   std::uniform_real_distribution<float> distZ(-fieldDepth * 0.4f,
@@ -70,17 +71,14 @@ void WikiTerrainSystem::CreateDecorations(ecs::World &world, resources::Resource
   };
   auto materialAllowed = [&](uint8_t material) {
     switch (biome) {
-    case Biome::Grassland:
-      return material == ToMaterialId(TerrainMaterial::Rough);
-    case Biome::Desert:
-      return material == ToMaterialId(TerrainMaterial::Bunker) ||
-             material == ToMaterialId(TerrainMaterial::Stone);
-    case Biome::Ice:
-      return material == ToMaterialId(TerrainMaterial::Ice) ||
-             material == ToMaterialId(TerrainMaterial::Stone);
-    case Biome::Rock:
-      return material == ToMaterialId(TerrainMaterial::Rough) ||
-             material == ToMaterialId(TerrainMaterial::Stone);
+    case 0:
+      return material == 1;
+    case 1:
+      return material == 2 || material == 7;
+    case 2:
+      return material == 4 || material == 7;
+    case 3:
+      return material == 1 || material == 7;
     default:
       return false;
     }
@@ -96,18 +94,17 @@ void WikiTerrainSystem::CreateDecorations(ecs::World &world, resources::Resource
     return std::sqrt(dx * dx + dz * dz);
   };
 
-  auto basicShader = resource.LoadShader(
+  auto basicShader = ctx.resource.LoadShader(
       "Basic", L"Assets/shaders/BasicVS.hlsl", L"Assets/shaders/BasicPS.hlsl");
-  auto cylinderMesh = resource.LoadMesh("builtin/cylinder_smooth");
-  auto sphereMesh = resource.LoadMesh("builtin/sphere_smooth");
-  auto rockMesh = resource.LoadMesh("builtin/rock");
+  auto cylinderMesh = ctx.resource.LoadMesh("builtin/cylinder_smooth");
+  auto sphereMesh = ctx.resource.LoadMesh("builtin/sphere_smooth");
+  auto rockMesh = ctx.resource.LoadMesh("builtin/rock");
 
-  int createdClusters = 0;
   auto createPiece = [&](resources::MeshHandle mesh, const XMFLOAT4 &color,
                          const XMFLOAT3 &position, const XMFLOAT3 &scale,
                          float pitch, float yaw, float roll) {
-    auto e = world.CreateEntity();
-    Transform &transform = world.Add<Transform>(e);
+    auto e = ctx.world.CreateEntity();
+    Transform &transform = ctx.world.Add<Transform>(e);
     transform.position = position;
     transform.scale = scale;
     XMVECTOR quat = XMQuaternionRotationRollPitchYaw(pitch, yaw, roll);
@@ -115,20 +112,16 @@ void WikiTerrainSystem::CreateDecorations(ecs::World &world, resources::Resource
     XMStoreFloat4(&rotF, quat);
     transform.rotation = rotF;
 
-    auto &mr = world.Add<MeshRenderer>(e);
+    auto &mr = ctx.world.Add<MeshRenderer>(e);
     mr.mesh = mesh;
     mr.shader = basicShader;
     mr.color = color;
-    // カメラとボールの間に入ったら、ロボットと同じドット状フェードで薄くする
-    mr.usesDitherFade = true;
     m_entities.push_back(e);
-    world.Add<TerrainObject>(e);
-    auto &fade = world.Add<CameraOcclusionFade>(e);
-    fade.group = static_cast<uint32_t>(createdClusters);
-    fade.baseAlpha = color.w;
+    ctx.world.Add<TerrainObject>(e);
   };
 
   std::vector<XMFLOAT2> clusterPositions;
+  int createdClusters = 0;
   const int maxAttempts = targetClusters * 30;
   for (int attempt = 0;
        attempt < maxAttempts && createdClusters < targetClusters; ++attempt) {
@@ -139,7 +132,7 @@ void WikiTerrainSystem::CreateDecorations(ecs::World &world, resources::Resource
     }
 
     float slopeLimit = 0.85f;
-    if (biome == Biome::Grassland) {
+    if (biome == 0) {
       slopeLimit = 0.42f;
     }
     if (slopeAt(x, z) > slopeLimit) {
@@ -165,7 +158,7 @@ void WikiTerrainSystem::CreateDecorations(ecs::World &world, resources::Resource
     float scale = distScale(rng);
     float yaw = distRot(rng);
 
-    if (biome == Biome::Grassland) {
+    if (biome == 0) {
       float trunkHeight = 1.8f * scale;
       createPiece(cylinderMesh, {0.30f, 0.20f, 0.11f, 1.0f},
                   {x, terrainHeight + trunkHeight * 0.5f, z},
@@ -186,7 +179,7 @@ void WikiTerrainSystem::CreateDecorations(ecs::World &world, resources::Resource
              (1.00f - part * 0.05f) * scale},
             0.0f, angle, 0.0f);
       }
-    } else if (biome == Biome::Desert) {
+    } else if (biome == 1) {
       int rockCount = 2 + static_cast<int>(distScale(rng) > 1.0f);
       for (int part = 0; part < rockCount; ++part) {
         float ox = distOffset(rng) * 0.55f * scale;
@@ -203,7 +196,7 @@ void WikiTerrainSystem::CreateDecorations(ecs::World &world, resources::Resource
                     distOffset(rng) * 0.18f, yaw + part * 0.7f,
                     distOffset(rng) * 0.16f);
       }
-    } else if (biome == Biome::Ice) {
+    } else if (biome == 2) {
       for (int part = 0; part < 3; ++part) {
         float angle = yaw + static_cast<float>(part) * 2.094f;
         float distance = 0.38f * scale;
@@ -222,7 +215,7 @@ void WikiTerrainSystem::CreateDecorations(ecs::World &world, resources::Resource
              pieceScale * 0.50f},
             distOffset(rng) * 0.22f, angle, distOffset(rng) * 0.18f);
       }
-    } else if (biome == Biome::Rock) {
+    } else if (biome == 3) {
       for (int part = 0; part < 3; ++part) {
         float angle = yaw + static_cast<float>(part) * 2.094f;
         float distance = 0.42f * part * scale;
@@ -243,7 +236,7 @@ void WikiTerrainSystem::CreateDecorations(ecs::World &world, resources::Resource
   }
 
   LOG_INFO("WikiTerrain", "Created {} decoration clusters for biome {}",
-           createdClusters, static_cast<int>(biome));
+           createdClusters, biome);
 }
 
 } // namespace game::systems

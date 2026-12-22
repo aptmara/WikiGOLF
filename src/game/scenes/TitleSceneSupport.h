@@ -6,39 +6,21 @@
 
 #include "../../core/GameContext.h"
 #include "../components/WikiComponents.h"
-#include "../systems/DailyChallengeRules.h"
 #include <string>
 
 namespace game::scenes::title_scene_detail {
 
 inline constexpr float kIntroAudioVolume = 0.8f;
 inline constexpr float kStartConnectionTimeoutSeconds = 8.0f;
-inline constexpr const wchar_t *kConnectionFailedMessage =
-    L"Wikipediaに接続できません\n\nネット接続を確認してください";
 
 /**
  * @brief 標準スタート用にWiki開始情報を初期化します。
  * @details 前回のカスタムコースやロード済みデータを破棄し、通常開始の抽選へ戻します。
 */
-inline void ResetStandardStartData(core::GameContext &ctx,
-                                   bool isOniMode = false) {
+inline void ResetStandardStartData(core::GameContext &ctx) {
   game::components::WikiGlobalData data;
-  data.isOniMode = isOniMode;
   ctx.world.SetGlobal(std::move(data));
   LOG_INFO("TitleScene", "Reset WikiGlobalData for standard random start");
-}
-
-/**
- * @brief デイリーチャレンジ用にWiki開始情報を初期化します。
- * @details デイリーは全員が同じ条件で競うため、鬼モードの設定に関係なく
- *          通常モード(旗の色で手数を出す)で始める。
-*/
-inline void ResetDailyChallengeStartData(core::GameContext &ctx) {
-  game::components::WikiGlobalData data;
-  data.isDailyChallenge = true;
-  data.isOniMode = false;
-  ctx.world.SetGlobal(std::move(data));
-  LOG_INFO("TitleScene", "Reset WikiGlobalData for daily challenge");
 }
 
 /**

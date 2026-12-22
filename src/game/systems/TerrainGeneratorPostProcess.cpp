@@ -21,17 +21,22 @@ void TerrainGenerator::ApplySmoothing(TerrainData &data, int iterations) {
   std::vector<float> tempMap = data.heightMap;
 
   for (int iter = 0; iter < iterations; ++iter) {
-    // 外周の行と列も端の値を複製してならす。外周だけ残すと端に段差ができる。
-    for (int z = 0; z < resZ; ++z) {
-      for (int x = 0; x < resX; ++x) {
+    for (int z = 1; z < resZ - 1; ++z) {
+      for (int x = 1; x < resX - 1; ++x) {
         // 3x3 平均
         float sum = 0.0f;
-        for (int dz = -1; dz <= 1; ++dz) {
-          const int sz = std::clamp(z + dz, 0, resZ - 1);
-          for (int dx = -1; dx <= 1; ++dx) {
-            sum += GetHeight(data, std::clamp(x + dx, 0, resX - 1), sz);
-          }
-        }
+        sum += GetHeight(data, x - 1, z - 1);
+        sum += GetHeight(data, x, z - 1);
+        sum += GetHeight(data, x + 1, z - 1);
+
+        sum += GetHeight(data, x - 1, z);
+        sum += GetHeight(data, x, z);
+        sum += GetHeight(data, x + 1, z);
+
+        sum += GetHeight(data, x - 1, z + 1);
+        sum += GetHeight(data, x, z + 1);
+        sum += GetHeight(data, x + 1, z + 1);
+
         tempMap[z * resX + x] = sum / 9.0f;
       }
     }
@@ -86,10 +91,8 @@ void TerrainGenerator::ApplyMaterialCleanup(TerrainData &data) {
           sameCount = counts[mat];
         }
         const bool isolated = sameCount <= 1 && majorityCount >= 4;
-        // 同種の隣接が無いハザードは、周囲が混在していても必ずなじませる。
-        const bool narrowHazard =
-            mat >= 2 && mat != 3 &&
-            (sameCount == 0 || (sameCount <= 2 && majorityCount >= 5));
+        const bool narrowHazard = mat >= 2 && mat != 3 && sameCount <= 2 &&
+                                  majorityCount >= 5;
         if (isolated || narrowHazard) {
           cleaned[idx] = majority;
         }
@@ -139,7 +142,7 @@ void TerrainGenerator::GenerateVisualMaterialColors(TerrainData &data) {
 }
 
 /**
- * @brief 地形の法線を計算します。
+ * @brief 地形の法線を計算します、（
 */
 void TerrainGenerator::CalculateNormals(TerrainData &data) {
   int resX = data.config.resolutionX;
@@ -179,7 +182,7 @@ void TerrainGenerator::CalculateNormals(TerrainData &data) {
 }
 
 /**
- * @brief 地形メッシュを生成します。
+ * @brief 地形メチ（��ュを生成します、（
 */
 
 } // namespace game::systems

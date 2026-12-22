@@ -5,9 +5,7 @@
  *        FXAA/MSAA/TAA）の管理と永続化
 */
 
-#include "AntiAliasingMode.h"
 #include "GraphicsPreset.h"
-#include "SavePaths.h"
 #include <Windows.h>
 #include <string>
 #include <utility>
@@ -40,20 +38,17 @@ struct DisplaySettingsData {
   float renderScale = 1.0f; ///< 内部描画解像度の倍率 (0.5〜1.0)
   bool vsync = true;        ///< Present同期
   int fpsLimit = 60;        ///< フレームレート上限。0 = 無制限
-  // アンチエイリアスはFXAA/MSAA/TAA/DLSSのいずれか1つだけが有効になる
-  // （AntiAliasingMode.h の排他ルール。保存形式は方式ごとの個別キー）。
   bool fxaaEnabled = false; ///< 最終画面へのFXAA適用
   int msaaSamples = 1;      ///< 1(オフ)/2/4/8
-  bool taaEnabled = false;  ///< テンポラルAA（描画解像度<100%ならアップスケールも兼ねる）
-  bool dlssEnabled = false; ///< NVIDIA DLSS（非対応環境ではTAAで代替）
+  // TAAは現状未実装（前フレーム情報・モーションベクトル等の基盤が必要なため）。
+  // 設定値としては保持・永続化するが、描画には反映されない。
+  bool taaEnabled = false;
 
   bool showFps = false; ///< 画面右上へのFPS表示
 
   // 利用GPU（DXGI_ADAPTER_DESC1::Descriptionと一致させて選択する）。
   // 空文字列 = 自動選択（高性能優先）。デバイス再生成が必要なため、変更は次回起動時に反映される。
   std::string gpuAdapterName;
-
-  bool safeMode = false; ///< 性的・暴力的な話題の記事を広めに除外する
 };
 
 /**
@@ -65,7 +60,7 @@ struct DisplaySettingsData {
 */
 class DisplaySettings {
 public:
-  static std::string DefaultPath() { return SaveFilePath("settings.ini"); }
+  static constexpr const char *kDefaultPath = "settings.ini";
 
   /**
    * @brief マウスでのリサイズ・最大化を禁止した、通常ウィンドウ用のスタイル。
@@ -76,10 +71,10 @@ public:
       WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
 
   /** @brief 設定ファイルから読み込む（ウィンドウ/GraphicsDeviceにはまだ反映しない）*/
-  void LoadFromFile(const std::string &path = DefaultPath());
+  void LoadFromFile(const std::string &path = kDefaultPath);
 
   /** @brief 設定ファイルへ書き出す*/
-  void SaveToFile(const std::string &path = DefaultPath()) const;
+  void SaveToFile(const std::string &path = kDefaultPath) const;
 
   /**
    * @brief ウィンドウハンドルとGraphicsDeviceを登録し、以後の設定変更を反映できるようにする。
@@ -121,23 +116,16 @@ public:
   void SetFpsLimit(int fps); ///< 0 = 無制限
   void CycleFpsLimit(int direction);
 
-  /** @brief アンチエイリアス方式を選択する（FXAA/TAA/DLSS/MSAAは排他）。*/
-  void SetAntiAliasingMode(AntiAliasingMode mode);
-  /**
-   * @brief OFF→FXAA→TAA→DLSS→MSAA 2x/4x/8x を前後に移動する。
-   * @details DLSSは IsDlssAvailable() のときだけ候補に入る。
-   */
-  void CycleAntiAliasing(int direction);
-  AntiAliasingMode GetAntiAliasingMode() const {
-    return ResolveAntiAliasingMode(m_data.fxaaEnabled, m_data.msaaSamples,
-                                   m_data.taaEnabled, m_data.dlssEnabled);
-  }
-  /** @brief このPCでDLSSが使えるか（NVIDIA RTX + 対応ドライバー + DLSS組み込みビルド）*/
-  bool IsDlssAvailable() const;
+  void SetFxaaEnabled(bool enabled);
+
+  void SetMsaaSamples(int samples); ///< 1/2/4/8
+  void CycleMsaa(int direction);
+
+  /** @brief TAA有効/無効を保存する。※現状描画には反映されない（未実装）。*/
+  void SetTaaEnabled(bool enabled);
 
   /** @brief 画面右上のFPS表示の有効/無効を設定する*/
   void SetShowFps(bool enabled);
-  void SetSafeMode(bool enabled);
 
   /**
    * @brief 利用GPUを設定し保存する。空文字列で自動選択に戻す。

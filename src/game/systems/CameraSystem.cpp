@@ -22,29 +22,24 @@ static float s_yaw = 0.0f;
 static float s_pitch = 0.5f; // 少し見下ろし
 static float s_distance = 5.0f;
 
-void CameraSystem(const core::Input &input, float dt,
-                  ecs::EntitiesWith<const components::Transform,
-                                    const components::RigidBody>
-                      balls,
-                  ecs::EntitiesWith<components::Transform,
-                                    const components::Camera>
-                      cameras) {
+void CameraSystem(core::GameContext &ctx) {
+  auto &input = ctx.input;
+  auto &world = ctx.world;
+  const float dt = ctx.dt;
+
   // ターゲット（ボール）の検索
   ecs::Entity targetEntity = ecs::NULL_ENTITY;
-  balls.Each(
-      [&](ecs::Entity e, const components::Transform &,
-          const components::RigidBody &rb) {
+  world.Query<components::Transform, components::RigidBody>().Each(
+      [&](ecs::Entity e, components::Transform &t, components::RigidBody &rb) {
         if (!rb.isStatic) {
           targetEntity = e;
         }
       });
 
-  if (targetEntity == ecs::NULL_ENTITY)
+  if (!world.IsAlive(targetEntity))
     return;
 
-  const auto *targetT = balls.Get<const components::Transform>(targetEntity);
-  if (!targetT)
-    return;
+  auto *targetT = world.Get<components::Transform>(targetEntity);
 
   // マウス入力による回転処理
   float mouseSensitivity = 0.005f;
@@ -106,8 +101,8 @@ void CameraSystem(const core::Input &input, float dt,
   camPos = XMVectorAdd(camPos, XMVectorSet(0, 1.0f, 0, 0));
 
   // カメラ更新処理
-  cameras.Each(
-      [&](ecs::Entity, components::Transform &t, const components::Camera &c) {
+  world.Query<components::Transform, components::Camera>().Each(
+      [&](ecs::Entity, components::Transform &t, components::Camera &c) {
         if (!c.isMainCamera)
           return;
 

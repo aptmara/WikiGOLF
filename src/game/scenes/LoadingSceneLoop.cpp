@@ -7,7 +7,6 @@
 #include "../../core/GameContext.h"
 #include "../../core/Input.h"
 #include "../../core/Logger.h"
-#include "../../core/Profiler.h"
 #include "../../core/SceneManager.h"
 #include "../../graphics/TextRenderer.h"
 #include "../../graphics/WikiTextureGenerator.h"
@@ -30,13 +29,11 @@
 namespace game::scenes {
 
 void LoadingScene::OnUpdate(core::GameContext &ctx) {
-  PROFILE_SCOPE("LoadingScene.OnUpdate");
-  float dt = ctx.frame.dt;
+  float dt = ctx.dt;
   m_sceneTime += dt;
 
   // ゲームプレイ用アセットを1フレームに1件だけ先行ロード
   if (m_preloadIndex < m_preloadTasks.size()) {
-    PROFILE_SCOPE("LoadingScene.PreloadTask");
     m_preloadTasks[m_preloadIndex](ctx);
     ++m_preloadIndex;
     if (m_preloadIndex >= m_preloadTasks.size() && !m_preloadComplete) {
@@ -139,20 +136,32 @@ void LoadingScene::OnUpdate(core::GameContext &ctx) {
   if (triggerFade) {
     UpdateFade(ctx, dt);
   }
+
+  // ESCで強制スキップ
+  if (ctx.input.GetKeyDown(VK_ESCAPE)) {
+    LOG_INFO("LoadingScene", "Skip requested via ESC");
+    if (ctx.sceneManager && m_nextSceneFactory) {
+      ctx.sceneManager->ChangeScene(m_nextSceneFactory());
+    }
+  }
 }
 
 void LoadingScene::Render(core::GameContext &ctx) {
+  if (!ctx.textRenderer) {
+    return;
+  }
+
   const float overlayAlpha =
       loading_detail::FadeOverlayAlpha(m_fadeAlpha, m_fadeStarted);
   if (overlayAlpha <= 0.0f) {
     return;
   }
 
-  ctx.textRenderer.BeginDraw();
+  ctx.textRenderer->BeginDraw();
   // レターボックス（縦横比維持のためのUI縮小表示）で生じる余白も含めて、
   // 画面全体を確実に覆う（仮想解像度基準だと余白部分が暗転しない）。
-  ctx.textRenderer.FillFullScreenRect({0.0f, 0.0f, 0.0f, overlayAlpha});
-  ctx.textRenderer.EndDraw();
+  ctx.textRenderer->FillFullScreenRect({0.0f, 0.0f, 0.0f, overlayAlpha});
+  ctx.textRenderer->EndDraw();
 }
 
 void LoadingScene::OnExit(core::GameContext &ctx) {

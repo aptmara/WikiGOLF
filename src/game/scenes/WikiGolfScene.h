@@ -13,8 +13,7 @@
 #include "../systems/MapSys.h"
 #include "../systems/ParticleRenderSystem.h"
 #include "../controllers/AimPinController.h"
-#include "../controllers/shotguide/ShotGuideController.h"
-#include "../controllers/shotguide/StaticBoxObstacles.h"
+#include "../controllers/TrajectoryPredictor.h"
 #include "../controllers/BallFastForwardIndicator.h"
 #include "../controllers/BallFastForwardTimer.h"
 #include "../controllers/CameraController.h"
@@ -37,9 +36,7 @@
 #include "../utils/ScreenFade.h"
 #include "ResultScene.h"
 #include <DirectXMath.h>
-#include <atomic>
 #include <memory>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -91,9 +88,6 @@ private:
   /** @brief 現在の状態で前ページへ戻れるか判定します。*/
   bool CanReturnToPreviousPage(core::GameContext &ctx) const;
 
-  /** @brief いま前ページへ戻ったときの罰打(行き止まりの記事なら0)を返します。*/
-  int GetReturnToPreviousPagePenalty() const;
-
   /** @brief ポーズメニューを開きます。*/
   void OpenPauseScene(core::GameContext &ctx);
 
@@ -103,38 +97,14 @@ private:
 */
   bool CheckCupIn(core::GameContext &ctx);
 
-  /** @brief カップイン後の喜び演出を開始します（終わり次第、遷移/リザルトへ進む）*/
-  void BeginCupInCelebration(core::GameContext &ctx,
-                             const DirectX::XMFLOAT3 &holePos);
-
-  /** @brief 吸引を伴わないカップ接近時のスロー・ズーム演出を更新します。*/
-  void UpdateCupApproachEffects(
-      core::GameContext &ctx, const game::components::GolfGameState &state,
-      const game::components::ShotState &shot, float dt);
-
-  /** @brief 喜び演出中の更新。演出が終わったら保留していた遷移を実行します。*/
-  void UpdateCupInCelebration(core::GameContext &ctx);
-
-  /** @brief 喜び演出の締めのアイリスをロボットの顔へ追従させます。*/
-  void UpdateCelebrationIris(core::GameContext &ctx);
-
   /** @brief プロシージャル旗のなびきと旗粒子を更新します。*/
   void UpdateProceduralFlagEffects(core::GameContext &ctx, float dt);
 
-  /** @brief カメラとボールの間に入った木や岩をドット状フェードで薄くします。*/
-  void UpdateCameraOcclusionFade(core::GameContext &ctx, float dt);
-
-  /** @brief 現在クラブのフルスイング予測着地点を地面座標で返します。*/
-  std::optional<DirectX::XMFLOAT3>
-  CalculateFullSwingLandingTarget(core::GameContext &ctx) const;
-
   /**
-   * @brief エイムピンまでの高低差・風を織り込んだ必要パワーを解き直します。
-   * @param selectClub trueなら実効飛距離に最も近いクラブへ自動で切り替えます
-   *        （ピン設置時）。falseならクラブはそのままで必要パワーだけ更新します
-   *        （プレイヤーが手動でクラブを変えたとき）。
-  */
-  void RefreshAimPinSolution(core::GameContext &ctx, bool selectClub);
+   * @brief トップビューの着弾点プレビュー(現在クラブのフルスイング着弾予測)を
+   * 計算し、MinimapControllerへ反映します。
+*/
+  void RefreshLandingPreview(core::GameContext &ctx);
 
   /** @brief 着地地形とショット判定の結果画像を更新します。*/
   void UpdateResultVisuals(core::GameContext &ctx, float dt);
@@ -150,161 +120,19 @@ private:
                            game::components::GolfGameState &state,
                            game::components::ShotState &shot, float dt);
 
-  // === OnUpdate を段ごとに分けたもの（呼び出しの順序は WikiGolfSceneUpdate.cpp の OnUpdate を参照） ===
-
-  /** @brief チュートリアルの入力制限。UpdateTutorialOverlay が書き、後続の段が読みます。*/
-  struct TutorialFrameState {
-    bool inputLocked = false;     /**< 演出などで入力を止めているか*/
-    bool minimapVisible = false;  /**< ミニマップを見せる手順か*/
-    game::controllers::TutorialInputPolicy policy; /**< 手順ごとに許す操作*/
-  };
-
-  /**
-   * @brief このフレームのマウスとマップビューの状態。
-   * @details OnUpdate がマウス座標を、UpdateMapView がマップの寸法と状態を書きます。
-   *          UpdateAimPinInput はマップを閉じたときに isMapView を更新します。
-   *          それ以外の段は読むだけです。
-  */
-  struct MapViewFrame {
-    int mouseX = 0;
-    int mouseY = 0;
-    float fieldW = 80.0f;
-    float fieldD = 120.0f;
-    bool wasMapView = false;            /**< フレームの開始時点でマップビューだったか*/
-    bool isMapView = false;             /**< 入力処理のあとのマップビューか*/
-    bool pointerOverHudControls = false; /**< ポインターがHUDの操作部品の上にあるか*/
-  };
-
-  /** @brief ボール静止時の地形判定の結果。*/
-  struct BallStopTerrainResult {
-    std::string terrainTex;   /**< 表示する着地地形の画像*/
-    bool treatAsOB = false;   /**< 水・溶岩などでOB扱いにしたか*/
-  };
-
-  /** @brief デイリーチャレンジの経過時間を進めます。*/
-  void UpdateDailyChallengeTimer(game::components::GolfGameState &state, float dt);
-
-  /** @brief ページローダーの非同期経路評価と、近くのホール看板の更新を行います。*/
-  void UpdatePageLoaderAsync(core::GameContext &ctx);
-
-  /**
-   * @brief 記事遷移中の更新を行います。
-   * @return 遷移中でこのフレームの更新を終える場合はtrue
-  */
-  bool UpdateTransitionPhase(core::GameContext &ctx, float dt);
-
-  /** @brief 記事遷移の演出が終わったときに、プレイ状態へ戻します。*/
-  void OnTransitionFinished(core::GameContext &ctx);
-
-  /** @brief チュートリアルのオーバーレイを作り、HUD・ミニマップ・イベントカメラの目標を設定します。*/
-  void SetupTutorialOverlayAfterTransition(core::GameContext &ctx);
-
-  /**
-   * @brief チュートリアルのオーバーレイを更新し、入力制限を tutorial へ書き出します。
-   * @return チュートリアル終了の処理に入り、このフレームの更新を終える場合はtrue
-  */
-  bool UpdateTutorialOverlay(core::GameContext &ctx,
-                             const game::components::GolfGameState &state,
-                             TutorialFrameState &tutorial);
-
-  /** @brief チュートリアル終了後に、Wikipediaへの接続を確かめて次のシーンへ進みます。*/
-  void UpdateTutorialConnectionCheck(core::GameContext &ctx);
-
-  /** @brief チュートリアルの手順が変わったときに、案内するホールへ視点を向けます。*/
-  void ApplyTutorialStepGuidance(core::GameContext &ctx,
-                                 const game::components::GolfGameState &state);
-
-  /**
-   * @brief リンク先のホールへカメラを向けます（必要ならエイムピンも置きます）。
-   * @return 該当するホールが見つかった場合はtrue
-  */
-  bool GuideTowardsHole(core::GameContext &ctx,
-                        const game::components::GolfGameState &state,
-                        const std::string &linkTarget, bool placeAimPin);
-
-  /** @brief ミニマップとマップビューを更新し、マップビューの状態を view へ書き出します。*/
-  void UpdateMapView(core::GameContext &ctx, float dt,
-                     const TutorialFrameState &tutorial, MapViewFrame &view);
-
-  /**
-   * @brief Escでのポーズと、Backspaceでの前ページへの戻りを処理します。
-   * @return シーン遷移などでこのフレームの更新を終える場合はtrue
-  */
-  bool HandlePauseAndBackKeys(core::GameContext &ctx,
-                              const TutorialFrameState &tutorial,
-                              const MapViewFrame &view);
-
-  /** @brief エイムピンの設置と、設置後のカメラ・クラブの追従を更新します。*/
-  void UpdateAimPinInput(core::GameContext &ctx,
-                         const game::components::GolfGameState &state,
-                         const game::components::ShotState &shot,
-                         const TutorialFrameState &tutorial, MapViewFrame &view);
-
-  /** @brief クラブの切り替え入力を処理します。*/
-  void UpdateClubInput(core::GameContext &ctx,
-                       const game::components::GolfGameState &state,
-                       const game::components::ShotState &shot,
-                       const TutorialFrameState &tutorial);
-
-  /** @brief カメラの操作入力を処理します。*/
-  void UpdateCameraInput(core::GameContext &ctx,
-                         const TutorialFrameState &tutorial,
-                         const MapViewFrame &view);
-
-  /** @brief ショットの入力を処理し、打ったときの状態とスイング判定の表示を準備します。*/
-  void UpdateShotInput(core::GameContext &ctx,
-                       game::components::GolfGameState &state,
-                       game::components::ShotState &shot,
-                       const TutorialFrameState &tutorial,
-                       const MapViewFrame &view);
-
-  /** @brief クラブが最下点に達したタイミングでボールを発射します。*/
-  void LaunchPendingShot(core::GameContext &ctx,
-                         game::components::GolfGameState &state,
-                         game::components::ShotState &shot, float dt);
-
-  /** @brief クラブのアニメーションを更新します。*/
-  void UpdateClubAnimation(core::GameContext &ctx, float dt);
-
-  /** @brief 物理を1フレーム進めます（着地後の倍速とカップ接近のスローを反映します）。*/
-  void StepPhysics(core::GameContext &ctx,
-                   const game::components::GolfGameState &state,
-                   const game::components::ShotState &shot, float dt);
-
-  /** @brief 物理後のボール位置を使い、追従カメラを更新します。*/
-  void UpdateFollowCamera(core::GameContext &ctx,
-                          const TutorialFrameState &tutorial,
-                          const MapViewFrame &view);
-
-  /** @brief ボールが静止したかを確かめ、静止したら地形・OBの判定と結果表示へ進めます。*/
-  void ResolveBallStop(core::GameContext &ctx,
-                       game::components::GolfGameState &state,
-                       game::components::ShotState &shot, float dt);
-
-  /** @brief 止まった地点の地形を判定し、OBなら罰打とボールの戻しを行います。*/
-  BallStopTerrainResult JudgeBallStopTerrain(
-      core::GameContext &ctx, game::components::GolfGameState &state);
-
-  /** @brief 着地地形の結果画像を表示し、着地した地形の効果音を鳴らします。*/
-  void ShowTerrainResult(core::GameContext &ctx,
-                         const game::components::GolfGameState &state,
-                         const BallStopTerrainResult &result, bool wasOB);
-
-  /** @brief 結果表示の終了とカメラ復帰を進めます。*/
-  void UpdateShotResultPhases(core::GameContext &ctx,
-                              game::components::ShotState &shot, float dt);
-
   ecs::Entity m_ballEntity = UINT32_MAX;
   ecs::Entity m_floorEntity = UINT32_MAX;
   ecs::Entity m_cameraEntity = UINT32_MAX;
+  ecs::Entity m_arrowEntity = UINT32_MAX;         /**< 矢印表示用（パワーチャージ時）*/
+  std::vector<ecs::Entity> m_guideSegments;       /**< 方向ガイドセグメント（アイドル時流れる矢印）*/
+  float m_guideAnimTimer = 0.0f;                  /**< 方向ガイドアニメーションタイマー*/
   ecs::Entity m_clubModelEntity = UINT32_MAX;
 
   std::unique_ptr<game::controllers::CameraController>    m_cameraController;
   std::unique_ptr<game::controllers::MinimapController>   m_minimapController;
   std::unique_ptr<game::controllers::WikiGolfHUD>          m_hud;
   std::unique_ptr<game::controllers::ClubController>       m_clubController;
-  std::unique_ptr<game::guide::ShotGuideController>        m_shotGuide; /**< 予測線・着地点・向きの表示*/
-  game::guide::StaticBoxObstacles m_shotGuideObstacles; /**< 予測がぶつかる壁・障害物*/
+  std::unique_ptr<game::controllers::TrajectoryPredictor>  m_trajectoryPredictor;
   std::unique_ptr<game::controllers::ShotController>       m_shotController;
   std::unique_ptr<WikiPageLoader>                          m_pageLoader;
   std::unique_ptr<game::controllers::ArticleTransitionController> m_transitionController;
@@ -313,7 +141,7 @@ private:
 
   bool m_isTutorial = false;
 
-  enum class ScenePhase { Playing, Celebrating, Transitioning };
+  enum class ScenePhase { Playing, Transitioning };
   ScenePhase m_phase = ScenePhase::Playing;
 
   /**
@@ -377,7 +205,8 @@ private:
       game::components::ShotJudgement::None;
 
   // === 着地後の待機時間短縮（倍速）演出 ===
-  // 着地10秒後に1.5倍速、その後2.5秒ごとに2.0倍速、4.0倍速、8.0倍速へ切り替わる。
+  // 着地からkFastForwardStage1Seconds秒で1.5倍速、
+  // kFastForwardStage2Seconds秒で2.0倍速に切り替わる。
   // タイマー（速度倍率の判定）とインジケーターUI（見た目）は責務を分離し、
   // それぞれ BallFastForwardTimer / BallFastForwardIndicator に実装する。
   ecs::Entity m_fastForwardIndicatorEntity = UINT32_MAX;
@@ -386,7 +215,6 @@ private:
   float m_hudUpdateTimer = 0.0f;     /**< HUD静的表示の更新間引きタイマーです。*/
   float m_minimapUpdateTimer = 0.0f; /**< ミニマップ描画の更新間引きタイマーです。*/
   float m_flagEffectTimer = 0.0f;    /**< 旗なびき・粒子演出の時間です。*/
-  std::vector<float> m_occlusionGroupAlpha; /**< 遮蔽フェードの組ごとの目標描画率(毎フレーム使い回し)*/
   float m_cupInBloomTimer = 0.0f;    /**< カップイン発光演出の残り時間です。*/
   float m_cupInBloomDuration = 0.0f; /**< カップイン発光演出の全体時間です。*/
   float m_shotBloomTimer = 0.0f;     /**< ショット発光演出の残り時間です。*/
@@ -401,19 +229,6 @@ private:
   bool m_pendingResultTransition = false; /**< リザルト遷移待ち中かどうかです。*/
   float m_pendingResultTimer = 0.0f; /**< リザルト遷移までの演出待機時間です。*/
   ResultData m_pendingResultData{}; /**< 遅延遷移で渡すリザルト情報です。*/
-
-  /** @brief カップイン演出後に行う遷移の種類です。*/
-  enum class CelebrationNext { None, TransitionPage, Result };
-  CelebrationNext m_celebrationNext = CelebrationNext::None;
-  std::string m_celebrationTargetPage; /**< 演出後に遷移する記事名です。*/
-  float m_celebrationElapsed = 0.0f;   /**< 喜び演出の経過時間(タイムアウト用)です。*/
-  bool m_celebrationIrisStarted = false; /**< 締めのアイリスを開始済みかどうかです。*/
-  bool m_cupApproachEffectTriggered = false; /**< 現在のショットで接近演出を再生済みか。*/
-  float m_cupApproachZoomTimer = 0.0f; /**< 接近ズームを維持する残り時間です。*/
-  /** @brief インパクト確定からボール発射(クラブ最下点)までの残り秒数。負なら発射待ちなし。*/
-  float m_pendingLaunchTimer = -1.0f;
-  /** @brief インパクト確定時点のショット方向（スイング中にカメラが回っても変えない）です。*/
-  DirectX::XMFLOAT3 m_pendingShotDirection = {0.0f, 0.0f, 1.0f};
   bool m_prevTutorialInputLocked = false; /**< チュートリアル演出入力ロックの解除検知用です。*/
   std::vector<ecs::Entity> m_tutorialFlagSampleEntities; /**< 旗色解説用の一時旗モデルです。*/
   /**
@@ -422,17 +237,6 @@ private:
    *          このフラグで1回だけ処理させる。
 */
   bool m_tutorialCupInFired = false;
-  bool m_tutorialFairwayGuidanceApplied = false;
-  bool m_tutorialGoalGuidanceApplied = false;
-
-  struct TutorialConnectionState {
-    std::atomic_bool completed = false;
-    std::string title;
-  };
-  std::shared_ptr<TutorialConnectionState> m_tutorialConnectionState;
-  bool m_tutorialConnectionChecking = false;
-  float m_tutorialConnectionElapsed = 0.0f;
-  ecs::Entity m_tutorialConnectionStatusEntity = 0;
 
   /** @brief ページ読み込み（WikiPageLoader へ委譲）*/
 

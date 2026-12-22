@@ -15,7 +15,6 @@
 #include "WikiPageDataFetcher.h"
 #include "PageLinkSelector.h"
 #include "../utils/CourseIntroductionRules.h"
-#include "../utils/ReturnPenaltyRules.h"
 #include "../systems/WikiClient.h"
 #include "../systems/WikiShortestPath.h"
 #include "../systems/WikiTerrainSystem.h"
@@ -68,11 +67,11 @@ struct PageLoadResult {
 /** @brief 構築済みコースの紹介演出に使用する読み取り専用データです。*/
 struct CourseIntroductionData {
     std::string pageName;
+    std::wstring abstractText;
     float fieldWidth = 80.0f;
     float fieldDepth = 120.0f;
     float windSpeed = 0.0f;
     int par = 5;
-    bool isOniMode = false;
     std::vector<game::utils::CourseIntroductionHole> holes;
 };
 
@@ -104,20 +103,12 @@ public:
      * @param textureGen  テクスチャジェネレータ（非 null 必須）
      * @param terrainSys  地形システム（非 null 必須）
      * @param skyboxGen   スカイボックスジェネレータ（非 null 必須）
-     * @param shortestPath 最短リンク数の計算（null 許容）
+     * @param shortestPath SDOW 最短パスシステム（null 許容）
 */
     void SetSystems(graphics::WikiTextureGenerator* textureGen,
                     game::systems::WikiTerrainSystem* terrainSys,
                     graphics::SkyboxTextureGenerator* skyboxGen,
                     game::systems::WikiShortestPath* shortestPath);
-
-    /**
-     * @brief ステージ開始時にスタート地点へ立てたティーピンを破棄し、
-     *        ボールの物理固定を解除します（最初のショットを打った瞬間に呼ぶ）。
-     * @param ctx ゲーム全体の共有コンテキストです。
-     * @param ballEntity 固定を解除するボールのEntityです。
-*/
-    void ClearStartPin(core::GameContext& ctx, ecs::Entity ballEntity);
 
     /**
      * @brief チュートリアル専用の固定教材コースを使うか設定します。
@@ -144,11 +135,9 @@ public:
     /**
      * @brief 記事データとリンクを非同期で取得する（通信・DB処理）
      * @param pageName ロードする記事名
-     * @param progress 指定すると、取得の進み具合（0〜1）を書き込みます
      * @return 取得したデータ
 */
-    PageDataAsyncResult FetchPageDataAsync(const std::string& pageName,
-                                           PageFetchProgress progress = nullptr);
+    PageDataAsyncResult FetchPageDataAsync(const std::string& pageName);
 
     /**
      * @brief 取得したデータをもとに、メインスレッドでGPUリソースとエンティティを生成する
@@ -192,13 +181,6 @@ public:
 */
     bool UpdateAsyncPathEvaluation(core::GameContext& ctx);
 
-    /**
-     * @brief いまの記事からゴールへたどり着けるかを返します。
-     * @details 評価済みのリンクに1つでもゴールへ届くものがあれば Exists。
-     *          経路評価が終わって1つも無ければ None(行き止まり)。
-*/
-    game::utils::RouteToTargetStatus GetRouteToTargetStatus() const;
-
     /** @brief 構築の進捗 (0.0 - 1.0)*/
     float GetBuildProgress() const { return m_buildProgress; }
 
@@ -207,15 +189,7 @@ public:
      * @param links   事前取得済みリンク一覧
      * @param extract 事前取得済み記事テキスト
 */
-    void SetPreloadedData(std::vector<game::WikiLink> links,
-                          std::string extract,
-                          bool skipSupplementalFetch = false);
-
-    /**
-     * @brief 別の場所で取得済みの記事を渡します（ロード画面で先に取得した開始記事など）。
-     * @details 同じ記事名の取得は通信せずにこの内容を使います。
-     */
-    void SetPreloadedPage(PageDataAsyncResult page);
+    void SetPreloadedData(std::vector<game::WikiLink> links, std::string extract);
 
     /**
      * @brief 目的記事の代表サムネイルをGPUテクスチャ化して保持します。
@@ -241,8 +215,7 @@ public:
 */
     void UpdateNearbyHoleSignboards(core::GameContext& ctx,
                                     const DirectX::XMFLOAT3& ballPos,
-                                    ecs::Entity cameraEntity,
-                                    const DirectX::XMFLOAT3* golferPosition);
+                                    ecs::Entity cameraEntity);
 
     /**
      * @brief ホールを生成します。
@@ -268,26 +241,10 @@ public:
 */
     float GetFieldDepth() const { return m_fieldDepth; }
 
-    /** @brief 目的記事の代表サムネイルを取得します（未設定なら nullptr）。*/
-    ID3D11ShaderResourceView* GetTargetThumbnailSRV() const {
-        return m_hasTargetThumbnail ? m_targetThumbnailSRV.Get() : nullptr;
-    }
-
-    /** @brief 目的記事の代表サムネイルの幅/高さ比を取得します。*/
-    float GetTargetThumbnailAspect() const { return m_targetThumbnailAspect; }
-
-    /** @brief 構築済みコースの記事タイルを上から順に取得します（なければ nullptr）。*/
-    const std::vector<graphics::WikiTextureResult::Tile>* GetArticleTiles() const {
-        return m_terrainSystem ? &m_terrainSystem->GetArticleTiles() : nullptr;
-    }
-
     /** @brief 最後に構築を完了したコースの紹介用データを取得します。*/
     const CourseIntroductionData& GetCourseIntroductionData() const {
         return m_courseIntroductionData;
     }
-
-    /** @brief 指定したワールド座標の描画上の地表高を取得します。*/
-    float GetTerrainVisualHeight(float x, float z) const;
 
 private:
     /**
@@ -313,21 +270,6 @@ private:
         bool isTargetHole, int hopsToTarget, ID3D11ShaderResourceView* srv,
         float aspect);
 
-    /**
-     * @brief ボールをスタートのティー位置へ配置し、タイトル画面と同じ意匠の
-     *        ティーピンを立てて、最初のショットを打つまで物理的に固定します。
-     * @param ctx ゲームコンテキスト
-     * @param ballEntity 配置対象のボールEntity
-     * @param groundZ ティー位置のワールドZ座標（地形高さのサンプル位置にも使う）
-     * @param minimapController ミニマップ中心をボールへ同期させる対象（null 許容）
-     * @param fieldWidth ミニマップ同期に使うフィールド幅
-     * @param fieldDepth ミニマップ同期に使うフィールド奥行き
-*/
-    void PlaceBallAtStartTee(core::GameContext& ctx, ecs::Entity ballEntity,
-                            float groundZ,
-                            game::controllers::MinimapController* minimapController,
-                            float fieldWidth, float fieldDepth);
-
     // ---- 借用ポインタ（非所有） ----
     graphics::WikiTextureGenerator*    m_textureGenerator = nullptr;
     game::systems::WikiTerrainSystem*  m_terrainSystem    = nullptr;
@@ -338,9 +280,6 @@ private:
     // ---- 所有リソース ----
     std::unique_ptr<graphics::WikiTextureResult> m_wikiTexture;
     ecs::EntityOwner m_pageEntityOwner;
-
-    /** @brief スタートティーピン（最初のショットを打つまでボールを固定表示するためのもの）。*/
-    ecs::Entity m_startPinEntity = UINT32_MAX;
 
     // ---- 目的記事サムネイル（ゲーム開始時に1回だけ生成し使い回す） ----
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_targetThumbnailSRV;
@@ -446,7 +385,7 @@ private:
 
     /** @brief 現在の構築結果をコース紹介用のスナップショットへ保存します。*/
     void CaptureCourseIntroductionData(
-        const std::string& pageName,
+        const std::string& pageName, const std::string& articleText,
         const game::components::GolfGameState& state);
 
     BuildStep m_buildStep = BuildStep::None;

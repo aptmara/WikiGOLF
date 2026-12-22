@@ -9,18 +9,14 @@
 #include "../components/UIImage.h"
 #include "../components/UIText.h"
 #include "../components/Camera.h"
-#include "../components/MeshRenderer.h"
 #include "../components/Skybox.h"
 #include "../components/WikiComponents.h"
 #include "../../core/Input.h"
 #include "../../core/Logger.h"
-#include "../../core/StringUtils.h"
 #include "../../graphics/GraphicsDevice.h"
 #include "../../ecs/World.h"
 #include "../utils/ScreenRaycast.h"
-#include "../utils/GameplayPhysicsConstants.h"
 #include "../utils/UIConstants.h"
-#include "../scenes/HoleVisualRules.h"
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -42,101 +38,36 @@ namespace {
 constexpr float kGlyphOpticalCenterCorrection = 0.12f; // グリフサイズに対する比率
 } // namespace
 
-bool MinimapController::TryGetHudMapWorldPosition(
-    ecs::EntitiesWith<const UIImage> images, int mouseX, int mouseY,
-    float fieldWidth, float fieldDepth,
-    DirectX::XMFLOAT3 &outWorldPosition) const {
-  if (m_isMapView || !m_isVisible || !m_cfg.terrain) {
-    return false;
-  }
-  const auto *mapImage = images.Get<UIImage>(m_minimapEntity);
-  if (!mapImage || !mapImage->visible) {
-    return false;
-  }
-
-  const MapHoleIcon *hoveredHole = nullptr;
-  for (const auto &icon : m_mapHoleIcons) {
-    const auto *iconImage = images.Get<UIImage>(icon.iconEntity);
-    if (!iconImage || !iconImage->visible) {
-      continue;
-    }
-    const minimap_detail::MarkerBounds iconBounds{
-        iconImage->x, iconImage->y, iconImage->width, iconImage->height};
-    if (minimap_detail::ContainsScreenPoint(
-            iconBounds, static_cast<float>(mouseX),
-            static_cast<float>(mouseY), 3.0f)) {
-      hoveredHole = &icon;
-    }
-  }
-  if (hoveredHole) {
-    const float worldX = hoveredHole->worldPos.x;
-    const float worldZ = hoveredHole->worldPos.y;
-    outWorldPosition = {
-        worldX,
-        game::physics::ToVisualSurfaceHeight(
-            m_cfg.terrain->GetHeight(worldX, worldZ)),
-        worldZ};
-    return true;
-  }
-
-  minimap_detail::MarkerBounds bounds{mapImage->x, mapImage->y,
-                                       mapImage->width, mapImage->height};
-  const auto params =
-      minimap_detail::BuildHudMinimapParams(fieldWidth, fieldDepth);
-  float worldX = 0.0f;
-  float worldZ = 0.0f;
-  if (!minimap_detail::UnprojectHudMinimap(
-          static_cast<float>(mouseX), static_cast<float>(mouseY), bounds,
-          params, worldX, worldZ)) {
-    return false;
-  }
-  constexpr float edgeInset = 0.01f;
-  if (std::abs(worldX) > fieldWidth * 0.5f - edgeInset ||
-      std::abs(worldZ) > fieldDepth * 0.5f - edgeInset) {
-    return false;
-  }
-  outWorldPosition = {
-      worldX,
-      game::physics::ToVisualSurfaceHeight(m_cfg.terrain->GetHeight(worldX,
-                                                                    worldZ)),
-      worldZ};
-  return true;
-}
-
 /**
  * @brief ミニマップおよびインジケーターの表示を更新します。
 */
-void MinimapController::UpdateMinimap(
-    const core::Input &input, const graphics::GraphicsDevice &graphics,
-    float dt, float time, const Parts &parts, float fieldWidth,
-    float fieldDepth,
-    const game::guide::ShotGuidePath *guidePath,
-    const game::guide::ShotGuideZone *guideZone) {
+void MinimapController::UpdateMinimap(core::GameContext &ctx, float fieldWidth, float fieldDepth, const DirectX::XMFLOAT3& shotDirection) {
   if (!m_minimapRenderer)
     return;
 
   // カメラ外でも現在地がわかるよう、マーカーをUI上にプロット
-  UIImage *ui = parts.images.Get<UIImage>(m_minimapEntity);
-  UIText *marker = parts.texts.Get<UIText>(m_minimapMarkerEntity);
-  UIImage *ballIcon = parts.images.Get<UIImage>(m_minimapBallIconEntity);
-  const Transform *ballT = parts.transforms.Get<Transform>(m_cfg.ballEntity);
+  UIImage *ui = ctx.world.Get<UIImage>(m_minimapEntity);
+  UIText *marker = ctx.world.Get<UIText>(m_minimapMarkerEntity);
+  UIImage *ballIcon = ctx.world.Get<UIImage>(m_minimapBallIconEntity);
+  Transform *ballT = ctx.world.Get<Transform>(m_cfg.ballEntity);
 
   if (!m_isVisible) {
     if (ui) ui->visible = false;
     m_minimapRenderPending = false;
     m_minimapHasRenderedOnce = false; // 再表示時に必ず1回再描画させる
     m_lastRenderedMoveCount = -1;
-    SetVisible(parts, false);
+    SetVisible(ctx, false);
     return;
   }
-  if (ui) ui->visible = true;
+  if (ui) ui->visible = !m_isMapView;
 
   game::systems::MapRenderParams params;
   if (m_isMapView) {
     params = minimap_detail::BuildMapViewParams(
         m_mapCenter, m_mapZoom, fieldWidth, fieldDepth);
   } else {
-    params = minimap_detail::BuildHudMinimapParams(fieldWidth, fieldDepth);
+    params = minimap_detail::BuildHudMinimapParams(
+        ctx, m_cfg.ballEntity, fieldWidth, fieldDepth);
   }
 
   // マップビュー中はメインカメラが俯瞰映像を描画するため、オフスクリーン描画は不要
@@ -153,7 +84,7 @@ void MinimapController::UpdateMinimap(
     // ページ/地形の内容識別子。GolfGameState::moveCountはページ遷移のたびに
     // 単調増加するため、寸法が同一の新しいページへ遷移した場合でも変化を検出できる。
     int currentMoveCount = m_lastRenderedMoveCount;
-    if (const auto *state = parts.golfState) {
+    if (auto *state = ctx.world.GetGlobal<components::GolfGameState>()) {
       currentMoveCount = state->moveCount;
     }
 
@@ -177,6 +108,7 @@ void MinimapController::UpdateMinimap(
     m_minimapRenderPending = false;
   }
 
+  const float clipWidth = minimap_detail::ComputeMinimapWorldSpan(params);
   minimap_detail::MarkerBounds mapBounds;
   if (m_isMapView) {
     mapBounds = minimap_detail::GetMapViewMarkerBounds();
@@ -194,58 +126,6 @@ void MinimapController::UpdateMinimap(
   }
   const bool markerSurfaceVisible = m_isMapView || (ui && ui->visible);
 
-  if (auto *viewportBounds =
-          parts.texts.Get<UIText>(m_mapViewportBoundsEntity)) {
-    viewportBounds->visible = false;
-    if (m_isMapView && ui) {
-      XMMATRIX view;
-      XMMATRIX projection;
-      if (game::utils::GetCameraMatrices(
-              parts.cameras, graphics,
-              m_cfg.cameraEntity, view, projection)) {
-        constexpr std::array<DirectX::XMFLOAT2, 4> screenCorners = {{
-            {0.0f, 0.0f},
-            {core::kVirtualScreenWidth, 0.0f},
-            {0.0f, core::kVirtualScreenHeight},
-            {core::kVirtualScreenWidth, core::kVirtualScreenHeight},
-        }};
-        std::array<DirectX::XMFLOAT3, 4> worldCorners{};
-        bool allCornersHit = true;
-        const auto viewportMapping = game::utils::GetViewportMapping(graphics);
-        for (size_t i = 0; i < screenCorners.size(); ++i) {
-          const auto ray = game::utils::BuildRayFromVirtualScreen(
-              viewportMapping, view, projection, screenCorners[i].x,
-              screenCorners[i].y);
-          if (ray.direction.y >= -0.0001f) {
-            allCornersHit = false;
-            break;
-          }
-          const float distance = -ray.origin.y / ray.direction.y;
-          worldCorners[i] = {
-              ray.origin.x + ray.direction.x * distance,
-              0.0f,
-              ray.origin.z + ray.direction.z * distance,
-          };
-        }
-
-        minimap_detail::MarkerBounds viewportRect;
-        const minimap_detail::MarkerBounds hudBounds{
-            ui->x, ui->y, ui->width, ui->height};
-        const auto hudParams =
-            minimap_detail::BuildHudMinimapParams(fieldWidth, fieldDepth);
-        if (allCornersHit && minimap_detail::ProjectWorldCornersToHudBounds(
-                                 worldCorners, hudBounds, hudParams,
-                                 viewportRect)) {
-          viewportBounds->x = viewportRect.x;
-          viewportBounds->y = viewportRect.y;
-          viewportBounds->width = viewportRect.width;
-          viewportBounds->height = viewportRect.height;
-          viewportBounds->visible = true;
-        }
-      }
-    }
-  }
-
   if (ui && marker && ballT) {
     // 全体マップビューは実カメラ(傾いた透視投影)で描画されるため、
     // HUD常時ミニマップ(正射影)とは別の投影式を使う（ズレ防止）。
@@ -254,7 +134,7 @@ void MinimapController::UpdateMinimap(
     bool ballInView;
     if (m_isMapView) {
       ballInView = minimap_detail::ProjectWorldToMapViewScreen(
-          parts.cameras, graphics, m_cfg.cameraEntity, ballT->position, screenX, screenY);
+          ctx, m_cfg.cameraEntity, ballT->position, screenX, screenY);
     } else {
       float u = 0.5f;
       float v = 0.5f;
@@ -284,7 +164,7 @@ void MinimapController::UpdateMinimap(
 
     // 自機の位置に「ここにいるよ」を伝える波紋(レーダーピング)。輪が広がり
     // ながら薄れて消える1サイクルを繰り返す、常時アイドルアニメーション。
-    if (auto *pulseMarker = parts.texts.Get<UIText>(m_minimapPulseMarkerEntity)) {
+    if (auto *pulseMarker = ctx.world.Get<UIText>(m_minimapPulseMarkerEntity)) {
       const bool pulseVisible = markerSurfaceVisible && ballIcon && ballIcon->visible;
       if (pulseVisible) {
         constexpr float kPulseCycle = 1.6f;
@@ -303,7 +183,7 @@ void MinimapController::UpdateMinimap(
     }
   }
 
-  m_markerPulseTimer += dt;
+  m_markerPulseTimer += ctx.dt;
 
   // 自ボールマーカーは画像アイコンで表示するため、旧テキストマーカーは非表示に固定する。
   if (markerSurfaceVisible) {
@@ -313,32 +193,14 @@ void MinimapController::UpdateMinimap(
     }
   }
 
-  std::string hoveredLink;
-  float hoveredIconX = 0.0f;
-  float hoveredIconY = 0.0f;
-  const auto mousePosition = input.GetMousePosition();
-  UpdateFlagFilterToggles(parts.texts, parts.golfState);
-  const auto *state = parts.golfState;
-  const bool isOniMode = state && state->isOniMode;
-  const auto visibleFlagKinds = minimap_detail::ResolveFlagVisibility(
-      m_flagFilterEnabled, m_flagFilterAvailable);
-
-  // 全ホールの投影と、右下マップ上でのリンク名ホバー判定。
+  // ホール（カップ）アイコンのミニマップ投影座標更新およびフラッグアニメーション
   for (auto &icon : m_mapHoleIcons) {
-    if (auto *iconUI = parts.images.Get<UIImage>(icon.iconEntity)) {
-      const size_t filterIndex = static_cast<size_t>(
-          minimap_detail::ClassifyFlag(icon.isTarget, icon.hopsToTarget));
-      const bool filterEnabled =
-          isOniMode || (filterIndex < visibleFlagKinds.size() &&
-                        visibleFlagKinds[filterIndex]);
-      iconUI->grayscaleTint = true;
-      iconUI->tintColor = game::scenes::HoleVisualRules::GetColor(
-          icon.isTarget, icon.hopsToTarget, isOniMode);
+    if (auto *iconUI = ctx.world.Get<UIImage>(icon.iconEntity)) {
       if (markerSurfaceVisible) {
         float u = 0.0f;
         float v = 0.0f;
         if (minimap_detail::ProjectToMinimap(icon.worldPos.x, icon.worldPos.y, params, u, v)) {
-          float normalSize = 14.0f;
+          float normalSize = 12.0f;
           if (icon.isPlayable) {
             normalSize = 20.0f;
           }
@@ -367,21 +229,29 @@ void MinimapController::UpdateMinimap(
           } else {
             iconUI->alpha = 0.18f;
           }
-          iconUI->visible =
-              markerSurfaceVisible && !m_isMapView && filterEnabled;
-          const minimap_detail::MarkerBounds iconBounds{
-              iconUI->x, iconUI->y, iconUI->width, iconUI->height};
-          if (iconUI->visible && minimap_detail::ContainsScreenPoint(
-                                     iconBounds,
-                                     static_cast<float>(mousePosition.x),
-                                     static_cast<float>(mousePosition.y),
-                                     3.0f)) {
-            hoveredLink = icon.linkTarget;
-            hoveredIconX = iconUI->x + iconUI->width * 0.5f;
-            hoveredIconY = iconUI->y;
+          iconUI->visible = markerSurfaceVisible && !m_isMapView && icon.isPlayable;
+
+          if (icon.isTarget && m_minimapFlagMarkerEntity != UINT32_MAX) {
+            if (auto *flagTxt = ctx.world.Get<UIText>(m_minimapFlagMarkerEntity)) {
+              flagTxt->x = mapBounds.x + u * mapBounds.width - 8.0f;
+              flagTxt->y = mapBounds.y + v * mapBounds.height - 12.0f;
+              flagTxt->visible = !m_isMapView && markerSurfaceVisible;
+
+              float flagPulse = 1.0f + 0.16f * std::sin(m_markerPulseTimer * 2.8f);
+              const float flagSize = game::ui::kMinimapMarkerSize * flagPulse;
+              flagTxt->width = flagSize;
+              flagTxt->height = flagSize;
+              flagTxt->style.fontSize = flagSize;
+              flagTxt->style.color = {1.0f, 0.2f, 0.2f, 1.0f};
+            }
           }
         } else {
           iconUI->visible = false;
+          if (icon.isTarget && m_minimapFlagMarkerEntity != UINT32_MAX) {
+            if (auto *flagTxt = ctx.world.Get<UIText>(m_minimapFlagMarkerEntity)) {
+              flagTxt->visible = false;
+            }
+          }
         }
       } else {
         iconUI->visible = false;
@@ -389,51 +259,46 @@ void MinimapController::UpdateMinimap(
     }
   }
 
-  if (auto *hoverLabel = parts.texts.Get<UIText>(m_holeHoverLabelEntity)) {
-    hoverLabel->visible = !hoveredLink.empty() && !m_isMapView && m_isVisible;
-    if (hoverLabel->visible) {
-      hoverLabel->text = core::ToWString(hoveredLink);
-      hoverLabel->width = std::clamp(
-          36.0f + static_cast<float>(hoverLabel->text.size()) * 13.0f,
-          110.0f, 286.0f);
-      hoverLabel->x = std::clamp(
-          hoveredIconX - hoverLabel->width * 0.5f, mapBounds.x + 4.0f,
-          mapBounds.x + mapBounds.width - hoverLabel->width - 4.0f);
-      hoverLabel->y = std::max(mapBounds.y + 4.0f,
-                               hoveredIconY - hoverLabel->height - 6.0f);
-    }
-  }
+  // ショット方向案内用のガイドドットの投影座標更新
+  if (!m_isMapView && ui && ballT) { // 通常のHUDミニマップ時のみガイドを描画
+    XMVECTOR dirVec = XMVector3Normalize(XMLoadFloat3(&shotDirection));
+    float step = clipWidth * 0.075f; // ミニマップのズームスケールに応じたドット間隔
 
-  // ショット予測を右下マップへ重ねる。全体マップは実カメラの俯瞰で、
-  // 3Dの予測表示がそのまま見えるので重ねない。
-  if (!m_isMapView && ui && ui->visible) {
-    m_guideOverlay.Update(
-        parts.images, time, guidePath, guideZone,
-        [&](const DirectX::XMFLOAT3 &world, float &x, float &y) {
-          float u = 0.0f;
-          float v = 0.0f;
-          if (!minimap_detail::ProjectToMinimap(world.x, world.z, params, u,
-                                                v)) {
-            return false;
-          }
-          x = mapBounds.x + u * mapBounds.width;
-          y = mapBounds.y + v * mapBounds.height;
-          return true;
-        });
+    for (size_t i = 0; i < m_minimapGuideDotEntities.size(); ++i) {
+      if (auto *dot = ctx.world.Get<UIText>(m_minimapGuideDotEntities[i])) {
+        float offsetDist = step * (i + 1);
+        XMVECTOR dotPosVec = XMVectorAdd(XMLoadFloat3(&ballT->position), XMVectorScale(dirVec, offsetDist));
+        XMFLOAT3 dotPos;
+        XMStoreFloat3(&dotPos, dotPosVec);
+
+        float u = 0.0f;
+        float v = 0.0f;
+        if (minimap_detail::ProjectToMinimap(dotPos.x, dotPos.z, params, u, v) &&
+            u >= 0.02f && u <= 0.98f && v >= 0.02f && v <= 0.98f) {
+          dot->x = mapBounds.x + u * mapBounds.width - 5.0f;
+          dot->y = mapBounds.y + v * mapBounds.height - 5.0f;
+          dot->visible = ui->visible;
+        } else {
+          dot->visible = false;
+        }
+      }
+    }
   } else {
-    m_guideOverlay.Hide(parts.images);
+    for (auto dotEntity : m_minimapGuideDotEntities) {
+      if (auto *dot = ctx.world.Get<UIText>(dotEntity)) dot->visible = false;
+    }
   }
 
   // 着弾点プレビュー(トップビュー専用): 着弾中心マーカー + ばらつき範囲円
   // 全体マップビューは実カメラの透視投影のため、ProjectWorldToMapViewScreenで
   // 投影する（傾いたカメラの遠近感を無視するとズレるため）。
   {
-    auto *rangeTxt  = parts.texts.Get<UIText>(m_landingPreviewRangeEntity);
-    auto *centerTxt = parts.texts.Get<UIText>(m_landingPreviewCenterEntity);
+    auto *rangeTxt  = ctx.world.Get<UIText>(m_landingPreviewRangeEntity);
+    auto *centerTxt = ctx.world.Get<UIText>(m_landingPreviewCenterEntity);
     float screenX = 0.0f, screenY = 0.0f;
     const bool inView = m_isMapView && m_landingPreviewVisible &&
         minimap_detail::ProjectWorldToMapViewScreen(
-            parts.cameras, graphics, m_cfg.cameraEntity, m_landingPreviewCenter, screenX, screenY);
+            ctx, m_cfg.cameraEntity, m_landingPreviewCenter, screenX, screenY);
 
     if (inView) {
       if (centerTxt) {
@@ -452,7 +317,7 @@ void MinimapController::UpdateMinimap(
         edgeWorld.x += m_landingPreviewRadius;
         float pixelRadius = 20.0f;
         if (minimap_detail::ProjectWorldToMapViewScreen(
-                parts.cameras, graphics, m_cfg.cameraEntity, edgeWorld, edgeX, edgeY)) {
+                ctx, m_cfg.cameraEntity, edgeWorld, edgeX, edgeY)) {
           const float rdx = edgeX - screenX;
           const float rdy = edgeY - screenY;
           pixelRadius = std::sqrt(rdx * rdx + rdy * rdy);
@@ -475,15 +340,15 @@ void MinimapController::UpdateMinimap(
   // 全体マップビューは実カメラの透視投影のため、HUDミニマップ(正射影)とは
   // 投影式を分ける（ボールマーカーと同じ理由）。
   {
-    auto *pinTxt = parts.texts.Get<UIText>(m_aimPinMarkerEntity);
-    const auto *aimPin = parts.aimPin;
+    auto *pinTxt = ctx.world.Get<UIText>(m_aimPinMarkerEntity);
+    const auto *aimPin = ctx.world.GetGlobal<AimPinState>();
     bool pinInView = false;
     float screenX = 0.0f;
     float screenY = 0.0f;
     if (aimPin && aimPin->active) {
       if (m_isMapView) {
         pinInView = minimap_detail::ProjectWorldToMapViewScreen(
-            parts.cameras, graphics, m_cfg.cameraEntity, aimPin->worldPosition, screenX, screenY);
+            ctx, m_cfg.cameraEntity, aimPin->worldPosition, screenX, screenY);
       } else {
         float u = 0.5f, v = 0.5f;
         pinInView = minimap_detail::ProjectToMinimap(
@@ -509,8 +374,8 @@ void MinimapController::UpdateMinimap(
   // エイムピンと同じ地形レイキャストでマウス位置のワールド座標を求める
   // （ボールマーカー等と同じ理由でズレを避けるため）。
   if (m_isMapView && ballT) {
-    int mouseX = input.GetMousePosition().x;
-    int mouseY = input.GetMousePosition().y;
+    int mouseX = ctx.input.GetMousePosition().x;
+    int mouseY = ctx.input.GetMousePosition().y;
 
     // マウスがマップ内かチェック
     bool inMap = (mouseX >= mapBounds.x &&
@@ -518,16 +383,13 @@ void MinimapController::UpdateMinimap(
                   mouseY >= mapBounds.y &&
                   mouseY <= mapBounds.y + mapBounds.height);
 
-    auto *coordTxt = parts.texts.Get<UIText>(m_mapCoordText);
-    auto *distTxt = parts.texts.Get<UIText>(m_mapDistanceText);
+    auto *coordTxt = ctx.world.Get<UIText>(m_mapCoordText);
+    auto *distTxt = ctx.world.Get<UIText>(m_mapDistanceText);
 
     DirectX::XMFLOAT3 hoverWorld{0.0f, 0.0f, 0.0f};
-    // 探索距離はレイの進行距離（水平距離ではない）。マップを引いて見ている
-    // ときほどカメラが高くなり、画面奥（浅い角度）では地表に届くまでの進行
-    // 距離が長くなるため、フィールド全体を覆える余裕を持たせる。
     const bool hasHit = inMap && game::utils::RaycastScreenToTerrain(
-        parts.cameras, graphics, m_cfg.cameraEntity, static_cast<float>(mouseX),
-        static_cast<float>(mouseY), m_cfg.terrain, 5000.0f, hoverWorld);
+        ctx, m_cfg.cameraEntity, static_cast<float>(mouseX),
+        static_cast<float>(mouseY), m_cfg.terrain, 400.0f, hoverWorld);
 
     if (hasHit && coordTxt && distTxt) {
       // 座標表示（ミニマップ内固定位置）
@@ -553,15 +415,15 @@ void MinimapController::UpdateMinimap(
     }
   } else {
     // 非マップビューでは非表示
-    if (auto *coordTxt = parts.texts.Get<UIText>(m_mapCoordText))
+    if (auto *coordTxt = ctx.world.Get<UIText>(m_mapCoordText))
       coordTxt->visible = false;
-    if (auto *distTxt = parts.texts.Get<UIText>(m_mapDistanceText))
+    if (auto *distTxt = ctx.world.Get<UIText>(m_mapDistanceText))
       distTxt->visible = false;
   }
 
   // ズームインジケーターの更新
-  auto *zoomBg = parts.texts.Get<UIText>(m_mapZoomIndicatorBg);
-  auto *zoomTxt = parts.texts.Get<UIText>(m_mapZoomIndicatorText);
+  auto *zoomBg = ctx.world.Get<UIText>(m_mapZoomIndicatorBg);
+  auto *zoomTxt = ctx.world.Get<UIText>(m_mapZoomIndicatorText);
 
   if (m_isMapView && zoomBg && zoomTxt) {
     zoomTxt->text = std::format(L"x{:.2f}", m_mapZoom);
@@ -576,22 +438,18 @@ void MinimapController::UpdateMinimap(
   }
 
   // 操作ヘルプパネルのフェード処理
-  // マップビュー外では即座に消す（閉じた後にパネルが残らないように）
-  if (!m_isMapView) {
-    m_mapHelpVisible = false;
-    m_mapHelpFadeAlpha = 0.0f;
-  } else {
-    const float targetHelpAlpha = m_mapHelpVisible ? 1.0f : 0.0f;
-    const float fadeSpeed = game::ui::kFadeSpeed;
-    m_mapHelpFadeAlpha +=
-        (targetHelpAlpha - m_mapHelpFadeAlpha) * fadeSpeed * dt;
+  static float helpFadeAlpha = 0.0f;
+  float targetHelpAlpha = 0.0f;
+  if (m_mapHelpVisible) {
+    targetHelpAlpha = 1.0f;
   }
-  const float helpFadeAlpha = m_mapHelpFadeAlpha;
+  float fadeSpeed = game::ui::kFadeSpeed;
+  helpFadeAlpha += (targetHelpAlpha - helpFadeAlpha) * fadeSpeed * ctx.dt;
 
   bool shouldShowHelp = helpFadeAlpha > 0.01f;
 
-  auto *helpBg = parts.texts.Get<UIText>(m_mapHelpPanelBg);
-  auto *helpTitle = parts.texts.Get<UIText>(m_mapHelpTitle);
+  auto *helpBg = ctx.world.Get<UIText>(m_mapHelpPanelBg);
+  auto *helpTitle = ctx.world.Get<UIText>(m_mapHelpTitle);
 
   if (helpBg) {
     helpBg->visible = shouldShowHelp;
@@ -605,15 +463,15 @@ void MinimapController::UpdateMinimap(
   }
 
   for (auto lineE : m_mapHelpLines) {
-    if (auto *line = parts.texts.Get<UIText>(lineE)) {
+    if (auto *line = ctx.world.Get<UIText>(lineE)) {
       line->visible = shouldShowHelp;
       line->style.color.w = helpFadeAlpha;
     }
   }
 
   // 簡易操作ヒントの常時表示処理（マップ表示中は下部に固定表示する）
-  auto *openBg = parts.texts.Get<UIText>(m_mapOpenHintBg);
-  auto *openTxt = parts.texts.Get<UIText>(m_mapOpenHintText);
+  auto *openBg = ctx.world.Get<UIText>(m_mapOpenHintBg);
+  auto *openTxt = ctx.world.Get<UIText>(m_mapOpenHintText);
   if (m_isMapView) {
     if (openBg) {
       openBg->visible = true;
@@ -633,11 +491,7 @@ void MinimapController::UpdateMinimap(
 /**
  * @brief 保留中のミニマップ描画要求があれば、オフスクリーンレンダーターゲットへ実際に描画します。
 */
-void MinimapController::RenderPendingMinimap(
-    graphics::GraphicsDevice &graphics, resources::ResourceManager &resource,
-    ecs::EntitiesWith<const components::Transform,
-                      const components::MeshRenderer>
-        meshes) {
+void MinimapController::RenderPendingMinimap(core::GameContext &ctx) {
   if (m_isMapView || !m_isVisible) {
     m_minimapRenderPending = false;
     return;
@@ -645,8 +499,7 @@ void MinimapController::RenderPendingMinimap(
   if (!m_minimapRenderPending || !m_minimapRenderer) {
     return;
   }
-  m_minimapRenderer->Render(
-      graphics, resource, m_pendingMinimapParams, meshes);
+  m_minimapRenderer->Render(ctx, m_pendingMinimapParams);
   m_minimapRenderPending = false;
 
   // 変化駆動レンダリング用に、実際に描画したときのパラメータを記録する
@@ -662,11 +515,9 @@ void MinimapController::RenderPendingMinimap(
 /**
  * @brief マップの中心座標をボール位置に同期させます。
 */
-void MinimapController::SyncMapCenterToBall(
-    ecs::EntitiesWith<const Transform> transforms, float dt, float fieldWidth,
-    float fieldDepth, bool forceSnap) {
+void MinimapController::SyncMapCenterToBall(core::GameContext &ctx, float dt, float fieldWidth, float fieldDepth, bool forceSnap) {
   DirectX::XMFLOAT2 targetCenter{0.0f, 0.0f};
-  if (const auto *ballT = transforms.Get<Transform>(m_cfg.ballEntity)) {
+  if (auto *ballT = ctx.world.Get<Transform>(m_cfg.ballEntity)) {
     targetCenter = {ballT->position.x, ballT->position.z};
   }
 

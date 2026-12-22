@@ -4,7 +4,6 @@
  * @brief Input クラスおよび関連インターフェースの定義
 */
 
-#include "ScreenConstants.h"
 #include <DirectXMath.h>
 #include <Windows.h>
 #include <array>
@@ -28,14 +27,6 @@ public:
 
   /** @brief Win32メッセージ処理用ハンドラ*/
   void ProcessMessage(UINT message, WPARAM wParam, LPARAM lParam);
-
-  /**
-   * @brief 押されているキー・マウスボタンの押下状態をすべて解除する
-   * @details フォーカス喪失時など、UP メッセージが届かない場合の押しっぱなし対策。
-   *          「離された瞬間」フラグは立てない（離した瞬間に確定する処理が、
-   *          Alt+Tab などで意図せず発火しないようにするため）。
-   */
-  void ReleaseAll();
 
   // --- キーボード入力 ---
 
@@ -91,13 +82,6 @@ private:
 */
   DirectX::XMINT2 ClientToVirtual(int rawX, int rawY) const;
 
-  /**
-   * @brief 望む表示状態（m_cursorVisible かつ非ロック）に合わせて ShowCursor を呼ぶ。
-   * @details ShowCursor は呼ぶたびに内部カウンタが増減するため、実際の表示状態
-   *          (m_cursorShown) が変わるときだけ、カウンタを 0 以上/-1 以下に揃える形で呼ぶ。
-   */
-  void ApplyCursorVisibility();
-
   std::array<bool, 256> m_keys;
   std::array<bool, 256> m_keysDown; ///< このフレームで押された
   std::array<bool, 256> m_keysUp;   ///< このフレームで離された
@@ -116,10 +100,9 @@ private:
   // カーソル状態管理
   bool m_cursorVisible = true;
   bool m_cursorLocked = false;
-  bool m_cursorShown = true; ///< ShowCursor で実際に表示している状態
 
-  int m_windowWidth = static_cast<int>(kVirtualScreenWidth);
-  int m_windowHeight = static_cast<int>(kVirtualScreenHeight);
+  int m_windowWidth = 1280;
+  int m_windowHeight = 720;
 };
 
 } // namespace core

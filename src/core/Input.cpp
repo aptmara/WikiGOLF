@@ -23,7 +23,6 @@ void Input::Initialize() {
   m_backspacePressed = false;
   m_cursorVisible = true;
   m_cursorLocked = false;
-  m_cursorShown = true;
 }
 
 void Input::Update() {
@@ -43,19 +42,25 @@ void Input::Update() {
   m_backspacePressed = false;
 }
 
+namespace {
+// TextRenderer::kVirtualWidth/kVirtualHeight と同じ仮想解像度基準値。
+constexpr float kVirtualWidth = 1280.0f;
+constexpr float kVirtualHeight = 720.0f;
+} // namespace
+
 DirectX::XMINT2 Input::ClientToVirtual(int rawX, int rawY) const {
   if (m_windowWidth <= 0 || m_windowHeight <= 0) {
     return {rawX, rawY};
   }
   // 縦横同一倍率でスケールし、余白は中央寄せ（レターボックス/ピラーボックス）にする。
   // TextRenderer::ComputeVirtualToScreenTransform() の逆変換。
-  const float scale = (std::min)(m_windowWidth / kVirtualScreenWidth,
-                                 m_windowHeight / kVirtualScreenHeight);
+  const float scale = (std::min)(m_windowWidth / kVirtualWidth,
+                                 m_windowHeight / kVirtualHeight);
   if (scale <= 0.0f) {
     return {rawX, rawY};
   }
-  const float offsetX = (m_windowWidth - kVirtualScreenWidth * scale) * 0.5f;
-  const float offsetY = (m_windowHeight - kVirtualScreenHeight * scale) * 0.5f;
+  const float offsetX = (m_windowWidth - kVirtualWidth * scale) * 0.5f;
+  const float offsetY = (m_windowHeight - kVirtualHeight * scale) * 0.5f;
   return {static_cast<int>((rawX - offsetX) / scale),
           static_cast<int>((rawY - offsetY) / scale)};
 }
@@ -172,31 +177,11 @@ bool Input::GetMouseButtonUp(int button) const {
   return m_mouseButtonsUp[button];
 }
 
-void Input::ReleaseAll() {
-  m_keys.fill(false);
-  m_mouseButtons.fill(false);
-}
-
 float Input::GetMouseScrollDelta() const { return m_scrollDelta; }
-
-void Input::ApplyCursorVisibility() {
-  const bool wantShown = m_cursorVisible && !m_cursorLocked;
-  if (wantShown == m_cursorShown) {
-    return;
-  }
-  if (wantShown) {
-    while (ShowCursor(TRUE) < 0) {
-    }
-  } else {
-    while (ShowCursor(FALSE) >= 0) {
-    }
-  }
-  m_cursorShown = wantShown;
-}
 
 void Input::SetMouseCursorVisible(bool visible) {
   m_cursorVisible = visible;
-  ApplyCursorVisibility();
+  ShowCursor(visible);
 }
 
 void Input::SetMouseCursorLocked(bool locked) {
@@ -226,7 +211,6 @@ void Input::SetMouseCursorLocked(bool locked) {
   }
 
   m_cursorLocked = locked;
-  ApplyCursorVisibility();
 
   if (locked) {
     // ウィンドウハンドルを取得（アクティブウィンドウ）
@@ -255,9 +239,13 @@ void Input::SetMouseCursorLocked(bool locked) {
       m_mousePosition = ClientToVirtual((clientRect.right - clientRect.left) / 2,
                                         (clientRect.bottom - clientRect.top) / 2);
     }
+
+    // カーソルを非表示
+    ShowCursor(FALSE);
   } else {
     // クリップ解除
     ClipCursor(nullptr);
+    ShowCursor(TRUE);
   }
 }
 

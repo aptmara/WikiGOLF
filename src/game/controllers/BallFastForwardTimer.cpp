@@ -4,6 +4,7 @@
 */
 
 #include "BallFastForwardTimer.h"
+#include "../../ecs/World.h"
 #include "../components/WikiComponents.h"
 
 namespace game::controllers {
@@ -18,9 +19,11 @@ void BallFastForwardTimer::Reset() {
   m_currentTier = FastForwardTier::Normal;
 }
 
-float BallFastForwardTimer::Update(float dt, const ShotState &shot,
-                                   const GolfGameState &state) {
-  if (shot.phase != ShotState::Phase::Executing) {
+float BallFastForwardTimer::Update(core::GameContext &ctx, float dt) {
+  auto *shot = ctx.world.GetGlobal<ShotState>();
+  auto *state = ctx.world.GetGlobal<GolfGameState>();
+
+  if (!shot || !state || shot->phase != ShotState::Phase::Executing) {
     // ショット実行中でなければ倍速演出の対象外。次のショットの着地に
     // 備えて毎フレームリセットしておく。
     Reset();
@@ -28,7 +31,7 @@ float BallFastForwardTimer::Update(float dt, const ShotState &shot,
   }
 
   if (!m_hasLanded) {
-    if (state.isBallGrounded) {
+    if (state->isBallGrounded) {
       m_hasLanded = true;
       m_secondsSinceLanding = 0.0f;
     }

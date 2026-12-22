@@ -4,11 +4,7 @@
  * @brief MapSys クラスおよび関連システム
 */
 
-#include "../../ecs/EntitiesWith.h"
-#include "../components/MeshRenderer.h"
-#include "../components/Transform.h"
 #include <DirectXMath.h>
-#include <algorithm>
 #include <d3d11.h>
 #include <wrl/client.h>
 
@@ -16,18 +12,11 @@ namespace game::components {
 struct GolfGameState;
 }
 
-namespace graphics {
-class GraphicsDevice;
-}
-namespace resources {
-class ResourceManager;
+namespace core {
+struct GameContext;
 }
 
 namespace game::systems {
-
-inline float ComputeMinimapFarPlane(float width, float depth) {
-  return std::max(1000.0f, std::max(width, depth) * 4.0f + 100.0f);
-}
 
 struct MapRenderParams {
   DirectX::XMFLOAT3 center = {0.0f, 0.0f, 0.0f};
@@ -35,8 +24,6 @@ struct MapRenderParams {
   float zoom = 1.0f;             /**< ズーム倍率（1.0が基準）*/
   float heightScale = 2.0f;      /**< 俯瞰高さの倍率（extent * zoom * heightScale）*/
   float orthoPadding = 1.2f;     /**< 正射影の幅/高さに掛ける余裕倍率*/
-  float visibleWidth = 0.0f;     /**< 0より大きければ固定投影のワールド横幅*/
-  float visibleDepth = 0.0f;     /**< 0より大きければ固定投影のワールド奥行き*/
   bool highlightBall = true;     /**< ボールを強調表示するか*/
   bool cullSkybox = true;        /**< スカイボックスを描画対象から除外するか*/
 };
@@ -57,32 +44,19 @@ public:
 
   /**
    * @brief ミニマップを描画します。
-   * @param graphics 描画デバイス
-   * @param resource シェーダとメッシュの取得元
+   * @param ctx ゲームコンテキスト
    * @param params 描画パラメータ
-   * @param meshes 描画対象のメッシュ（読むだけ）
    */
-  void Render(graphics::GraphicsDevice &graphics,
-              resources::ResourceManager &resource,
-              const MapRenderParams &params,
-              ecs::EntitiesWith<const components::Transform,
-                                const components::MeshRenderer>
-                  meshes);
+  void Render(core::GameContext &ctx, const MapRenderParams &params);
 
   /**
    * @brief ミニマップを描画します（Renderのエイリアス）。
-   * @param graphics 描画デバイス
-   * @param resource シェーダとメッシュの取得元
-   * @param meshes 描画対象のメッシュ（読むだけ）
+   * @param ctx ゲームコンテキスト
    * @param params 描画パラメータ
    */
-  void RenderMinimap(graphics::GraphicsDevice &graphics,
-                     resources::ResourceManager &resource,
-                     ecs::EntitiesWith<const components::Transform,
-                                       const components::MeshRenderer>
-                         meshes,
+  void RenderMinimap(core::GameContext &ctx,
                      const MapRenderParams &params = MapRenderParams()) {
-    Render(graphics, resource, params, meshes);
+    Render(ctx, params);
   }
 
   /**
@@ -127,7 +101,6 @@ private:
 
   Microsoft::WRL::ComPtr<ID3D11Buffer> m_cb;
   Microsoft::WRL::ComPtr<ID3D11SamplerState> m_samp;
-  Microsoft::WRL::ComPtr<ID3D11BlendState> m_multiplyBlendState;
 
   // インスタンシング用の動的構造化バッファ（t15にバインド）
   Microsoft::WRL::ComPtr<ID3D11Buffer> m_instancedBuffer;
@@ -136,9 +109,6 @@ private:
 
   Microsoft::WRL::ComPtr<ID3D11RenderTargetView> m_saveRTV;
   Microsoft::WRL::ComPtr<ID3D11DepthStencilView> m_saveDSV;
-  Microsoft::WRL::ComPtr<ID3D11BlendState> m_saveBlendState;
-  float m_saveBlendFactor[4] = {};
-  UINT m_saveSampleMask = 0xFFFFFFFF;
   D3D11_VIEWPORT m_saveVP;
 
   /**

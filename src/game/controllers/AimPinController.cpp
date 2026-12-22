@@ -5,16 +5,12 @@
 
 #include "AimPinController.h"
 #include "../../core/Input.h"
-#include "../../resources/ResourceManager.h"
 #include "../../ecs/World.h"
 #include "../components/Transform.h"
 #include "../components/WikiComponents.h"
 #include "../utils/ProceduralFlag.h"
 #include "../utils/ScreenRaycast.h"
 #include <cmath>
-#include <utility>
-
-#include "../devtools/DebugRaycastState.h"
 
 namespace game::controllers {
 
@@ -26,10 +22,7 @@ const DirectX::XMFLOAT4 kAimPinFlagColor = {1.0f, 0.2f, 0.9f, 1.0f};
 } // namespace
 
 AimPinController::UpdateResult
-AimPinController::Update(const core::Input &input, Parts parts,
-                         const graphics::GraphicsDevice &graphics,
-                         const UpdateParams &params,
-                         game::debug::DebugRaycastState *debugRaycast) {
+AimPinController::Update(core::GameContext &ctx, const UpdateParams &params) {
   UpdateResult result;
 
   if (!params.allowInput) {
@@ -37,13 +30,13 @@ AimPinController::Update(const core::Input &input, Parts parts,
     return result;
   }
 
-  if (input.GetMouseButtonDown(2)) {
+  if (ctx.input.GetMouseButtonDown(2)) {
     m_middleButtonDown = true;
     m_pressX = params.mouseX;
     m_pressY = params.mouseY;
   }
 
-  if (!input.GetMouseButtonUp(2)) {
+  if (!ctx.input.GetMouseButtonUp(2)) {
     return result;
   }
   const bool wasTrackedPress = m_middleButtonDown;
@@ -58,8 +51,8 @@ AimPinController::Update(const core::Input &input, Parts parts,
     return result; // マップパンなどのドラッグ操作なのでピンは置かない
   }
 
-  const auto *ballTransform =
-      parts.Get<game::components::Transform>(params.ballEntity);
+  auto *ballTransform =
+      ctx.world.Get<game::components::Transform>(params.ballEntity);
   if (!ballTransform) {
     return result;
   }
@@ -68,81 +61,49 @@ AimPinController::Update(const core::Input &input, Parts parts,
   // (透視投影)なので、三人称視点と同じレイキャストがそのまま使える。
   // 探索距離の上限(maxDistance)は呼び出し側が視点モードに応じて決める
   // （三人称は近距離のみ、マップビューはフィールド全体をカバーする等）。
-  DirectX::XMFLOAT3 worldPos = params.mappedWorldPosition;
-  bool hit = params.hasMappedWorldPosition;
-  // デバッグ用: レイの始点/方向も取得し、デバッグオーバーレイ
-  // (WikiGOLF デバッグ [F1] > 衝突 タブ)でこのレイを可視化できるように
-  // debugRaycast へ書き込む。可視化自体のON/OFFはオーバーレイ側のチェック
-  // ボックスで行うため、ここでは常に最新の結果を残すだけでよい。
-  DirectX::XMFLOAT3 debugRayOrigin{0.0f, 0.0f, 0.0f};
-  DirectX::XMFLOAT3 debugRayDirection{0.0f, 0.0f, 0.0f};
-  if (!hit) {
-    hit = game::utils::RaycastScreenToTerrain(
-        parts, graphics, params.cameraEntity, static_cast<float>(params.mouseX),
-        static_cast<float>(params.mouseY), params.terrainSystem,
-        params.maxDistance, worldPos, debugRaycast ? &debugRayOrigin : nullptr,
-        debugRaycast ? &debugRayDirection : nullptr);
-  }
-
-  if (debugRaycast) {
-    game::debug::DebugRaycastState debugState;
-    debugState.hasRay = !params.hasMappedWorldPosition;
-    debugState.origin = debugRayOrigin;
-    debugState.direction = debugRayDirection;
-    debugState.hit = hit;
-    debugState.hitPosition = worldPos;
-    debugState.maxDistance = params.maxDistance;
-    *debugRaycast = debugState;
-  }
+  DirectX::XMFLOAT3 worldPos{0.0f, 0.0f, 0.0f};
+  const bool hit = game::utils::RaycastScreenToTerrain(
+      ctx, params.cameraEntity, static_cast<float>(params.mouseX),
+      static_cast<float>(params.mouseY), params.terrainSystem,
+      params.maxDistance, worldPos);
 
   if (!hit) {
     return result;
   }
 
-  result.pinRequested = true;
-  result.worldPosition = worldPos;
-  return result;
-}
+  auto *pin = ctx.world.GetGlobal<game::components::AimPinState>();
+  if (!pin) {
+    return result;
+  }
 
-float AimPinController::PlacePin(ecs::World &world,
-                                 resources::ResourceManager &resource,
-                                 ecs::Entity ballEntity,
-                                 const DirectX::XMFLOAT3& worldPos) {
-  auto* ball = world.Get<game::components::Transform>(ballEntity);
-  auto* pin = world.GetGlobal<game::components::AimPinState>();
-  if (!ball || !pin) return -1.0f;
+  const float pdx = worldPos.x - ballTransform->position.x;
+  const float pdz = worldPos.z - ballTransform->position.z;
+  const float distance = std::sqrt(pdx * pdx + pdz * pdz);
 
-  const float dx = worldPos.x - ball->position.x;
-  const float dz = worldPos.z - ball->position.z;
-  const float distance = std::sqrt(dx * dx + dz * dz);
   pin->active = true;
   pin->worldPosition = worldPos;
   pin->distanceFromBall = distance;
-  pin->heightFromBall = worldPos.y - ball->position.y;
-  // 高低差を織り込んだ必要パワーはクラブが決まらないと出せないため、
-  // ここでは平坦想定の暫定値を入れておき、シーン側で解き直す。
-  pin->requiredPowerRatio = 0.0f;
-  pin->playsLikeDistance = distance;
-  pin->reachable = false;
-  RebuildWorldMarker(world, resource, worldPos);
-  return distance;
+  RebuildWorldMarker(ctx, worldPos);
+
+  result.pinPlaced = true;
+  result.distance = distance;
+  return result;
 }
 
-void AimPinController::ClearPin(ecs::World &world) {
-  if (auto *pin = world.GetGlobal<game::components::AimPinState>()) {
+void AimPinController::ClearPin(core::GameContext &ctx) {
+  if (auto *pin = ctx.world.GetGlobal<game::components::AimPinState>()) {
     pin->active = false;
   }
-  m_markerOwner.DestroyAll(world);
+  m_markerOwner.DestroyAll(ctx.world);
 }
 
-void AimPinController::Shutdown(ecs::World &world) {
-  m_markerOwner.DestroyAll(world);
+void AimPinController::Shutdown(core::GameContext &ctx) {
+  m_markerOwner.DestroyAll(ctx.world);
 }
 
-void AimPinController::RebuildWorldMarker(ecs::World &world,
-                                          resources::ResourceManager &resource,
+void AimPinController::RebuildWorldMarker(core::GameContext &ctx,
                                           const DirectX::XMFLOAT3 &worldPos) {
-  m_markerOwner.DestroyAll(world);
+  m_markerOwner.DestroyAll(ctx.world);
 
   game::utils::ProceduralFlagOptions options;
   options.holeEntity = UINT32_MAX; // ホールに紐づかない説明用の旗として生成
@@ -151,7 +112,7 @@ void AimPinController::RebuildWorldMarker(ecs::World &world,
 
   const DirectX::XMFLOAT3 basePosition{worldPos.x, worldPos.y + 0.05f,
                                        worldPos.z};
-  auto result = game::utils::CreateProceduralFlag(world, resource, basePosition,
+  auto result = game::utils::CreateProceduralFlag(ctx, basePosition,
                                                    kAimPinFlagColor, options);
   for (auto entity : result.allEntities) {
     m_markerOwner.Track(entity);

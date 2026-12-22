@@ -32,7 +32,7 @@
   1. **スタート記事**と**ゴール記事**を決定（ランダム選定、手動入力、プリセット）。
   2. 現在の記事のテキスト・画像から3Dフィールドを自動構築。
   3. 各ハイパーリンク地点にカップと旗（ゴールへの最短ホップ数に応じた色・サイズ）を配置。
-  4. プレイヤーはゴルフクラブ（ドライバー・ウッド・アイアン・PW・SW・パター）とショットゲージを用いてボールを打つ。
+  4. プレイヤーはゴルフクラブ（1W, 7I, PW, PT）とショットゲージを用いてボールを打つ。
   5. いずれかのカップにボールをカップインさせると、そのリンク先のWikipedia記事へ遷移し、新たなコースが生成される。
   6. 最小の総打数（パーに対するスコア）でゴール記事への到達を目指す。
 
@@ -42,7 +42,7 @@
 - **シェーダー言語**: HLSL (Vertex Shader, Pixel Shader, PostProcess, Procedural Grass)
 - **3Dアセット / モデル**: 自作プロシージャルメッシュ生成 + Assimp 6.0.2 (OBJ/FBXロード)
 - **物理エンジン**: 自作物理シミュレータ（ハイトマップ衝突、OBB/AABB、芝転がり摩擦、静止摩擦、傾斜加速、空気抵抗）
-- **リンクグラフ**: 日本語Wikipediaの記事間リンクを独自形式（`Assets/data/jawiki.linkgraph`、`tools/linkgraph` で生成）で内蔵し、ゴールからの逆向きBFSで全記事の最短手数を求める
+- **データベース**: SQLite3 (Amalgamation) - 日本語Wikipediaのリンクグラフ（SDOW: Six Degrees of Wikipedia）を内蔵し、双方向BFSによる最短経路探索を実行
 - **ネットワーク**: WinHTTP (Wikipedia REST API / Action API による記事・画像取得)
 - **オーディオ**: 自作オーディオシステム (Media Foundation / XAudio2 / winmm)
 - **アーキテクチャ**: 自作軽量ECS (Entity Component System) + シーンステートマシン
@@ -52,7 +52,7 @@
 
 ## 2. アーキテクチャ概要
 
-シーンとメインループは、共有データの入れ物 `core::GameContext` を介して各システムを呼び出します。各システムが `GameContext` 全体を受け取る形から、触るものだけを引数に取る形（`EntitiesWith<...>`、`Events<T>`、`RunSystem`）へ移行している途中のため、`GameContext` を受け取るのはシーン・devtools の入口・メインループに限っています。
+本プロジェクトは疎結合なモジュール設計を採用しており、共有データコンテキスト `core::GameContext` を介して各システムが協調動作します。
 
 ```mermaid
 graph TD
@@ -89,7 +89,7 @@ graph TD
     end
 
     subgraph "External Resources & DB"
-        ShortestPath --> LinkGraph[(jawiki.linkgraph)]
+        ShortestPath --> SQLite[(jawiki_sdow.sqlite)]
         PageLoader --> WikiAPI[Wikipedia REST API]
     end
 ```
@@ -103,8 +103,8 @@ WikiGOLF/
 ├── .Agents/                       # AIエージェント向けドキュメント・仕様書
 │   └── README.md                  # 本仕様書
 ├── Assets/                        # ゲーム内リソース
-│   ├── Fonts/                     # 同梱フォント (Barlow, Kiwi Maru, Share Tech Mono)
-│   ├── data/                      # Wikipediaリンクグラフ (jawiki.linkgraph, Git LFS)
+│   ├── Fonts/                     # 同梱フォント (Barlow, Mamelon, Kiwi Maru, Share Tech Mono)
+│   ├── data/                      # WikipediaリンクグラフDB (jawiki_sdow-001_part*.sqlite)
 │   ├── models/                    # 3Dモデル (ピンフラッグ, ゴルフボール, 小物等)
 │   ├── shaders/                   # HLSLシェーダー (Terrain, Skybox, Grass, PostProcess, UI)
 │   ├── sounds/                    # 効果音 (ショット音, カップイン, 判定音, 歓声, 環境音)
@@ -115,7 +115,7 @@ WikiGOLF/
 ├── src/                           # ソースコード
 │   ├── audio/                     # オーディオ管理 (AudioSystem, AudioClip)
 │   ├── core/                      # コア基盤 (GameContext, Input, DisplaySettings, Profiler, Logger)
-│   ├── ecs/                       # 軽量ECS (World, Entity, ComponentPool, View, EntitiesWith, Events, RunSystem)
+│   ├── ecs/                       # 軽量ECS (World, Entity, ComponentPool, Pipeline, View)
 │   ├── game/                      # ゲーム固有ロジック
 │   │   ├── components/            # ECSコンポーネント (GolfGameState, Camera, Transform, UI等)
 │   │   ├── controllers/           # ゲーム内コントローラ (Shot, Club, Camera, Minimap, HUD)
@@ -124,7 +124,7 @@ WikiGOLF/
 │   │   └── utils/                 # 算術・物理・ルール補助関数 (TrajectorySimulation, ParRules等)
 │   ├── graphics/                  # レンダリング基盤 (GraphicsDevice, Mesh, Shader, TextRenderer)
 │   ├── resources/                 # アセット管理 (ResourceManager, Handle管理)
-│   ├── thirdparty/                # サードパーティソース
+│   ├── thirdparty/                # サードパーティソース (sqlite3 amalgamation)
 │   └── pch.h                      # プリコンパイル済みヘッダー
 ├── tools/                         # 補助ツール (SkyboxGen, WikiImagePreview, dbbuildスクリプト)
 ├── test_*.cpp                     # ユニットテスト (物理、弾道、地形、UI、ルール等)
@@ -138,7 +138,7 @@ WikiGOLF/
 
 ### 4.1 コア基盤 (Core & ECS)
 - **`core::GameContext`**:
-  リソース、ECSワールド、DirectXデバイス、入力、オーディオ、テキスト描画、ディスプレイ設定、ポストプロセス等への参照（実績だけは体験版で null になるポインタ）をまとめた、シーンとメインループ用の配線の入れ物。メインループが最初のシーンより前に組み立てます。時間は読み取り専用の `core::FrameTime`（`ctx.frame`、実体はメインループが書く）、終了は `RequestQuit()`、シーン遷移は要求を積むだけの `core::SceneSwitch`（`ctx.sceneSwitch`、要求は次のフレームの先頭で順に適用）で扱い、`SceneManager` 本体はメインループだけが触ります。システムやコントローラは `GameContext` を受け取らず、触るものだけを引数に取ります。
+  リソース、ECSワールド、DirectXデバイス、入力、オーディオ、シーンマネージャー、ディスプレイ設定、ポストプロセス等のポインタをまとめたハブ構造体。すべての更新・描画関数に参照渡しされます。
 - **`ecs::World`**:
   スパースセットベースの高速・型安全な自作ECS。
   - エンティティID: 32bit (20bit Index + 12bit Generation)。
@@ -156,22 +156,22 @@ WikiGOLF/
 - **`game::systems::WikiTerrainSystem` & `TerrainGenerator`**:
   記事の文字数、段落構成、画像位置に応じてハイトマップとマテリアルマップ（Fairway, Rough, Bunker, Green, Ice, Water, Lava, Stone）を動的生成。
   - **インクリメンタルビルド**: 画面フリーズを防ぐため、`std::async` で地形データを事前計算し、メインスレッド上でフレームごとに1タイルずつメッシュ化 (`StepBuildField`)。
-  - **GPU 駆動の手続き的な芝**: コース構築時に `GrassFieldBuilder` が地形から芝の種類・密度のテクスチャとタイル情報（`GrassFieldSource`）を作る。描画は `GrassFieldRenderer` が計算シェーダーでカメラ周りのタイルを判定し（`GrassCullCS.hlsl`）、頂点バッファなしで葉を組み立てて間接描画する（`GrassFieldVS.hlsl`）。風（`GrassWindCS.hlsl`）とボールの踏み跡（`GrassTrampleCS.hlsl`、入力は `UpdateSurfaceResponse` が渡す `GrassTrampleInput`）も GPU で計算する。密度・LOD・距離の規則は `GrassFieldRules.h`。詳しくは `docs/grass-gpu-driven-design.md`。
+  - **動的プロシージャル芝**: ラフおよびフェアウェイ上に千鳥配置で高密度の草パッチメッシュをインスタンシング配置。ボール通過時のなぎ倒し物理インタラクション (`UpdateSurfaceResponse`) をHLSL (`GrassVS.hlsl`) 経由で実行。
 - **`game::systems::WikiShortestPath`**:
-  リンクグラフ (`Assets/data/jawiki.linkgraph`) をプロセス内で1度だけ読み込み、ゴールごとに逆向き幅優先探索（全コアで並列）で全記事の手数表を作る。現在地や各リンクからゴールまでの最短ホップ数は表を引くだけで求まる。
+  jawikiリンクグラフDB (`Assets/data/jawiki_sdow-001.sqlite`) に対し、双方向幅優先探索（Bidirectional BFS）を実行。現在地からゴール記事までの最短ホップ数をリアルタイムに算出。
   - 記事内の全リンクについてゴールまでの残りホップ数を一括計算し、ホールの旗（ゴール直通、1ホップ、2ホップ等）の配色・大型化に反映。
 
 ### 4.3 ゴルフゲームプレイ (Golf Gameplay Engine)
 - **`game::scenes::WikiGolfScene`**:
   ゴルフゲームの中心となるシーン。打球、移動、カップイン、カメラ遷移、演出等の全状態を統括。
 - **`game::controllers::ShotController` & `game::utils::ShotGaugeRules`**:
-  3クリック式のタイミングショットゲージ。
+  みんなのゴルフライクな3クリック式ショットゲージ。
   1. 第1クリック: ゲージ始動
   2. 第2クリック: パワー（飛距離）の決定
   3. 第3クリック: インパクトゾーンでのタイミング合わせ
   - タイミング精度により判定 (`Special`, `Great`, `Nice`, `Miss`) を下し、スピン量や左右のブレ角を決定。
 - **`game::controllers::ClubController` & `game::utils::CarryDistanceTable`**:
-  クラブ管理（DR / FW / IR / PW / SW / PT）。クラブごとにロフト角、最大初速、反発係数が定義され、事前計算されたキャリーテーブル (`LookupSpeedForDistance`) に基づいて弾道を決定。
+  番手管理（1W / 7I / PW / PT）。番手ごとにロフト角、最大初速、反発係数が定義され、事前計算されたキャリーテーブル (`LookupSpeedForDistance`) に基づいて弾道を決定。
 - **`game::controllers::MinimapController`**:
   コース全体を上空から描画するトップビュー機能。オフスクリーンレンダーターゲットを用いてミニマップおよび全画面マップ表示、着弾点予測サークルの描画を制御。
 - **`game::controllers::WikiGolfHUD`**:
@@ -248,15 +248,15 @@ cmake -B build -G "Visual Studio 17 2022" -A x64
 # 2. プロジェクトのビルド (Release構成)
 cmake --build build --config Release -j
 
-# 3. リンクグラフ
-# Assets/data/jawiki.linkgraph（Git LFS）がそのまま使われます。
-# 作り直すときは tools/linkgraph/README.md を参照。
+# 3. データベースの自動結合
+# CMakeLists.txt 内の custom_command により、初回ビルド時に
+# Assets/data/jawiki_sdow-001_part*.sqlite が結合されて
+# jawiki_sdow-001.sqlite が自動生成されます。
 ```
 
 ### 5.3 成果物の配置
 - 実行ファイル: `build/Release/DX_GAME.exe`
 - ポストビルド処理により、`Assets/` ディレクトリおよび `libs/assimp-6.0.2/assimp-vc143-mt.dll` が自動的に出力ディレクトリへコピーされます。
-- 続いて `tool_shader_precompile` が出力先の `Assets/shaders/` で各 `*VS.hlsl` / `*PS.hlsl` を `.cso` にコンパイルし、ソース全体のハッシュを `precompiled_shaders.hash` に書きます。ゲーム（Release）はハッシュが一致するときだけ `.cso` を使い、違えば従来どおり実行時にコンパイルします（`src/graphics/ShaderPrecompiled.h`）。出力先のシェーダーを直接書き換えて試す場合も、ハッシュが変わるので古い `.cso` は使われません。
 
 ---
 
@@ -308,7 +308,7 @@ ctest -C Release --output-on-failure
    - COMオブジェクトには必ず `Microsoft::WRL::ComPtr<T>` を使用し、手動の `Release()` 漏れを防ぐこと。
    - スワップチェーンのリサイズ時は、Direct2Dレンダーターゲット (`TextRenderer::ReleaseTargetForResize()`) を先に解放してから `ResizeBuffers` を呼ぶこと。
 2. **スレッド安全性と非同期処理**:
-   - Wikipedia APIの通信や最短経路探索（リンクグラフの読み込み・BFS） は必ずワーカースレッド (`std::async`, `std::jthread`) で非同期に行い、メインスレッドのレンダリングループを決してブロックしないこと。
+   - Wikipedia APIの通信や最短経路探索 (SQLite) は必ずワーカースレッド (`std::async`, `std::jthread`) で非同期に行い、メインスレッドのレンダリングループを決してブロックしないこと。
    - スレッド終了やシーン破棄時には `RequestCancelAll()` 等の中断フラグを正しく処理し、ハングアップを回避すること。
 3. **ECSの分離原則**:
    - `components/` には純粋なデータ（POD構造体またはステート）のみを定義し、処理ロジックを持たせないこと。

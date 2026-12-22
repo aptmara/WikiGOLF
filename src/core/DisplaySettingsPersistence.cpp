@@ -151,17 +151,6 @@ void DisplaySettings::LoadFromFile(const std::string &path) {
   if (!file.is_open()) {
     LOG_INFO("DisplaySettings",
              "設定ファイルが見つからないため既定値を使用します: {}", path);
-    // 初回起動のウィンドウが枠ごと作業領域に収まるようにする。
-    RECT workArea = {};
-    RECT frame = {};
-    if (SystemParametersInfoW(SPI_GETWORKAREA, 0, &workArea, 0) &&
-        AdjustWindowRect(&frame, kWindowedStyle, FALSE)) {
-      const auto resolution = display_settings_detail::ChooseDefaultResolution(
-          (workArea.right - workArea.left) - (frame.right - frame.left),
-          (workArea.bottom - workArea.top) - (frame.bottom - frame.top));
-      m_data.windowedWidth = resolution.first;
-      m_data.windowedHeight = resolution.second;
-    }
     return;
   }
 
@@ -205,51 +194,29 @@ void DisplaySettings::LoadFromFile(const std::string &path) {
       m_data.msaaSamples = std::max(1, std::atoi(value.c_str()));
     } else if (key == "TAA") {
       m_data.taaEnabled = display_settings_detail::ParseBool(value, false);
-    } else if (key == "DLSS") {
-      m_data.dlssEnabled = display_settings_detail::ParseBool(value, false);
     } else if (key == "ShowFps") {
       m_data.showFps = display_settings_detail::ParseBool(value, false);
     } else if (key == "GPU") {
       m_data.gpuAdapterName = value;
-    } else if (key == "SafeMode") {
-      m_data.safeMode = display_settings_detail::ParseBool(value, false);
     }
   }
 
-  // 旧バージョンではFXAA/MSAA/TAAを個別に保存していたため、1方式へ正規化する
-  const AntiAliasingFlags antiAliasing = GetAntiAliasingFlags(
-      ResolveAntiAliasingMode(m_data.fxaaEnabled, m_data.msaaSamples,
-                              m_data.taaEnabled, m_data.dlssEnabled));
-  m_data.fxaaEnabled = antiAliasing.fxaaEnabled;
-  m_data.msaaSamples = antiAliasing.msaaSamples;
-  m_data.taaEnabled = antiAliasing.taaEnabled;
-  m_data.dlssEnabled = antiAliasing.dlssEnabled;
-
   const int screenWidth = GetSystemMetrics(SM_CXSCREEN);
   const int screenHeight = GetSystemMetrics(SM_CYSCREEN);
-  if (m_data.mode == WindowMode::Windowed) {
-    const auto fittedResolution =
-        display_settings_detail::FitResolutionWithinBounds(
-            m_data.windowedWidth, m_data.windowedHeight, screenWidth,
-            screenHeight);
-    m_data.windowedWidth = fittedResolution.first;
-    m_data.windowedHeight = fittedResolution.second;
-  } else {
-    if (screenWidth > 0) {
-      m_data.windowedWidth = std::min(m_data.windowedWidth, screenWidth);
-    }
-    if (screenHeight > 0) {
-      m_data.windowedHeight = std::min(m_data.windowedHeight, screenHeight);
-    }
+  if (screenWidth > 0) {
+    m_data.windowedWidth = std::min(m_data.windowedWidth, screenWidth);
+  }
+  if (screenHeight > 0) {
+    m_data.windowedHeight = std::min(m_data.windowedHeight, screenHeight);
   }
 
   LOG_INFO("DisplaySettings",
            "設定を読み込みました: mode={} {}x{} scale={:.2f} vsync={} fps={} "
-           "fxaa={} msaa={}x taa={} dlss={}",
+           "fxaa={} msaa={}x taa={}",
            display_settings_detail::WindowModeToString(m_data.mode),
            m_data.windowedWidth, m_data.windowedHeight, m_data.renderScale,
            m_data.vsync, m_data.fpsLimit, m_data.fxaaEnabled,
-           m_data.msaaSamples, m_data.taaEnabled, m_data.dlssEnabled);
+           m_data.msaaSamples, m_data.taaEnabled);
 }
 
 void DisplaySettings::SaveToFile(const std::string &path) const {
@@ -274,13 +241,9 @@ void DisplaySettings::SaveToFile(const std::string &path) const {
   file << "MSAA=" << m_data.msaaSamples << "\n";
   file << "TAA=" << display_settings_detail::BoolToInt(m_data.taaEnabled)
        << "\n";
-  file << "DLSS=" << display_settings_detail::BoolToInt(m_data.dlssEnabled)
-       << "\n";
   file << "ShowFps=" << display_settings_detail::BoolToInt(m_data.showFps)
        << "\n";
   file << "GPU=" << m_data.gpuAdapterName << "\n";
-  file << "SafeMode=" << display_settings_detail::BoolToInt(m_data.safeMode)
-       << "\n";
 }
 
 std::wstring DisplaySettings::GetGpuAdapterNameWide() const {

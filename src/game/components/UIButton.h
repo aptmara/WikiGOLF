@@ -44,11 +44,6 @@ struct UIButton {
 
     // 可視性
     bool visible = true;
-    float opacity = 1.0f;
-    /** @brief 傾けて描くまとまりの番号（0 = 傾けない）。当たり判定を傾きに合わせる */
-    int perspectiveGroup = 0;
-    bool noHintToggle = false;
-    bool toggleOn = false;
 
     /** @brief 現在の状態に応じた背景色を取得*/
     DirectX::XMFLOAT4 GetCurrentColor() const {

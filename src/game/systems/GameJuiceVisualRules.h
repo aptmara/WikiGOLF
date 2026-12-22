@@ -5,35 +5,11 @@
 */
 
 #include "GameJuiceSystem.h"
-#include "GameJuiceSurfaceRules.h"
-#include "../../ecs/World.h"
-#include "../components/Transform.h"
 #include <DirectXMath.h>
 #include <algorithm>
 #include <cstdlib>
 
 namespace game::systems::juice_detail {
-
-inline const TerrainData *FindEffectTerrain(JuiceTerrains terrains) {
-  const TerrainData *terrain = nullptr;
-  terrains.Each(
-      [&](ecs::Entity, const game::components::TerrainCollider &collider) {
-        if (collider.data) {
-          terrain = collider.data.get();
-        }
-      });
-  return terrain;
-}
-
-inline void PlaceOnEffectSurface(game::components::Transform &transform,
-                                  const EffectSurface &surface, float offset,
-                                  float yaw = 0.0f) {
-  transform.position = {surface.position.x + surface.normal.x * offset,
-                        surface.position.y + surface.normal.y * offset,
-                        surface.position.z + surface.normal.z * offset};
-  transform.rotation = SurfaceRotation(surface.normal, yaw);
-}
-
 
 /** @brief 0.0から1.0の乱数を返します。*/
 inline float Rand01() {
@@ -67,6 +43,28 @@ inline DirectX::XMFLOAT3 CupInSparkleColor(int index) {
       {0.55f, 0.9f, 1.0f},  {1.0f, 0.86f, 0.24f},
   };
   return kPalette[index % (sizeof(kPalette) / sizeof(kPalette[0]))];
+}
+
+/** @brief ショット判定に対応した発光色を返します。*/
+inline DirectX::XMFLOAT3 ShotJudgeColor(GameJuiceSystem::JudgeType judge,
+                                         int index) {
+  switch (judge) {
+  case GameJuiceSystem::JudgeType::Special: {
+    static const DirectX::XMFLOAT3 kSpecial[] = {
+        {1.0f, 0.92f, 0.28f}, {0.45f, 0.95f, 1.0f},
+        {1.0f, 0.55f, 1.0f},  {0.85f, 1.0f, 0.45f},
+    };
+    return kSpecial[index % (sizeof(kSpecial) / sizeof(kSpecial[0]))];
+  }
+  case GameJuiceSystem::JudgeType::Great:
+    return {1.0f, 0.82f, 0.18f};
+  case GameJuiceSystem::JudgeType::Nice:
+    return {0.35f, 0.78f, 1.0f};
+  case GameJuiceSystem::JudgeType::Miss:
+    return {1.0f, 0.28f, 0.10f};
+  default:
+    return {1.0f, 0.86f, 0.42f};
+  }
 }
 
 } // namespace game::systems::juice_detail

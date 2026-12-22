@@ -13,14 +13,7 @@ cbuffer ConstantBuffer : register(b0) {
     matrix Projection_unused;
     float4 MaterialColor_unused;
     float4 MaterialFlags_unused;
-    float4 LightDir;
-    float4 CameraPos;
-    matrix ShadowViewProjection;
-    float4 ShadowParams;
 };
-
-#include "ShadowSampling.hlsli"
-#include "TemporalVelocity.hlsli"
 
 /**
  * @brief 2D座標から擬似乱数ハッシュ値を生成します。
@@ -79,19 +72,14 @@ struct PS_INPUT {
     float3 bitangent : BINORMAL;     /**< ワールド従法線 */
     float2 worldXZ : TEXCOORD1;      /**< ワールドXZ座標 */
     float4 materialFlags : TEXCOORD4;/**< マテリアルフラグ */
-    float4 shadowPosition : TEXCOORD5;/**< 光源空間座標 */
-    float3 worldPosition : TEXCOORD6;/**< ワールド座標（未使用。BasicVSとの対応のため） */
-    float cupClip : TEXCOORD7;       /**< 未使用。BasicVSとの対応のため */
-    float ditherFade : TEXCOORD8;    /**< 未使用。BasicVSとの対応のため */
-    float4 prevClip : TEXCOORD9;     /**< 前フレームのクリップ座標 */
 };
 
 /**
  * @brief ゴルフボールピクセルシェーダーメインエントリ
  * @param input ピクセル入力情報
- * @return ディンプル法線強調・ライティング適用済みピクセルカラーと速度
+ * @return ディンプル法線強調・ライティング適用済みピクセルカラー
  */
-SceneOutput main(PS_INPUT input) {
+float4 main(PS_INPUT input) : SV_TARGET {
     float hasDiffuse = input.materialFlags.x;
     float hasNormalMap = input.materialFlags.y;
 
@@ -162,14 +150,11 @@ SceneOutput main(PS_INPUT input) {
     }
 
     // シンプルなディレクショナルライティング
-    float3 lightDir = normalize(LightDir.xyz);
+    float3 lightDir = normalize(float3(0.5f, -1.0f, 0.5f));
 
     float diffuse = max(dot(normal, -lightDir), 0.0f);
     float ambient = 0.3f;
-    float shadow = SampleShadow(input.shadowPosition, normal, lightDir,
-                                ShadowParams.x);
-    float lighting = saturate(diffuse * shadow + ambient);
+    float lighting = saturate(diffuse + ambient);
 
-    return MakeSceneOutput(float4(baseColor.rgb * lighting, baseColor.a),
-                           EncodeVelocity(input.position, input.prevClip));
+    return float4(baseColor.rgb * lighting, baseColor.a);
 }

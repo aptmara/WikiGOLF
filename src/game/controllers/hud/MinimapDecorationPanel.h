@@ -4,27 +4,28 @@
  * @brief ミニマップの枠、方位、縮尺、凡例を管理するHUDパネル
 */
 
-#include "../../ui/UiParts.h"
+#include "../../../ecs/EntityOwner.h"
+
+namespace core {
+struct GameContext;
+}
 
 namespace game::controllers::hud {
 
 /** @brief MinimapControllerが描画する地図の周辺装飾を管理します。*/
 class MinimapDecorationPanel {
 public:
-  /** @brief 受け取った入れ物にミニマップ周辺の固定表示を作ります。*/
-  void Initialize(game::ui::UiParts parts);
+  /** @brief ミニマップ周辺の固定表示を生成します。*/
+  void Initialize(core::GameContext &ctx);
 
   /** @brief 装飾全体の表示状態を変更します。*/
-  void SetVisible(bool visible);
+  void SetVisible(core::GameContext &ctx, bool visible);
 
-  /** @brief 装飾全体へフェード透明度を適用します。*/
-  void SetOpacity(float opacity);
-
-  /** @brief 生成したすべての部品を破棄します。*/
-  void Shutdown();
+  /** @brief 生成したすべてのEntityを破棄します。*/
+  void Shutdown(core::GameContext &ctx);
 
 private:
-  game::ui::UiParts m_parts;
+  ecs::EntityOwner m_entityOwner;
 };
 
 } // namespace game::controllers::hud

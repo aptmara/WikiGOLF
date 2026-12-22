@@ -4,12 +4,7 @@
  * @brief UIBarGaugeコンポーネントを描画するシステム
 */
 
-#include "../../ecs/EntitiesWith.h"
-#include "../components/WikiComponents.h"
-
-namespace graphics {
-class TextRenderer;
-}
+#include "../../core/GameContext.h"
 
 namespace game::systems {
 
@@ -18,11 +13,9 @@ class UIBarGaugeRenderSystem {
 public:
   /**
    * @brief バーゲージ描画を実行します。
-   * @param textRenderer 描画先（なければ何も描かない）
-   * @param gauges 描画するバーゲージ（読むだけ）
+   * @param ctx ゲームコンテキスト
    */
-  void operator()(graphics::TextRenderer *textRenderer,
-                  ecs::EntitiesWith<const components::UIBarGauge> gauges);
+  void operator()(core::GameContext &ctx);
 };
 
 } // namespace game::systems

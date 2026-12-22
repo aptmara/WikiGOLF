@@ -4,6 +4,7 @@
 */
 
 #include "MapSys.h"
+#include "../../core/GameContext.h"
 #include "../../core/Logger.h"
 #include "../../core/Profiler.h"
 #include "../../ecs/World.h"
@@ -65,27 +66,13 @@ bool MapSys::Initialize(ID3D11Device *device, int width, int height) {
     return false;
 
   D3D11_SAMPLER_DESC sd = {};
-  sd.Filter = D3D11_FILTER_ANISOTROPIC;
+  sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
   sd.AddressU = D3D11_TEXTURE_ADDRESS_CLAMP;
   sd.AddressV = D3D11_TEXTURE_ADDRESS_CLAMP;
   sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
   sd.ComparisonFunc = D3D11_COMPARISON_NEVER;
-  sd.MaxAnisotropy = 8;
   sd.MaxLOD = D3D11_FLOAT32_MAX;
   device->CreateSamplerState(&sd, &m_samp);
-
-  D3D11_BLEND_DESC blendDesc = {};
-  blendDesc.RenderTarget[0].BlendEnable = TRUE;
-  blendDesc.RenderTarget[0].SrcBlend = D3D11_BLEND_DEST_COLOR;
-  blendDesc.RenderTarget[0].DestBlend = D3D11_BLEND_ZERO;
-  blendDesc.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
-  blendDesc.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
-  blendDesc.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ZERO;
-  blendDesc.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
-  blendDesc.RenderTarget[0].RenderTargetWriteMask =
-      D3D11_COLOR_WRITE_ENABLE_ALL;
-  if (FAILED(device->CreateBlendState(&blendDesc, &m_multiplyBlendState)))
-    return false;
 
   return true;
 }
@@ -94,8 +81,6 @@ void MapSys::BeginRender(ID3D11DeviceContext *ctx) {
   UINT n = 1;
   ctx->OMGetRenderTargets(1, m_saveRTV.ReleaseAndGetAddressOf(),
                           m_saveDSV.ReleaseAndGetAddressOf());
-  ctx->OMGetBlendState(m_saveBlendState.ReleaseAndGetAddressOf(),
-                       m_saveBlendFactor, &m_saveSampleMask);
   ctx->RSGetViewports(&n, &m_saveVP);
 
   // m_srv（このミニマップの出力）がPS/VSの入力として残っていると、これから
@@ -106,7 +91,6 @@ void MapSys::BeginRender(ID3D11DeviceContext *ctx) {
   ctx->VSSetShaderResources(15, 1, nullSRVs);
 
   ctx->OMSetRenderTargets(1, m_rtv.GetAddressOf(), m_dsv.Get());
-  ctx->OMSetBlendState(nullptr, nullptr, 0xFFFFFFFF);
   ctx->RSSetViewports(1, &m_vp);
   float color[] = {0.035f, 0.040f, 0.060f, 1.0f};
   ctx->ClearRenderTargetView(m_rtv.Get(), color);
@@ -120,8 +104,6 @@ void MapSys::EndRender(ID3D11DeviceContext *ctx) {
   ctx->VSSetShaderResources(15, 1, nullSRVs);
 
   ctx->OMSetRenderTargets(1, m_saveRTV.GetAddressOf(), m_saveDSV.Get());
-  ctx->OMSetBlendState(m_saveBlendState.Get(), m_saveBlendFactor,
-                       m_saveSampleMask);
   ctx->RSSetViewports(1, &m_saveVP);
 }
 
@@ -181,8 +163,7 @@ XMMATRIX MapSys::GetViewMatrix(float cx, float cz, float h) {
 }
 
 XMMATRIX MapSys::GetProjMatrix(float w, float d) {
-  return XMMatrixOrthographicLH(w * 1.2f, d * 1.2f, 0.1f,
-                                ComputeMinimapFarPlane(w, d));
+  return XMMatrixOrthographicLH(w * 1.2f, d * 1.2f, 0.1f, 1000.0f);
 }
 
 struct MapVSConst {
@@ -225,14 +206,9 @@ struct MapRenderInstance {
   XMFLOAT4 color;
 };
 
-void MapSys::Render(graphics::GraphicsDevice &graphics,
-                    resources::ResourceManager &resource,
-                    const MapRenderParams &params,
-                    ecs::EntitiesWith<const components::Transform,
-                                      const components::MeshRenderer>
-                        meshes) {
-  auto *device = graphics.GetDevice();
-  auto *context = graphics.GetContext();
+void MapSys::Render(core::GameContext &ctx, const MapRenderParams &params) {
+  auto *device = ctx.graphics.GetDevice();
+  auto *context = ctx.graphics.GetContext();
   BeginRender(context);
 
   // GolfGameStateへの依存を削除し、params.extentを正とする
@@ -247,28 +223,16 @@ void MapSys::Render(graphics::GraphicsDevice &graphics,
   float viewSpan = extent / zoom;
   viewSpan = std::clamp(viewSpan, 5.0f, extent * 6.0f);
 
+  float height = (std::max)(viewSpan * heightScale, 5.0f);
   float orthoWidth = (std::max)(viewSpan * orthoPadding, viewSpan * 0.5f);
-  float orthoDepth = orthoWidth;
-  if (params.visibleWidth > 0.0f && params.visibleDepth > 0.0f) {
-    orthoWidth = params.visibleWidth;
-    orthoDepth = params.visibleDepth;
-  }
-  float height = (std::max)(std::max(orthoWidth, orthoDepth) * heightScale,
-                            5.0f);
 
   XMMATRIX v = XMMatrixTranspose(
       GetViewMatrix(params.center.x, params.center.z, height));
-  float projWidth = orthoWidth;
-  float projDepth = orthoDepth;
-  if (params.visibleWidth > 0.0f && params.visibleDepth > 0.0f) {
-    projWidth /= 1.2f;
-    projDepth /= 1.2f;
-  }
-  XMMATRIX p = XMMatrixTranspose(GetProjMatrix(projWidth, projDepth));
+  XMMATRIX p = XMMatrixTranspose(GetProjMatrix(orthoWidth, orthoWidth));
 
-  auto shaderHandle = resource.LoadShader(
+  auto shaderHandle = ctx.resource.LoadShader(
       "Minimap", L"Assets/shaders/MinimapVS.hlsl", L"Assets/shaders/MinimapPS.hlsl");
-  auto *shaderPtr = resource.GetShader(shaderHandle);
+  auto *shaderPtr = ctx.resource.GetShader(shaderHandle);
   if (!shaderPtr) {
     EndRender(context);
     return;
@@ -293,12 +257,12 @@ void MapSys::Render(graphics::GraphicsDevice &graphics,
   std::unordered_map<MapRenderKey, std::vector<MapRenderInstance>, MapRenderKeyHash> buckets;
   size_t itemCount = 0;
 
-  meshes.Each(
-      [&](ecs::Entity, const components::Transform &t,
-          const components::MeshRenderer &r) {
+  ctx.world.Query<components::Transform, components::MeshRenderer>().Each(
+      [&](ecs::Entity, components::Transform &t,
+          components::MeshRenderer &r) {
         if (!r.isVisible)
           return;
-        if (!components::IsMinimapRenderable(r.minimapMode))
+        if (r.minimapMode == components::MinimapRenderMode::None)
           return;
         // 専用のミニマップメッシュ（間引き済み）が設定されていないエンティティは、
         // 本描画用フル解像度メッシュを誤って使わないよう安全に除外する。
@@ -307,11 +271,11 @@ void MapSys::Render(graphics::GraphicsDevice &graphics,
 
         const float cullMargin = 12.0f;
         if (std::abs(t.position.x - params.center.x) > orthoWidth * 0.5f + cullMargin ||
-            std::abs(t.position.z - params.center.z) > orthoDepth * 0.5f + cullMargin) {
+            std::abs(t.position.z - params.center.z) > orthoWidth * 0.5f + cullMargin) {
           return;
         }
 
-        auto *mesh = resource.GetMesh(r.minimapMesh);
+        auto *mesh = ctx.resource.GetMesh(r.minimapMesh);
         if (!mesh || !mesh->IsValid())
           return;
 
@@ -345,63 +309,48 @@ void MapSys::Render(graphics::GraphicsDevice &graphics,
   context->PSSetSamplers(0, 1, m_samp.GetAddressOf());
 
   size_t drawCalls = 0;
-  const auto drawPass = [&](components::MinimapRenderMode passMode) {
-    context->OMSetBlendState(
-        passMode == components::MinimapRenderMode::Textured
-            ? m_multiplyBlendState.Get()
-            : nullptr,
-        nullptr, 0xFFFFFFFF);
+  for (const auto &[key, instances] : buckets) {
+    if (instances.empty())
+      continue;
 
-    for (const auto &[key, instances] : buckets) {
-      if (key.mode != passMode || instances.empty())
-        continue;
+    auto *mesh = ctx.resource.GetMesh(key.mesh);
+    if (!mesh)
+      continue;
 
-      auto *mesh = resource.GetMesh(key.mesh);
-      if (!mesh)
-        continue;
+    // バッファ確保に失敗している、または古い（より小さい）バッファしかない場合、
+    // このバケットの書き込みで容量を超えてオーバーフローしないよう安全にスキップする。
+    if (!m_instancedBuffer || instances.size() > m_instancedBufferCapacity)
+      continue;
 
-      // バッファ確保に失敗している、または古い（より小さい）バッファしかない場合、
-      // このバケットの書き込みで容量を超えてオーバーフローしないよう安全にスキップする。
-      if (!m_instancedBuffer || instances.size() > m_instancedBufferCapacity)
-        continue;
-
-      D3D11_MAPPED_SUBRESOURCE mappedInst;
-      if (FAILED(context->Map(m_instancedBuffer.Get(), 0,
-                              D3D11_MAP_WRITE_DISCARD, 0, &mappedInst))) {
-        continue;
-      }
-      auto *dest = static_cast<MapInstanceData *>(mappedInst.pData);
-      for (size_t i = 0; i < instances.size(); ++i) {
-        XMStoreFloat4x4(
-            &dest[i].world,
-            XMMatrixTranspose(instances[i].worldMatrix));
-        dest[i].color = instances[i].color;
-        const bool vertexColorTerrain =
-            key.mode == components::MinimapRenderMode::VertexColor;
-        dest[i].flags =
-            XMFLOAT4(key.textureSRV ? 1.0f : 0.0f,
-                     vertexColorTerrain ? 1.0f : 0.0f, 1.0f, 0.0f);
-      }
-      context->Unmap(m_instancedBuffer.Get(), 0);
-
-      if (key.textureSRV) {
-        context->PSSetShaderResources(0, 1, &key.textureSRV);
-      } else {
-        ID3D11ShaderResourceView *nullSRV = nullptr;
-        context->PSSetShaderResources(0, 1, &nullSRV);
-      }
-
-      mesh->Bind(context);
-      context->VSSetShaderResources(15, 1, m_instancedSRV.GetAddressOf());
-      context->DrawIndexedInstanced(
-          mesh->GetIndexCount(), static_cast<UINT>(instances.size()), 0, 0, 0);
-      ++drawCalls;
+    D3D11_MAPPED_SUBRESOURCE mappedInst;
+    if (FAILED(context->Map(m_instancedBuffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mappedInst))) {
+      continue;
     }
-  };
+    auto *dest = static_cast<MapInstanceData *>(mappedInst.pData);
+    for (size_t i = 0; i < instances.size(); ++i) {
+      XMStoreFloat4x4(&dest[i].world, XMMatrixTranspose(instances[i].worldMatrix));
+      dest[i].color = instances[i].color;
+      const bool vertexColorTerrain =
+          key.mode == components::MinimapRenderMode::VertexColor;
+      dest[i].flags =
+          XMFLOAT4(key.textureSRV ? 1.0f : 0.0f,
+                   vertexColorTerrain ? 1.0f : 0.0f, 1.0f, 0.0f);
+    }
+    context->Unmap(m_instancedBuffer.Get(), 0);
 
-  // 地形色を先に確定し、その上へ記事テクスチャを乗算する。
-  drawPass(components::MinimapRenderMode::VertexColor);
-  drawPass(components::MinimapRenderMode::Textured);
+    if (key.textureSRV) {
+      context->PSSetShaderResources(0, 1, &key.textureSRV);
+    } else {
+      ID3D11ShaderResourceView *nullSRV = nullptr;
+      context->PSSetShaderResources(0, 1, &nullSRV);
+    }
+
+    mesh->Bind(context);
+    context->VSSetShaderResources(15, 1, m_instancedSRV.GetAddressOf());
+    context->DrawIndexedInstanced(mesh->GetIndexCount(),
+                                  static_cast<UINT>(instances.size()), 0, 0, 0);
+    ++drawCalls;
+  }
 
   auto &profiler = core::Profiler::Instance();
   profiler.SetCounter("Minimap.Items", static_cast<double>(itemCount));

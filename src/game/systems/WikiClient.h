@@ -4,9 +4,7 @@
  * @brief Wikipedia APIと通信するためのクライアント
 */
 
-#include <cstdint>
 #include <functional>
-#include <mutex>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -59,26 +57,10 @@ public:
   ~WikiClient();
 
   /**
-   * @brief このクライアントのリクエストを後回しにしてよいか設定します。
-   * @details 看板のサムネイルのように急がない取得に使います。記事の取得など
-   *          通常のリクエストが待っている間は、順番を譲ります。
-   */
-  void SetLowPriority(bool lowPriority) { m_lowPriority = lowPriority; }
-
-  /**
    * @brief ランダムなWikipedia記事のタイトルを取得します
    * @return 記事タイトル（失敗時は空文字列）
 */
   std::string FetchRandomPageTitle();
-
-  /**
-   * @brief Wikipediaのサーバー時刻からUTC日付seedを取得します(デイリー用)。
-   * @return 日付seed(取得できなければ0)
-  */
-  std::uint32_t FetchServerDateSeed();
-
-  /** @brief 直前のランダム記事取得時にWikipediaが返したUTC日付seedです。 */
-  std::uint32_t GetLastServerDateSeed() const { return m_lastServerDateSeed; }
 
   /**
    * @brief 記事のリンク一覧を取得
@@ -119,31 +101,12 @@ public:
   std::string FetchPageThumbnail(const std::string &title, int thumbSize = 256);
 
   /**
-   * @brief 記事長(ウィキテキストのバイト数)をまとめて取得します(prop=info)。
-   * @param titles 記事タイトル(最大50件ずつ問い合わせる)
-   * @param lengths 存在した記事の記事長。転送やリダイレクトで同じ記事に
-   *                まとまった分と、存在しない記事の分は含まれない。
-   * @return 通信と応答の読み取りにすべて成功したらtrue
-  */
-  bool FetchPageLengths(const std::vector<std::string> &titles,
-                        std::vector<int> &lengths);
-
-  /**
    * @brief 記事の全文（プレーンテキスト）を取得します
    * @param title 記事タイトル
    * @param lengthLimit (現在は使用されません。互換性のために残されています)
    * @return 記事の全文
 */
   std::string FetchPageExtract(const std::string &title, int lengthLimit = 0);
-
-  /**
-   * @brief 記事の冒頭だけを取得します（記事があるかの確認や、短い紹介文の表示用）。
-   * @details 本文全体ではなく先頭の maxChars 文字だけをサーバーに求めるので、
-   *          大きな記事でも応答が速く、通信量も小さく済みます。
-   * @param maxChars 取得する文字数（1〜1200。APIの上限に合わせて丸めます）
-   * @return FetchPageExtract と同じ形式（記事が無ければ "ERROR"）
-   */
-  std::string FetchPagePreview(const std::string &title, int maxChars);
 
   /** @brief 記事本文のHTMLを取得します。 */
   std::string FetchPageHtml(const std::string& title);
@@ -160,12 +123,6 @@ public:
    * @return 表・インフォボックスのテキスト（見つからなければ空文字列）
 */
   std::string FetchPageTableText(const std::string &title);
-
-  /**
-   * @brief 取得済みの記事HTMLから、表・インフォボックスのテキストを取り出します。
-   * @details FetchPageTableText の通信を除いた部分です。
-   */
-  static std::string ExtractTableText(const std::string &html);
 
   /**
    * @brief 記事に埋め込まれた画像一覧を取得します（UIアイコン等は除外済み）
@@ -197,6 +154,13 @@ public:
 */
   static std::string UrlEncode(const std::string &str);
 
+private:
+  std::string PerformGetRequest(const std::wstring &server,
+                                const std::wstring &path, size_t maxBytes = 0);
+
+  /** @brief 指定ホストへの接続を取得する（未接続なら新規に確立してキャッシュする）*/
+  HINTERNET GetOrCreateConnection(const std::wstring &server);
+
   /**
    * @brief 画像一覧をCommonsのライセンス情報で絞り込みます
    * @details CC0・パブリックドメイン以外（CC BY-SA等の帰属表示必須ライセンスや
@@ -206,29 +170,9 @@ public:
 */
   void FilterImagesByAllowedLicense(std::vector<WikiImageInfo> &images);
 
-private:
-  /** @brief 同時接続・間隔の制限と429/503の再試行を適用してGETします。失敗時は空文字列です。*/
-  std::string PerformGetRequest(const std::wstring &server,
-                                const std::wstring &path, size_t maxBytes = 0);
-
-  /** @brief GETを1回送ります。2xx以外は本文を読まず、statusとretryAfterだけを返します。*/
-  std::string SendGetRequest(HINTERNET hConnect, const std::wstring &path,
-                             size_t maxBytes, bool useCompression, int &status,
-                             std::wstring &retryAfter);
-
-  /** @brief 本文の取得。extraQuery にはAPIへ追加で渡す指定を書きます。*/
-  std::string FetchExtract(const std::string &title, int lengthLimit,
-                           const std::wstring &extraQuery);
-
-  /** @brief 指定ホストへの接続を取得する（未接続なら新規に確立してキャッシュする）*/
-  HINTERNET GetOrCreateConnection(const std::wstring &server);
-
   HINTERNET m_hSession = nullptr;
   HINTERNET m_hConnect = nullptr; /**< ja.wikipedia.org への既定接続*/
   std::unordered_map<std::wstring, HINTERNET> m_hostConnections; /**< 他ホスト用の接続キャッシュ*/
-  std::mutex m_connectionsMutex; /**< m_hostConnections の排他*/
-  bool m_lowPriority = false;    /**< 通常のリクエストに順番を譲るか*/
-  std::uint32_t m_lastServerDateSeed = 0;
 };
 
 } // namespace game::systems

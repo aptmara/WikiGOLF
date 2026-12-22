@@ -6,6 +6,7 @@
 #include "../../graphics/GraphicsDevice.h"
 #include "WikiPageLoader.h"
 #include "HtmlCourseSizing.h"
+#include "HtmlHoleSpacing.h"
 #include "../../core/GameContext.h"
 #include "../../core/Logger.h"
 #include "../../core/Profiler.h"
@@ -17,7 +18,6 @@
 #include "../components/Transform.h"
 #include "../components/WikiComponents.h"
 #include "../controllers/MinimapController.h"
-#include "../utils/ArticleWind.h"
 #include "../utils/GameplayPhysicsConstants.h"
 #include <algorithm>
 #include <chrono>
@@ -210,6 +210,10 @@ bool WikiPageLoader::StepBuildPage(core::GameContext& ctx)
                         m_tutorialCourseLayout.BuildGameplayLinks(
                             *m_wikiTexture, state->targetPage);
                 }
+                if (m_wikiTexture->layoutWidth > 0)
+                    m_buildGameplayLinks = SelectSpacedHtmlLinks(m_wikiTexture->links,
+                        static_cast<float>(m_wikiTexture->width),static_cast<float>(m_wikiTexture->height),
+                        m_buildFieldWidth,m_buildFieldDepth);
                 size_t gameplayLinkCount = m_wikiTexture->links.size();
                 if (!m_buildGameplayLinks.empty()) {
                     gameplayLinkCount = m_buildGameplayLinks.size();
@@ -297,7 +301,7 @@ bool WikiPageLoader::StepBuildPage(core::GameContext& ctx)
     {
         // インクリメンタルに1ステップ進める（毎フレーム）
         if (m_terrainSystem) {
-            bool done = m_terrainSystem->StepBuildField(ctx.world, ctx.resource);
+            bool done = m_terrainSystem->StepBuildField(ctx);
             float terrainProg = m_terrainSystem->GetBuildProgress();
             m_buildProgress = 0.68f + 0.17f * terrainProg;
             if (!done) {
@@ -314,9 +318,23 @@ bool WikiPageLoader::StepBuildPage(core::GameContext& ctx)
 
     case BuildStep::RepositionBall:
     {
-        const float ballZ = -m_buildFieldDepth * 0.4f;
-        PlaceBallAtStartTee(ctx, m_buildBall, ballZ, m_buildMinimap,
-                           m_buildFieldWidth, m_buildFieldDepth);
+        auto* ballT  = ctx.world.Get<Transform>(m_buildBall);
+        auto* ballRB = ctx.world.Get<RigidBody>(m_buildBall);
+        if (ballT) {
+            const float ballZ = -m_buildFieldDepth * 0.4f;
+            float terrainHeight = 0.0f;
+            if (m_terrainSystem) {
+                terrainHeight = m_terrainSystem->GetHeight(0.0f, ballZ);
+            }
+            ballT->position = {
+                0.0f,
+                game::physics::ToVisualSurfaceHeight(terrainHeight) +
+                    game::physics::kBallRadius,
+                ballZ};
+            if (ballRB) ballRB->velocity = {0.0f, 0.0f, 0.0f};
+            if (m_buildMinimap)
+                m_buildMinimap->SyncMapCenterToBall(ctx, 0.0f, m_buildFieldWidth, m_buildFieldDepth, true);
+        }
 
         m_nextHoleIndex = 0;
         m_nextMapIconIndex = 0;
@@ -413,33 +431,26 @@ bool WikiPageLoader::StepBuildPage(core::GameContext& ctx)
 
     case BuildStep::CreateMapIcons:
     {
+        constexpr size_t kMapIconsPerFrame = 12;
         if (!m_buildMinimap) {
             m_buildStep = BuildStep::CreateHoles;
             m_nextHoleIndex = 0;
             return false;
         }
 
-        // 個数では区切らず、フレームの時間予算が尽きるまで続けて作る。
-        // 1回あたりの個数を固定すると、リンクの多い記事で進捗の増分が小さくなり、
-        // 予算が余っていても1フレームに1回しか進まなくなる。
-        constexpr size_t kDeadlineCheckInterval = 32;
-        while (m_nextMapIconIndex < m_buildMapHoleCandidates.size()) {
-            if (m_nextMapIconIndex % kDeadlineCheckInterval == 0 &&
-                std::chrono::steady_clock::now() >= m_buildDeadline) {
-                break;
-            }
+        for (size_t i = 0; i < kMapIconsPerFrame &&
+                           m_nextMapIconIndex < m_buildMapHoleCandidates.size();
+             ++i, ++m_nextMapIconIndex) {
             const auto& candidate = m_buildMapHoleCandidates[m_nextMapIconIndex];
             const bool isPlayable = IsPlayableCandidate(candidate);
-            m_buildMinimap->AddHoleIcon(ctx.world, candidate.x, candidate.z,
+            m_buildMinimap->AddHoleIcon(ctx, candidate.x, candidate.z,
                                         candidate.linkTarget,
                                         candidate.isTarget, isPlayable,
-                                        candidate.hopsToTarget, false);
-            ++m_nextMapIconIndex;
+                                        candidate.hopsToTarget);
         }
 
         if (m_buildMapHoleCandidates.empty() ||
             m_nextMapIconIndex >= m_buildMapHoleCandidates.size()) {
-            m_buildMinimap->RefreshFlagFilterToggles(ctx.world);
             m_nextHoleIndex = 0;
             m_buildStep = BuildStep::CreateHoles;
         } else {
@@ -513,19 +524,18 @@ bool WikiPageLoader::StepBuildPage(core::GameContext& ctx)
 
     case BuildStep::SetupWind:
     {
-        // デイリーは「日付seed+記事名」で決め、同じ日の同じ記事なら誰でも同じ風にする。
-        const auto wind = game::utils::ComputeArticleWind(
-            m_buildData.articleText.length(),
-            state->isDailyChallenge ? state->dailySeed : 0u,
-            m_buildData.pageName);
-        state->windSpeed     = wind.speed;
-        state->windDirection = {wind.directionX, wind.directionY};
+        float windSpeed = 0.0f;
+        if (m_buildData.articleText.length() > 2000)
+            windSpeed = 3.0f + (float)(rand() % 20) / 10.0f;
+        else if (m_buildData.articleText.length() > 500)
+            windSpeed = 1.0f + (float)(rand() % 20) / 10.0f;
+
+        float windAngle    = (float)(rand() % 360) * 3.14159f / 180.0f;
+        state->windSpeed   = windSpeed;
+        state->windDirection = {cosf(windAngle), sinf(windAngle)};
 
         state->currentPage = m_buildData.pageName;
         state->pathHistory.push_back(m_buildData.pageName);
-        state->visitedRoute.push_back(
-            {m_buildData.pageName, state->returningToPreviousPage});
-        state->returningToPreviousPage = false;
 
         /**
          * @brief 99%付近で描画スレッドを止めないため、Parは即時計算可能な値だけで決定します。
@@ -540,7 +550,8 @@ bool WikiPageLoader::StepBuildPage(core::GameContext& ctx)
     }
 
     case BuildStep::Finish:
-        CaptureCourseIntroductionData(m_buildData.pageName, *state);
+        CaptureCourseIntroductionData(m_buildData.pageName,
+                                      m_buildData.articleText, *state);
         LOG_INFO("WikiPageLoader",
                  "BuildPage loadId={} finished page='{}' total={}ms "
                  "field={:.1f}x{:.1f} holes={} mapIcons={} par={}",

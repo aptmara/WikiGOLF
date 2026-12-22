@@ -6,11 +6,6 @@
 namespace game::systems {
 namespace {
 
-constexpr float kHeadingRelief = 0.10f;
-constexpr float kBlockRelief = 0.24f;
-constexpr std::uint8_t kMaterialRough = 1;
-constexpr std::uint8_t kMaterialBunker = 2;
-
 float SmoothCoverage(float distance) {
   const float t = 1.0f - std::clamp(distance, 0.0f, 1.0f);
   return t * t * (3.0f - 2.0f * t);
@@ -74,13 +69,13 @@ void ApplyHtmlTerrainLayout(
         const auto index = static_cast<std::size_t>(z) * resolutionX + x;
         const bool isHeading = region.kind == HtmlRegionKind::Heading;
         const bool isHazard = region.kind == HtmlRegionKind::Hazard;
-        const float relief = isHeading ? kHeadingRelief : kBlockRelief;
+        const float relief = isHeading ? 0.10f : 0.24f;
         heights[index] += relief * heightScale * coverage;
 
         const bool insideRegion = du == 0.0f && dv == 0.0f;
-        const bool playableGround = materials[index] <= kMaterialRough;
+        const bool playableGround = materials[index] <= 1;
         if (!isHeading && insideRegion && playableGround) {
-          materials[index] = isHazard ? kMaterialBunker : kMaterialRough;
+          materials[index] = isHazard ? 2 : 1;
         }
       }
     }

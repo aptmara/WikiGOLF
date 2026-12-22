@@ -5,12 +5,9 @@
  * 位置、サイズ、色、フォント、アニメーション、ゲームプレイパラメータを一括管理
 */
 
-#include "../../core/ScreenConstants.h"
 #include <DirectXMath.h>
 
 namespace game::ui {
-
-constexpr float kNormalHudFadeDuration = 0.35f;
 
 // =========================================================
 // 共通カラーパレット（Wikipedia/MediaWikiのVectorスキンに準拠）
@@ -34,11 +31,7 @@ const DirectX::XMFLOAT4 kColorClubSelected    = {0.918f, 0.949f, 1.000f, 0.980f}
 const DirectX::XMFLOAT4 kColorClubNormal      = {0.973f, 0.976f, 0.980f, 0.950f}; // kColorBgDark と同値
 const DirectX::XMFLOAT4 kColorShotBtn         = {1.000f, 1.000f, 1.000f, 1.000f}; // 実物のWikipediaボタン相当（白地+グレー枠の控えめな見た目）
 const DirectX::XMFLOAT4 kColorShotBtnBorder   = {0.635f, 0.663f, 0.694f, 0.900f}; // kColorBorder と同値
-const DirectX::XMFLOAT4 kColorJudgeGreat      = {0.475f, 0.361f, 0.698f, 1.000f}; // #795cb2 訪問済みリンクの紫。Great判定専用
-const DirectX::XMFLOAT4 kColorRulerTab        = {0.902f, 0.914f, 0.925f, 1.000f}; // #e6e9ec 定規の非選択タブ
-const DirectX::XMFLOAT4 kColorRulerMinorTick  = {0.447f, 0.467f, 0.490f, 1.000f}; // #72777d 定規の細かい目盛り
-const DirectX::XMFLOAT4 kColorStarGold        = {0.949f, 0.773f, 0.192f, 1.000f}; // #f2c531 パーフェクト演出の星
-const DirectX::XMFLOAT4 kColorGlowGold        = {1.000f, 0.847f, 0.420f, 1.000f}; // #ffd86b パーフェクト演出の光
+const DirectX::XMFLOAT4 kColorGaugeTick       = {0.000f, 0.000f, 0.000f, 0.350f}; // パワーゲージの閾値目盛り線専用
 
 // =========================================================
 // 形状トークン
@@ -67,19 +60,12 @@ constexpr int kLayerShotButton  = 120; // ショットボタン
 constexpr int kLayerControlHint = 125; // 操作ヘルプ
 constexpr int kLayerJudge       = 130;
 constexpr int kLayerOverlay     = 200;
-constexpr int kLayerMinimapHover = kLayerOverlay + 20;
 
 // =========================================================
-// 記事HUD (右上) - 参考HUDの残距離表示位置を現在/ゴールへ転用
+// ブラウザHUD (左上)
 // =========================================================
-constexpr float kBrowserHudX         = 800.0f;
-constexpr float kBrowserHudY         = 24.0f;
-constexpr float kBrowserHudWidth     = 440.0f;
-constexpr float kBrowserLabelWidth   = 92.0f;
-constexpr float kBrowserRowHeight    = 34.0f;
-/** @brief 記事本文の帰属表示（CC BY-SA）。記事が見えている間は常に出します。*/
-inline constexpr const wchar_t *kArticleAttribution =
-    L"記事本文: Wikipedia (CC BY-SA 4.0・改変あり)";
+constexpr float kBrowserHudX         = 20.0f;
+constexpr float kBrowserHudY         = 20.0f;
 constexpr float kBrowserIconWidth    = 48.0f;
 constexpr float kBrowserUrlWidth     = 280.0f;
 constexpr float kBrowserFontSize     = 18.0f;
@@ -88,38 +74,67 @@ constexpr float kBrowserSubFontSize  = 12.0f;
 constexpr float kBrowserLineSpacing  = 28.0f;
 
 // =========================================================
-// 風・地形情報 (左上)
+// 風情報カード (右上)
 // =========================================================
-constexpr float kWindCardX          = 48.0f;
-constexpr float kWindCardY          = 28.0f;
-constexpr float kWindCardWidth      = 330.0f;
+constexpr float kWindCardX          = 884.0f;
+constexpr float kWindCardY          = 20.0f;
+constexpr float kWindCardWidth      = 146.0f;
 constexpr float kWindValueFontSize  = 27.0f;
 constexpr float kWindLabelFontSize  = 11.0f;
 
 // =========================================================
-// ショットの定規ゲージ (中央下)
+// ショットパネル & パワーゲージ (中央下)
 // =========================================================
-constexpr float kShotRulerX         = 140.0f;
-constexpr float kShotRulerY         = 628.0f;
-constexpr float kShotRulerWidth     = 1000.0f;
-constexpr float kShotRulerHeight    = 50.0f;
+constexpr float kShotPanelX         = 238.0f;
+constexpr float kShotPanelY         = 542.0f;
+constexpr float kShotPanelWidth     = 804.0f;
+constexpr float kShotPanelBgX       = 214.0f;
+constexpr float kShotPanelBgY       = 498.0f;
+constexpr float kShotPanelBgWidth   = 852.0f;
+constexpr float kShotPanelBgHeight  = 178.0f;
+constexpr float kShotStepWidth      = 68.0f;
+constexpr float kShotLabelFontSize  = 15.0f;
+constexpr float kShotValueFontSize  = 18.0f;
+constexpr float kShotTitleFontSize  = 22.0f;
+constexpr float kShotHintFontSize   = 14.0f;
+
+constexpr float kGaugeHeight        = 30.0f;
+constexpr float kGaugeBorderWidth   = 1.0f;
+constexpr float kImpactWidthGreat   = 0.04f; // 全体に対する割合
+constexpr float kImpactWidthNice    = 0.12f;
+
+// ゲージのゾーン透明度（インパクトゲージ）
+constexpr float kGaugeZoneAlphaNice    = 0.22f;
+constexpr float kGaugeZoneAlphaGreat   = 0.40f;
+constexpr float kGaugeZoneAlphaSpecial = 0.85f;
 
 // ゲージのリアクション演出
-constexpr float kGaugeEntranceDuration = 0.13f; // ショット開始時に定規が現れる時間（秒）
-constexpr float kGaugeZoneGrowDuration = 0.13f; // 判定帯が先端から伸びる時間（秒）
-constexpr float kGaugeHoldDuration     = 1.50f; // インパクト確定後、演出と距離札を保持する時間（秒）
-constexpr float kGaugeFadeDuration     = 0.40f; // 保持表示の後、フェードアウトする時間（秒）
+constexpr float kGaugeConfirmPulseDuration = 0.18f; // 確定パルスの基準時間（秒）
+constexpr float kGaugeHoldDuration         = 0.45f; // インパクト確定後、判定色つきで保持表示する時間（秒）
+constexpr float kGaugeFadeDuration         = 0.35f; // 保持表示の後、フェードアウトする時間（秒）
+constexpr float kGaugeFadeDriftY           = 8.0f;  // フェードアウト中にわずかに上へ抜ける距離（px）
+constexpr float kGaugeMarkerPulseScale     = 0.35f; // 確定パルス時のマーカー拡大率
+constexpr float kShotValuePunchFontDelta   = 6.0f;  // パーセント数値のパンチ演出量（pt）
 
 // =========================================================
-// クラブ選択パネル (左下) - 1280x720固定
+// クラブ選択パネル (左側) - 1280x720固定
 // =========================================================
 constexpr float kClubPanelX         = 20.0f;
-constexpr float kClubPanelY         = 566.0f;
-constexpr float kClubItemW          = 420.0f;
-constexpr float kClubItemH          = 82.0f;
+constexpr float kClubPanelY         = 468.0f;
+constexpr float kClubItemW          = 236.0f;
+constexpr float kClubItemH          = 56.0f;
 constexpr float kClubItemSpacing    = 8.0f;
 constexpr float kClubNameFontSize   = 17.0f;
 constexpr float kClubIconSize       = 44.0f;
+
+// =========================================================
+// 着弾点プレビューボタン (クラブ選択パネルの右横) - 1280x720固定
+// =========================================================
+constexpr float kLandingPreviewBtnX      = kClubPanelX + kClubItemW + 10.0f;
+constexpr float kLandingPreviewBtnY      = kClubPanelY;
+constexpr float kLandingPreviewBtnW      = 120.0f;
+constexpr float kLandingPreviewBtnH      = kClubItemH;
+constexpr float kLandingPreviewBtnFontSize = 13.0f;
 
 // =========================================================
 // ショットボタン (右下) - 1280x720固定
@@ -135,18 +150,17 @@ constexpr float kShotBtnFontSize    = 20.0f;
 // =========================================================
 constexpr float kControlHintX       = 20.0f;
 constexpr float kControlHintY       = 676.0f;
-constexpr float kControlHintW       = 980.0f;
+constexpr float kControlHintW       = 660.0f;
 constexpr float kControlHintH       = 24.0f;
 constexpr float kControlHintFont    = 12.0f;
 
 // =========================================================
-// ミニマップ (右下・縦長) - 1280x720固定
+// ミニマップ (右上) - 1280x720固定
 // =========================================================
-constexpr float kMinimapX           = 922.0f;
-constexpr float kMinimapY           = 266.0f;
-constexpr float kMinimapWidth       = 316.0f;
-constexpr float kMinimapHeight      = 386.0f;
-constexpr float kMinimapFrameInset  = 6.0f;
+constexpr float kMinimapX           = 1050.0f;
+constexpr float kMinimapY           = 20.0f;
+constexpr float kMinimapWidth       = 180.0f;
+constexpr float kMinimapHeight      = 180.0f;  // SRVは正方形(720x720)なので同一に
 constexpr float kMinimapMarkerSize  = 18.0f;
 
 // =========================================================
@@ -160,13 +174,13 @@ constexpr float kMarkerPulseSpeed   = 3.2f;
 constexpr float kMarkerPulseScale   = 0.16f;
 constexpr float kMapOpenHintDuration = 3.0f; ///< マップ開始時の操作ヒント表示秒数
 constexpr float kMapHelpPanelW       = 480.0f; ///< 操作ヘルプパネルの横幅
-constexpr float kMapHelpPanelH       = 270.0f; ///< 操作ヘルプパネルの縦幅
+constexpr float kMapHelpPanelH       = 220.0f; ///< 操作ヘルプパネルの縦幅
 
 
 // =========================================================
 // エイムピン距離グラフ (画面中央右・縦バー) - 1280x720固定
 // 中クリックで設置したエイムピンまでの距離を、現在クラブの最大飛距離を
-// 満尺とした縦グラフとして表示する。定規ゲージの距離札(kShotRulerYの上)
+// 満尺とした縦グラフとして表示する。ショットパネル背景(kShotPanelBgY以降)
 // と重ならないよう、画面中段の高さに収める。
 // =========================================================
 constexpr float kAimGraphX          = 760.0f;
@@ -191,16 +205,14 @@ constexpr float kJudgeDisplayTime   = 1.1f;
 constexpr float kJudgeImageCenterY  = 150.0f; // 画面中央ではなく上部に表示する
 
 // インパクト精度しきい値 (0.5が中心)
-// ゲージは毎秒1.0進むので、Special ±0.02 は窓40ms(60fpsで約2.4フレーム)。
-// 入力遅延のある環境でも狙って出せる幅にしている。
-constexpr float kThresholdSpecial   = 0.020f;
+constexpr float kThresholdSpecial   = 0.015f;
 constexpr float kThresholdGreat     = 0.040f;
 constexpr float kThresholdNice      = 0.120f;
 
 // =========================================================
 // 倍速インジケーター（着地後の待機時間短縮演出）- 画面上部中央
 // =========================================================
-constexpr float kFastForwardIndicatorX = core::kVirtualScreenWidth * 0.5f; // 中心X座標
+constexpr float kFastForwardIndicatorX = 1280.0f * 0.5f; // 中心X座標
 constexpr float kFastForwardIndicatorY = 60.0f;
 constexpr float kFastForwardIndicatorW = 88.0f; // 画像素材が正円のため正方形サイズにする
 constexpr float kFastForwardIndicatorH = 88.0f;

@@ -38,6 +38,20 @@ struct SkyboxConstants {
 };
 
 /**
+ * @brief スカイボックスレンダリング用グローバルステート
+*/
+struct SkyboxRenderState {
+  ComPtr<ID3D11Buffer> constantBuffer;
+  ComPtr<ID3D11Buffer> vertexBuffer;
+  ComPtr<ID3D11Buffer> indexBuffer;
+  ComPtr<ID3D11SamplerState> samplerState;
+  ComPtr<ID3D11DepthStencilState> depthStencilState;
+  ComPtr<ID3D11RasterizerState> rasterizerState;
+  uint32_t indexCount = 0;
+  bool initialized = false;
+};
+
+/**
  * @brief スカイボックス用キューブメッシュ初期化
 */
 bool InitializeSkyboxMesh(ID3D11Device *device, SkyboxRenderState &state) {
@@ -167,13 +181,10 @@ bool InitializeSkyboxStates(ID3D11Device *device, SkyboxRenderState &state) {
   }
 
   // 深度ステンシルステート（深度書き込み無効、最遠景描画）
-  // 空は不透明な物を描いたあとに、深度 1.0（最遠）のまま描く。
-  // 何も描かれていない画素（深度が初期値 1.0）だけが通るので、
-  // 地形などに隠れる画素の空の計算を早期に捨てられる。
   D3D11_DEPTH_STENCIL_DESC dsDesc = {};
-  dsDesc.DepthEnable = TRUE;
+  dsDesc.DepthEnable = FALSE; // 深度テスト無効（常に最背面）
   dsDesc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
-  dsDesc.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
+  dsDesc.DepthFunc = D3D11_COMPARISON_ALWAYS;
   dsDesc.StencilEnable = FALSE;
 
   hr = device->CreateDepthStencilState(&dsDesc, &state.depthStencilState);
@@ -198,25 +209,28 @@ bool InitializeSkyboxStates(ID3D11Device *device, SkyboxRenderState &state) {
 
 } // namespace
 
-void SkyboxRenderSystem(
-    graphics::GraphicsDevice &graphics, resources::ResourceManager &resource,
-    SkyboxRenderState &renderState,
-    ecs::EntitiesWith<const components::Transform, const components::Camera>
-        cameras,
-    ecs::EntitiesWith<const components::Skybox> skyboxes) {
-  auto *device = graphics.GetDevice();
-  auto *context = graphics.GetContext();
+void SkyboxRenderSystem(core::GameContext &ctx) {
+  auto *device = ctx.graphics.GetDevice();
+  auto *context = ctx.graphics.GetContext();
+  auto &world = ctx.world;
 
-  // 初回だけ GPU 資源を作る（空の状態は PrepareRendering が置く）
-  auto *state = &renderState;
-  if (!state->initialized) {
-    if (!InitializeSkyboxMesh(device, *state)) {
+  // グローバルステート取得または初期化
+  auto *state = world.GetGlobal<SkyboxRenderState>();
+  if (!state) {
+    SkyboxRenderState newState;
+    if (!InitializeSkyboxMesh(device, newState)) {
       return;
     }
-    if (!InitializeSkyboxStates(device, *state)) {
+    if (!InitializeSkyboxStates(device, newState)) {
       return;
     }
-    state->initialized = true;
+    newState.initialized = true;
+    world.SetGlobal(std::move(newState));
+    state = world.GetGlobal<SkyboxRenderState>();
+  }
+
+  if (!state || !state->initialized) {
+    return;
   }
 
   // カメラ情報取得
@@ -224,12 +238,12 @@ void SkyboxRenderSystem(
   XMMATRIX proj = XMMatrixIdentity();
   bool cameraFound = false;
 
-  cameras.Each(
-      [&](ecs::Entity, const components::Transform &t, const components::Camera &c) {
+  world.Query<components::Transform, components::Camera>().Each(
+      [&](ecs::Entity, components::Transform &t, components::Camera &c) {
         if (!cameraFound) {
           view = c.GetViewMatrix(t);
           // RenderSystemと同じく、アスペクト比は現在の実描画サイズから都度計算する。
-          proj = XMMatrixPerspectiveFovLH(c.fov, graphics.GetAspectRatio(),
+          proj = XMMatrixPerspectiveFovLH(c.fov, ctx.graphics.GetAspectRatio(),
                                           c.nearZ, c.farZ);
           cameraFound = true;
         }
@@ -240,9 +254,9 @@ void SkyboxRenderSystem(
   }
 
   // スカイボックスシェーダー取得
-  auto skyboxShaderHandle = resource.LoadShader(
+  auto skyboxShaderHandle = ctx.resource.LoadShader(
       "Skybox", L"Assets/shaders/SkyboxVS.hlsl", L"Assets/shaders/SkyboxPS.hlsl");
-  auto skyboxShader = resource.GetShader(skyboxShaderHandle);
+  auto skyboxShader = ctx.resource.GetShader(skyboxShaderHandle);
   if (!skyboxShader) {
     LOG_WARN("Skybox", "Skybox shader not loaded");
     return;
@@ -252,15 +266,13 @@ void SkyboxRenderSystem(
     return;
   }
 
-  // TAA有効時はRenderSystemと同じサブピクセルジッターを加える
-  graphics.ApplyProjectionJitter(proj);
-
   // 転置（HLSLは列優先）
   view = XMMatrixTranspose(view);
   proj = XMMatrixTranspose(proj);
 
   // スカイボックスコンポーネントを持つエンティティを描画
-  skyboxes.Each([&](ecs::Entity e, const components::Skybox &skybox) {
+  world.Query<components::Skybox>().Each([&](ecs::Entity e,
+                                             components::Skybox &skybox) {
     if (!skybox.isVisible || !skybox.cubemapSRV) {
       return;
     }
@@ -280,22 +292,8 @@ void SkyboxRenderSystem(
       context->Unmap(state->constantBuffer.Get(), 0);
     }
 
-    auto activeShader = skyboxShader;
-    if (!skybox.customPixelShaderPath.empty()) {
-      const std::string shaderName = skybox.customShaderName.empty()
-                                           ? std::string("CustomSkybox")
-                                           : skybox.customShaderName;
-      auto customHandle = resource.LoadShader(
-          shaderName, L"Assets/shaders/SkyboxVS.hlsl",
-          skybox.customPixelShaderPath);
-      if (auto customShader = resource.GetShader(customHandle);
-          customShader && customShader->IsValid()) {
-        activeShader = customShader;
-      }
-    }
-
     // シェーダーバインド
-    activeShader->Bind(context);
+    skyboxShader->Bind(context);
 
     // 定数バッファバインド
     context->VSSetConstantBuffers(0, 1, state->constantBuffer.GetAddressOf());

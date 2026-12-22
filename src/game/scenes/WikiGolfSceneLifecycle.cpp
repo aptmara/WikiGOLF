@@ -20,20 +20,11 @@
 #include "../systems/GameJuiceSystem.h"
 #include "../systems/WikiClient.h"
 #include "../systems/WikiShortestPath.h"
-#include "../utils/AimPinClubSelection.h"
-#include "../utils/AimPinSolver.h"
-#include "../utils/BallStopRules.h"
-#include "../utils/CarryDistanceTable.h"
 #include "../utils/GameplayPhysicsConstants.h"
-#include "../utils/FlagFadeRules.h"
-#include "../utils/OcclusionFadeRules.h"
 #include "../utils/PageHistoryUtils.h"
 #include "../utils/ProceduralFlag.h"
 #include "../utils/TrajectorySimulation.h"
 #include "PauseScene.h"
-#include "../systems/GrassFieldRenderer.h"
-#include "../utils/SoundCues.h"
-#include <algorithm>
 
 namespace game::scenes {
 
@@ -45,100 +36,29 @@ using namespace game::components;
 void WikiGolfScene::UpdateProceduralFlagEffects(core::GameContext &ctx,
                                                 float dt) {
   m_flagEffectTimer += dt;
-
-  const auto *cameraTransform = ctx.world.Get<Transform>(m_cameraEntity);
-  if (!cameraTransform || !m_clubController) {
-    return;
-  }
-
-  DirectX::XMFLOAT3 golferCenter = m_clubController->GetGolferPosition();
-  golferCenter.y += m_clubController->GetGolferHeight() * 0.5f;
-  // ボールが無いときはロボットの線だけで判定する
-  DirectX::XMFLOAT3 ballPosition = golferCenter;
-  if (const auto *ballTransform = ctx.world.Get<Transform>(m_ballEntity)) {
-    ballPosition = ballTransform->position;
-  }
-
-  constexpr float kFadeSpeed = 5.0f;
-  ctx.world.Query<HoleFlag>().Each([&](ecs::Entity entity, HoleFlag &flag) {
-    const auto *holeTransform =
-        ctx.world.Get<Transform>(static_cast<ecs::Entity>(flag.holeEntity));
-    auto *renderer = ctx.world.Get<MeshRenderer>(entity);
-    if (!holeTransform || !renderer) {
-      return;
-    }
-
-    DirectX::XMFLOAT3 flagCenter = holeTransform->position;
-    flagCenter.y += 1.5f;
-    const float targetAlpha = game::utils::CalculateFlagFadeAlpha(
-        cameraTransform->position, flagCenter, golferCenter, ballPosition);
-    const float fadeStep = kFadeSpeed * dt;
-    flag.fadeAlpha +=
-        std::clamp(targetAlpha - flag.fadeAlpha, -fadeStep, fadeStep);
-    renderer->color.w = flag.baseAlpha * flag.fadeAlpha;
-  });
 }
 
 /**
- * @brief カメラとボールの間に入った木や岩をドット状フェードで薄くします。
- * @details ロボットのテレポートと同じ usesDitherFade と color.w の仕組みを使います。
- * 同じ組の部品(木の幹と葉など)は、いちばん遮っている部品に合わせてまとめて薄くします。
+ * @brief トップビューの着弾点プレビューを、現在選択中クラブのフルスイングで
+ * 計算し直し、MinimapControllerへ反映します。
+ * @details 実際の地形・風を考慮した弾道シミュレーション(TrajectoryPredictorと
+ * 同じ物理ロジック)を使うため、着弾点は実際のショット結果と整合する。
+ * クラブ切り替えはマップビュー中は行えないため、マップビューに入った
+ * 瞬間に1回計算すれば十分。
 */
-void WikiGolfScene::UpdateCameraOcclusionFade(core::GameContext &ctx,
-                                              float dt) {
-  const auto *cameraTransform = ctx.world.Get<Transform>(m_cameraEntity);
-  const auto *ballTransform = ctx.world.Get<Transform>(m_ballEntity);
-  if (!cameraTransform || !ballTransform) {
-    return;
-  }
-  const DirectX::XMFLOAT3 cameraPosition = cameraTransform->position;
-  const DirectX::XMFLOAT3 ballPosition = ballTransform->position;
+void WikiGolfScene::RefreshLandingPreview(core::GameContext &ctx) {
+  if (!m_minimapController) return;
 
-  // 1. 組ごとの目標描画率(部品のうち最も小さい値)を求める
-  m_occlusionGroupAlpha.clear();
-  ctx.world.Query<CameraOcclusionFade, Transform>().Each(
-      [&](ecs::Entity, CameraOcclusionFade &fade, Transform &transform) {
-        const float alpha = game::utils::CalculateOcclusionFadeAlpha(
-            cameraPosition, ballPosition, transform.position,
-            transform.rotation, transform.scale);
-        if (fade.group >= m_occlusionGroupAlpha.size()) {
-          m_occlusionGroupAlpha.resize(fade.group + 1, 1.0f);
-        }
-        float &groupAlpha = m_occlusionGroupAlpha[fade.group];
-        groupAlpha = (std::min)(groupAlpha, alpha);
-      });
-  if (m_occlusionGroupAlpha.empty()) {
-    return;
-  }
-
-  // 2. 目標へ一定速度で近づけ、描画へ反映する
-  constexpr float kFadeSpeed = 5.0f;
-  const float fadeStep = kFadeSpeed * dt;
-  ctx.world.Query<CameraOcclusionFade, MeshRenderer>().Each(
-      [&](ecs::Entity, CameraOcclusionFade &fade, MeshRenderer &renderer) {
-        const float target = fade.group < m_occlusionGroupAlpha.size()
-                                 ? m_occlusionGroupAlpha[fade.group]
-                                 : 1.0f;
-        fade.fadeAlpha +=
-            std::clamp(target - fade.fadeAlpha, -fadeStep, fadeStep);
-        renderer.color.w = fade.baseAlpha * fade.fadeAlpha;
-      });
-}
-
-/**
- * @brief 現在選択中クラブのフルスイングで、ボールが止まる位置を計算します。
- * @details 実際の地形・風を考慮した弾道シミュレーション(予測線と同じ物理)を
- * 使うため、実際のショット結果と整合する。クラブ切替時のカメラ合わせに使う。
-*/
-std::optional<DirectX::XMFLOAT3>
-WikiGolfScene::CalculateFullSwingLandingTarget(core::GameContext &ctx) const {
   if (!m_clubController || !ctx.world.IsAlive(m_ballEntity)) {
-    return std::nullopt;
+    m_minimapController->SetLandingPreview(ctx, {0, 0, 0}, 0.0f, false);
+    return;
   }
+
   const auto &club = m_clubController->GetCurrentClub();
   auto *ballT = ctx.world.Get<game::components::Transform>(m_ballEntity);
   if (!ballT || club.baseCarryDistance <= 0.0f) {
-    return std::nullopt;
+    m_minimapController->SetLandingPreview(ctx, {0, 0, 0}, 0.0f, false);
+    return;
   }
 
   DirectX::XMFLOAT3 shotDir{0, 0, 1};
@@ -162,100 +82,11 @@ WikiGolfScene::CalculateFullSwingLandingTarget(core::GameContext &ctx) const {
       club.maxPower, club.launchAngle, shotDir, ballT->position,
       m_terrainSystem.get(), flatGroundUnused, ballParams, wind);
 
-  return result.landingPosition;
-}
-
-/**
- * @brief エイムピンまでの高低差・風を織り込んだ必要パワーを解き直します。
- * @details 平坦基準のクラブ飛距離だけで選ぶと、打ち上げでは大きく手前に、
- *          打ち下ろしでは大きく奥へ外れる。実際の地形上での弾道
- *          シミュレーション(予測線と同じ物理)
- *          からピンへ届く比率を逆算し、その実効飛距離でクラブを選ぶ。
-*/
-void WikiGolfScene::RefreshAimPinSolution(core::GameContext &ctx,
-                                          bool selectClub) {
-  auto *pin = ctx.world.GetGlobal<game::components::AimPinState>();
-  if (!pin || !pin->active || !m_clubController) return;
-
-  auto *ballT = ctx.world.Get<game::components::Transform>(m_ballEntity);
-  if (!ballT) return;
-
-  const DirectX::XMFLOAT3 ballPos = ballT->position;
-  const float toPinX = pin->worldPosition.x - ballPos.x;
-  const float toPinZ = pin->worldPosition.z - ballPos.z;
-  const float horizontalDistance =
-      std::sqrt(toPinX * toPinX + toPinZ * toPinZ);
-  pin->distanceFromBall = horizontalDistance;
-  pin->heightFromBall = pin->worldPosition.y - ballPos.y;
-
-  if (horizontalDistance < 0.01f) {
-    pin->requiredPowerRatio = 0.0f;
-    pin->playsLikeDistance = 0.0f;
-    pin->reachable = true;
-    return;
-  }
-
-  const DirectX::XMFLOAT3 shotDirection{toPinX / horizontalDistance, 0.0f,
-                                        toPinZ / horizontalDistance};
-
-  game::physics::WindParams wind;
-  if (auto *golfState =
-          ctx.world.GetGlobal<game::components::GolfGameState>()) {
-    wind.windSpeed = golfState->windSpeed;
-    wind.windDirection = golfState->windDirection;
-  }
-  const game::physics::FlatGroundParams flatGroundUnused; // enabled=false: 実地形を使う
-
-  const auto solveForClub =
-      [&](const game::controllers::ClubController::Club &club) {
-        game::physics::BallPhysicsParams ballParams;
-        ballParams.rollingFrictionScale = club.rollingFrictionScale;
-
-        return game::utils::SolveAimPinPower(
-            horizontalDistance, club.baseCarryDistance, [&](float ratio) {
-              const float targetDistance = club.baseCarryDistance * ratio;
-              const float speed = game::utils::LookupSpeedForDistance(
-                  club.carryTable, targetDistance);
-              const auto result = game::physics::SimulateCarryDistance(
-                  speed, club.launchAngle, shotDirection, ballPos,
-                  m_terrainSystem.get(), flatGroundUnused, ballParams, wind);
-              // 横風で流された分は「届いたか」に関係しないため、狙った方向
-              // への到達距離（射線への射影）で測る。
-              return (result.landingPosition.x - ballPos.x) * shotDirection.x +
-                     (result.landingPosition.z - ballPos.z) * shotDirection.z;
-            });
-      };
-
-  game::utils::AimPinSolution solution;
-  if (selectClub) {
-    const auto &clubs = m_clubController->GetAllClubs();
-    std::vector<game::utils::AimPinSolution> solutions;
-    std::vector<float> requiredPowerRatios;
-    solutions.reserve(clubs.size());
-    requiredPowerRatios.reserve(clubs.size());
-    for (const auto &club : clubs) {
-      solutions.push_back(solveForClub(club));
-      requiredPowerRatios.push_back(solutions.back().requiredPowerRatio);
-    }
-
-    const bool pathHasAbnormalSlope =
-        !m_terrainSystem || game::utils::HasAbnormalSlopeBetween(
-                                ballPos, pin->worldPosition,
-                                [&](float x, float z) {
-                                  return m_terrainSystem->GetHeight(x, z);
-                                });
-    m_clubController->SelectClubForAimPin(
-        requiredPowerRatios, pathHasAbnormalSlope,
-        ctx.world.GetGlobal<game::components::GolfGameState>());
-    solution = solutions[static_cast<size_t>(
-        m_clubController->GetCurrentClubIndex())];
-  } else {
-    solution = solveForClub(m_clubController->GetCurrentClub());
-  }
-
-  pin->requiredPowerRatio = solution.requiredPowerRatio;
-  pin->playsLikeDistance = solution.playsLikeDistance;
-  pin->reachable = solution.reachable;
+  // ばらつき範囲は基準飛距離の一定割合(ミート精度による左右・距離ブレの
+  // ざっくりした目安)とする。
+  const float dispersionRadius = club.baseCarryDistance * 0.06f;
+  m_minimapController->SetLandingPreview(ctx, result.landingPosition,
+                                         dispersionRadius, true);
 }
 
 /**
@@ -311,7 +142,7 @@ void WikiGolfScene::CreateTutorialFlagSamples(core::GameContext &ctx) {
       options.animationWeight = 1.0f;
     }
     auto result = game::utils::CreateProceduralFlag(
-        ctx.world, ctx.resource, {sample.position.x, terrainH + 0.05f, sample.position.z},
+        ctx, {sample.position.x, terrainH + 0.05f, sample.position.z},
         sample.color, options);
     for (auto entity : result.allEntities) {
       m_tutorialFlagSampleEntities.push_back(entity);
@@ -415,18 +246,12 @@ void WikiGolfScene::TransitionToPage(core::GameContext &ctx,
   state->shotCount = 0;
   state->canShoot = true;
   m_tutorialCupInFired = false;
-  m_pendingLaunchTimer = -1.0f;
-
-  if (auto *ballBody =
-          ctx.world.Get<game::components::RigidBody>(m_ballEntity)) {
-    game::utils::FreezeBall(*ballBody);
-  }
 
   if (shot) {
     shot->Reset();
   }
   if (m_hud) {
-    m_hud->ResetShotUI();
+    m_hud->ResetShotUI(ctx);
   }
 
   // ページ移動時間進行 (2時間)
@@ -445,17 +270,16 @@ void WikiGolfScene::TransitionToPage(core::GameContext &ctx,
   if (m_transitionController && m_pageLoader) {
     m_phase = ScenePhase::Transitioning;
     // ロード中は地球儀のみ表示するためHUD/ミニマップを非表示
-    if (m_hud) m_hud->SetVisible(false);
-    if (m_minimapController) m_minimapController->SetVisible(
-        game::controllers::MinimapController::Parts(ctx.world), false);
-    if (m_tutorialOverlay) m_tutorialOverlay->SetVisible(false);
-    // 遷移中は更新が呼ばれなくなるため、予測表示もここで消しておく
-    if (m_shotGuide) m_shotGuide->Hide(game::guide::GuideQuads(ctx.world));
+    if (m_hud) m_hud->SetVisible(ctx, false);
+    if (m_minimapController) m_minimapController->SetVisible(ctx, false);
+    // 方向ガイドセグメントを非表示
+    for (auto segE : m_guideSegments) {
+      if (auto* mr = ctx.world.Get<MeshRenderer>(segE)) mr->isVisible = false;
+    }
     // 遷移中はUpdateTrajectoryAndGuideが呼ばれなくなるため、傾斜可視化オーバーレイも
     // ここで明示的に消しておく（消さないと遷移演出中も直前の表示状態のまま固定される）
-    m_slopeVisualization.ForceHide(
-        game::systems::SlopeOverlayRenderers(ctx.world));
-    m_transitionController->StartTransition(ctx.world, ctx.resource, pageName, m_pageLoader.get(),
+    m_slopeVisualization.ForceHide(ctx);
+    m_transitionController->StartTransition(ctx, pageName, m_pageLoader.get(),
                                             m_ballEntity, m_cameraEntity,
                                             m_skyboxEntity,
                                             m_minimapController.get());
@@ -464,7 +288,9 @@ void WikiGolfScene::TransitionToPage(core::GameContext &ctx,
                            m_skyboxEntity, m_minimapController.get());
   }
 
-  ctx.audio.PlaySE("se_warp.mp3", game::sound_volume::kWarp);
+  if (ctx.audio) {
+    ctx.audio->PlaySE(ctx, "se_warp.mp3");
+  }
 }
 
 bool WikiGolfScene::CanReturnToPreviousPage(core::GameContext &ctx) const {
@@ -486,39 +312,25 @@ bool WikiGolfScene::ReturnToPreviousPage(core::GameContext &ctx) {
     return false;
   }
 
-  // 罰打は遷移前(いまの記事の経路評価が残っているうち)に決める。
-  const int penalty = GetReturnToPreviousPagePenalty();
-
   const auto previousPage =
       game::utils::ConsumePreviousPage(state->pathHistory);
   if (!previousPage.has_value()) {
     return false;
   }
 
-  state->totalShotCount += penalty;
-  LOG_INFO("WikiGolf", "Returning to previous page: {} penalty={} total={}",
-           previousPage.value(), penalty, state->totalShotCount);
-  state->returningToPreviousPage = true;
+  LOG_INFO("WikiGolf", "Returning to previous page: {}",
+           previousPage.value());
   TransitionToPage(ctx, previousPage.value());
   return true;
 }
 
-int WikiGolfScene::GetReturnToPreviousPagePenalty() const {
-  if (!m_pageLoader) {
-    return 0;
-  }
-  return game::utils::GetReturnToPreviousPagePenalty(
-      m_pageLoader->GetRouteToTargetStatus());
-}
-
 void WikiGolfScene::OpenPauseScene(core::GameContext &ctx) {
-  if (m_phase != ScenePhase::Playing) {
+  if (!ctx.sceneManager || m_phase != ScenePhase::Playing) {
     return;
   }
 
-  ctx.sceneSwitch.PushScene(std::make_unique<PauseScene>(
-      !m_isTutorial && CanReturnToPreviousPage(ctx),
-      GetReturnToPreviousPagePenalty(),
+  ctx.sceneManager->PushScene(std::make_unique<PauseScene>(
+      CanReturnToPreviousPage(ctx),
       [this](core::GameContext& innerCtx) { this->ReturnToPreviousPage(innerCtx); }));
 }
 
@@ -536,17 +348,18 @@ void WikiGolfScene::OnExit(core::GameContext &ctx) {
   // 明示的に後始末しておく。
   game::systems::WikiShortestPath::ClearProcessCaches();
 
-  // シーン離脱時にゲーム中BGMとゴールジングルを停止
-  ctx.audio.StopBGM();
-  ctx.audio.StopOneShot("GoalJingle");
+  // シーン離脱時にゲーム中BGMを停止
+  if (ctx.audio) {
+    ctx.audio->StopBGM();
+  }
 
   if (m_tutorialOverlay) {
-    m_tutorialOverlay->Shutdown(ctx.world);
+    m_tutorialOverlay->Shutdown(ctx);
     m_tutorialOverlay.reset();
   }
 
   if (m_transitionController) {
-    m_transitionController->Cleanup(ctx.world);
+    m_transitionController->Cleanup(ctx);
     m_transitionController.reset();
   }
 
@@ -555,34 +368,34 @@ void WikiGolfScene::OnExit(core::GameContext &ctx) {
   }
 
   if (m_terrainSystem) {
-    m_terrainSystem->Clear(ctx.world, ctx.resource);
+    m_terrainSystem->Clear(ctx);
   }
 
-  m_slopeVisualization.Shutdown(ctx.world);
+  m_slopeVisualization.Shutdown(ctx);
 
   // HUDは生成元でEntityを破棄し、再入場時に状態を持ち越さない。
   if (m_hud) {
-    m_hud->Shutdown();
+    m_hud->Shutdown(ctx);
   }
 
   if (m_minimapController) {
-    m_minimapController->Shutdown(ctx.world);
+    m_minimapController->Shutdown(ctx);
   }
 
   if (m_aimPinController) {
-    m_aimPinController->Shutdown(ctx.world);
+    m_aimPinController->Shutdown(ctx);
   }
 
-  if (m_shotGuide) {
-    m_shotGuide->Shutdown(ctx.world);
+  if (m_trajectoryPredictor) {
+    m_trajectoryPredictor->Shutdown(ctx);
   }
 
   if (m_clubController) {
-    m_clubController->Shutdown(ctx.world);
+    m_clubController->Shutdown(ctx);
   }
 
   if (m_gameJuice) {
-    m_gameJuice->Shutdown(ctx.world);
+    m_gameJuice->Shutdown(ctx);
   }
 
   m_fastForwardIndicator.Shutdown();
@@ -590,7 +403,7 @@ void WikiGolfScene::OnExit(core::GameContext &ctx) {
 
   ClearTutorialFlagSamples(ctx);
 
-  m_screenFade.Shutdown();
+  m_screenFade.Shutdown(ctx);
 
   // 全エンティティの強制クリーンアップ（このシーンで作成されたもの以外も含む）
   std::vector<ecs::Entity> allEntities;
@@ -616,7 +429,6 @@ void WikiGolfScene::OnExit(core::GameContext &ctx) {
   }
 
   DestroyAllEntities(ctx);
-  game::systems::ClearGrassField(ctx.world);
 
   // グローバルデータから演出システムを削除（ダングリングポインタ防止）
   ctx.world.SetGlobal<game::systems::GameJuiceSystem *>(nullptr);

@@ -55,18 +55,6 @@ class FontManager {
         return table;
     }
 
-    /** @brief Windows 標準フォントの太さ付きの名前（タイトルメニューの紙で使う） */
-    static const std::unordered_map<std::string, BundledFamilyOverride>& GetSystemFamilyOverrides() {
-        static const std::unordered_map<std::string, BundledFamilyOverride> table = {
-            {"Yu Gothic UI Semibold", {"Yu Gothic UI", DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STRETCH_NORMAL}},
-            {"Yu Gothic UI Bold",     {"Yu Gothic UI", DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STRETCH_NORMAL}},
-            {"Yu Mincho Bold",        {"Yu Mincho", DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STRETCH_NORMAL}},
-            {"Noto Serif JP Bold",    {"Noto Serif JP", DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STRETCH_NORMAL}},
-            {"Noto Serif JP Black",   {"Noto Serif JP", DWRITE_FONT_WEIGHT_BLACK, DWRITE_FONT_STRETCH_NORMAL}},
-        };
-        return table;
-    }
-
 public:
     /**
      * @brief 初期化
@@ -151,26 +139,6 @@ public:
         // 見つからない場合は nullptr（システムコレクション）のままにする。
         IDWriteFontCollection* collectionToUse = nullptr;
         IDWriteFontCollection1* bundled = EnsureCollection();
-        bool foundInBundled = false;
-        if (bundled) {
-            BOOL inBundled = FALSE;
-            UINT32 bundledIndex = 0;
-            foundInBundled =
-                SUCCEEDED(bundled->FindFamilyName(wFontName.c_str(), &bundledIndex, &inBundled)) &&
-                inBundled;
-        }
-        // Windows 標準フォントの太字指定（"Yu Gothic UI Bold" など）は、
-        // ファミリー名 + weight に分けてシステムのコレクションから引く。
-        // 同梱フォントのコレクションが作れなかった環境でも効くよう、ここで先に直す
-        if (!foundInBundled) {
-            const auto& sysOverrides = GetSystemFamilyOverrides();
-            auto so = sysOverrides.find(fontName);
-            if (so != sysOverrides.end()) {
-                wFontName.assign(so->second.baseFamily.begin(), so->second.baseFamily.end());
-                weight = so->second.weight;
-                stretch = so->second.stretch;
-            }
-        }
         if (bundled) {
             BOOL exists = FALSE;
             UINT32 index = 0;
@@ -194,22 +162,10 @@ public:
                         stretch = ov->second.stretch;
                     }
                 }
-                // Times New Roman など Windows 標準のフォントは意図して使っているので、
-                // 同梱フォントにも Windows のフォントにも無いときだけ警告する
-                // （DirectWrite が別のフォントで代用し、見た目が変わるため）
                 if (!collectionToUse && m_missingBundledFamilyWarnings.insert(fontName).second) {
-                    ComPtr<IDWriteFontCollection> systemFonts;
-                    BOOL existsInSystem = FALSE;
-                    UINT32 systemIndex = 0;
-                    if (FAILED(m_factory->GetSystemFontCollection(&systemFonts, FALSE)) ||
-                        FAILED(systemFonts->FindFamilyName(wFontName.c_str(), &systemIndex,
-                                                           &existsInSystem)) ||
-                        !existsInSystem) {
-                        LOG_WARN("FontManager",
-                                "'{}' not found in bundled or system fonts. "
-                                "A substitute font will be used.",
-                                fontName);
-                    }
+                    LOG_WARN("FontManager",
+                            "'{}' not found in bundled font collection. Using system collection.",
+                            fontName);
                 }
             }
         }

@@ -4,6 +4,7 @@
 */
 
 #include "BallFastForwardIndicator.h"
+#include "../../ecs/World.h"
 #include "../components/UIImage.h"
 #include "../utils/UIConstants.h"
 #include <algorithm>
@@ -20,7 +21,7 @@ namespace {
 
 /**
  * @brief 倍速段階に対応するテクスチャファイル名（Assets/textures/配下）を返します。
- * @details ui_speedup_1_5x.png〜ui_speedup_8_0x.png（Assets/textures/）を使用する。
+ * @details ui_speedup_1_5x.png / ui_speedup_2_0x.png（Assets/textures/）を使用する。
  *          画像素材が未配置でもクラッシュしないよう、実ファイルの存在を
  *          確認したうえで見つからなければ空文字（=非表示）を返す。
 */
@@ -32,12 +33,6 @@ std::string ResolveIndicatorTexturePath(FastForwardTier tier) {
     break;
   case FastForwardTier::Speed2_0x:
     preferred = "ui_speedup_2_0x.png";
-    break;
-  case FastForwardTier::Speed4_0x:
-    preferred = "ui_speedup_4_0x.png";
-    break;
-  case FastForwardTier::Speed8_0x:
-    preferred = "ui_speedup_8_0x.png";
     break;
   case FastForwardTier::Normal:
   default:
@@ -52,13 +47,13 @@ std::string ResolveIndicatorTexturePath(FastForwardTier tier) {
 
 } // namespace
 
-void BallFastForwardIndicator::Initialize(Images images, ecs::Entity entity) {
+void BallFastForwardIndicator::Initialize(core::GameContext &ctx, ecs::Entity entity) {
   m_entity = entity;
   m_displayedTier = FastForwardTier::Normal;
   m_visibleSeconds = 0.0f;
   m_currentAlpha = 0.0f;
 
-  auto *ui = images.Get<UIImage>(m_entity);
+  auto *ui = ctx.world.Get<UIImage>(m_entity);
   if (!ui) return;
 
   ui->texturePath = "";
@@ -79,27 +74,9 @@ void BallFastForwardIndicator::Shutdown() {
   m_currentAlpha = 0.0f;
 }
 
-void BallFastForwardIndicator::Reset(Images images) {
-  m_displayedTier = FastForwardTier::Normal;
-  m_visibleSeconds = 0.0f;
-  m_currentAlpha = 0.0f;
+void BallFastForwardIndicator::Update(core::GameContext &ctx, float dt, FastForwardTier tier) {
   if (m_entity == UINT32_MAX) return;
-
-  auto *ui = images.Get<UIImage>(m_entity);
-  if (!ui) return;
-  ui->texturePath.clear();
-  ui->alpha = 0.0f;
-  ui->visible = false;
-  ui->width = game::ui::kFastForwardIndicatorW;
-  ui->height = game::ui::kFastForwardIndicatorH;
-  ui->x = game::ui::kFastForwardIndicatorX - ui->width * 0.5f;
-  ui->y = game::ui::kFastForwardIndicatorY;
-}
-
-void BallFastForwardIndicator::Update(float dt, FastForwardTier tier,
-                                      Images images) {
-  if (m_entity == UINT32_MAX) return;
-  auto *ui = images.Get<UIImage>(m_entity);
+  auto *ui = ctx.world.Get<UIImage>(m_entity);
   if (!ui) return;
 
   if (tier != m_displayedTier) {

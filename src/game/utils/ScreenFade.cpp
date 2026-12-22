@@ -21,19 +21,30 @@ ScreenFade::~ScreenFade() {
 }
 
 /**
- * @brief フェード用の初期化処理を行います。
+ * @brief フェード用の初期化�（琁（��行います、（
 */
-void ScreenFade::Initialize(resources::ResourceManager &resource,
-                            const graphics::GraphicsDevice &graphics) {
+void ScreenFade::Initialize(core::GameContext &ctx) {
   static_assert((sizeof(FadeCB) % 16) == 0,
                 "FadeCB must be 16-byte aligned for constant buffers");
 
-  // ECSエンティティにすると、シーン側の残存エンティティ掃除などで破棄されて
-  // 描画されなくなるため、メッシュ/シェーダーのハンドルを直接保持して手動描画する。
-  m_mesh = resource.LoadMesh("builtin/quad");
-  m_shader = resource.LoadShader("TransitionFade",
-                                     L"Assets/shaders/FullscreenVS.hlsl",
-                                     L"Assets/shaders/TransitionPS.hlsl");
+  // フェード用のエンティティを作成します。
+  m_fadeEntity = ctx.world.CreateEntity();
+
+  // トランスフォームの設定を行います。
+  auto &t = ctx.world.Add<Transform>(m_fadeEntity);
+  t.position = {0, 0, 0};
+
+  // メッシュのロードを行います。
+  auto &mr = ctx.world.Add<MeshRenderer>(m_fadeEntity);
+  mr.mesh = ctx.resource.LoadMesh("builtin/quad");
+
+  // カスタムシェーダーのロードを行います。
+  mr.shader = ctx.resource.LoadShader("TransitionFade",
+                                      L"Assets/shaders/FullscreenVS.hlsl",
+                                      L"Assets/shaders/TransitionPS.hlsl");
+
+  // 手動描画するため描画システムでの描画は無効化します。
+  mr.isVisible = false;
 
   // 定数バッファを生成します。
   D3D11_BUFFER_DESC desc = {};
@@ -42,7 +53,7 @@ void ScreenFade::Initialize(resources::ResourceManager &resource,
   desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
   desc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
 
-  HRESULT hr = graphics.GetDevice()->CreateBuffer(&desc, nullptr,
+  HRESULT hr = ctx.graphics.GetDevice()->CreateBuffer(&desc, nullptr,
                                                       m_cbFade.GetAddressOf());
   if (FAILED(hr)) {
     LOG_ERROR("ScreenFade", "Failed to create constant buffer");
@@ -60,7 +71,7 @@ void ScreenFade::Initialize(resources::ResourceManager &resource,
   blendDesc.RenderTarget[0].RenderTargetWriteMask =
       D3D11_COLOR_WRITE_ENABLE_ALL;
 
-  hr = graphics.GetDevice()->CreateBlendState(&blendDesc,
+  hr = ctx.graphics.GetDevice()->CreateBlendState(&blendDesc,
                                                   m_blendState.GetAddressOf());
   if (FAILED(hr)) {
     LOG_ERROR("ScreenFade", "Failed to create blend state");
@@ -72,7 +83,7 @@ void ScreenFade::Initialize(resources::ResourceManager &resource,
   dsDesc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
   dsDesc.DepthFunc = D3D11_COMPARISON_ALWAYS;
 
-  hr = graphics.GetDevice()->CreateDepthStencilState(
+  hr = ctx.graphics.GetDevice()->CreateDepthStencilState(
       &dsDesc, m_depthState.GetAddressOf());
   if (FAILED(hr)) {
     LOG_ERROR("ScreenFade", "Failed to create depth stencil state");
@@ -84,18 +95,20 @@ void ScreenFade::Initialize(resources::ResourceManager &resource,
 }
 
 /**
- * @brief フェード用の終了処理を行います。
+ * @brief フェード用の終了�（琁（��行います、（
 */
-void ScreenFade::Shutdown() {
-  m_mesh = {};
-  m_shader = {};
+void ScreenFade::Shutdown(core::GameContext &ctx) {
+  if (m_fadeEntity != UINT32_MAX && ctx.world.IsAlive(m_fadeEntity)) {
+    ctx.world.DestroyEntity(m_fadeEntity);
+    m_fadeEntity = UINT32_MAX;
+  }
   m_cbFade.Reset();
   m_blendState.Reset();
   m_depthState.Reset();
 }
 
 /**
- * @brief フェードイン（画面が開く、見えるようになる）処理を開始します。
+ * @brief フェードイン�（�画面が開く、見えるよぁ（��なる）�（琁（��開始します、（
 */
 void ScreenFade::FadeIn(float duration, FadeType type,
                         DirectX::XMFLOAT3 color) {
@@ -109,7 +122,7 @@ void ScreenFade::FadeIn(float duration, FadeType type,
 }
 
 /**
- * @brief フェードアウト（画面が閉じる、見えなくなる）処理を開始します。
+ * @brief フェードアウト（画面が閉じる、（��れる�（��（琁（��開始します、（
 */
 void ScreenFade::FadeOut(float duration, FadeType type,
                          DirectX::XMFLOAT3 color) {
@@ -123,12 +136,12 @@ void ScreenFade::FadeOut(float duration, FadeType type,
 }
 
 /**
- * @brief ワイプの中心を設定します。
+ * @brief ワイプ�（中心��設定します、（
 */
 void ScreenFade::SetCenter(float u, float v) { m_center = {u, v}; }
 
 /**
- * @brief 毎フレームのフェード更新処理を行います。
+ * @brief 毎フレームのフェード更新処理��行います、（
 */
 void ScreenFade::Update(float dt) {
   if (m_isFading) {
@@ -151,17 +164,23 @@ void ScreenFade::Update(float dt) {
 }
 
 /**
- * @brief 描画処理を行います。
+ * @brief 描画処理��行います、（
 */
-void ScreenFade::Render(resources::ResourceManager &resource,
-                        const graphics::GraphicsDevice &graphics) {
+void ScreenFade::Render(core::GameContext &ctx) {
   // 描画の必要性を判定します。
   if (m_progress <= 0.001f && !m_isFading) {
     return;
   }
 
-  auto device = graphics.GetDevice();
-  auto context = graphics.GetContext();
+  if (!ctx.world.IsAlive(m_fadeEntity))
+    return;
+
+  auto *mr = ctx.world.Get<MeshRenderer>(m_fadeEntity);
+  if (!mr)
+    return;
+
+  auto device = ctx.graphics.GetDevice();
+  auto context = ctx.graphics.GetContext();
 
   // 定数バッファを更新します。
   if (m_cbFade) {
@@ -182,8 +201,7 @@ void ScreenFade::Render(resources::ResourceManager &resource,
 
       cb->Params1 = {m_progress, static_cast<float>(m_currentType), aspect,
                      0.1f};
-      cb->Params2 = {m_center.x, m_center.y, m_irisHoldRadius, 0.0f};
-      cb->Params3 = {vp.Width, vp.Height, 0.0f, 0.0f};
+      cb->Params2 = {m_center.x, m_center.y, 0.0f, 0.0f};
 
       context->Unmap(m_cbFade.Get(), 0);
     }
@@ -193,8 +211,8 @@ void ScreenFade::Render(resources::ResourceManager &resource,
   }
 
   // 全画面描画のための頂点・ピクセルシェーダーおよびメッシュを取得します。
-  const auto *shader = resource.GetShader(m_shader);
-  const auto *mesh = resource.GetMesh(m_mesh);
+  const auto *shader = ctx.resource.GetShader(mr->shader);
+  const auto *mesh = ctx.resource.GetMesh(mr->mesh);
 
   if (!shader || !shader->IsValid())
     return;

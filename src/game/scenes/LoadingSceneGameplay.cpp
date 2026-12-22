@@ -14,10 +14,8 @@
 #include "../components/MeshRenderer.h"
 #include "../components/Transform.h"
 #include "../components/UIText.h"
-#include "../systems/GlobeModel.h"
 #include "../systems/WikiClient.h"
 #include "../systems/WikiShortestPath.h"
-#include "../systems/TerrainMaterialAssets.h"
 #include "LoadingSceneUtils.h"
 #include <algorithm>
 #include <array>
@@ -31,50 +29,21 @@
 namespace game::scenes {
 
 void LoadingScene::BuildGameplayPreloadQueue() {
-  m_preloadTasks.emplace_back([](core::GameContext &ctx) {
-    ctx.resource.LoadTextureArraySRV("TerrainAlbedoArray",
-                                     game::systems::TerrainAlbedoTexturePaths());
-  });
-  m_preloadTasks.emplace_back([](core::GameContext &ctx) {
-    ctx.resource.LoadTextureArraySRV("TerrainNormalArray",
-                                     game::systems::TerrainNormalTexturePaths());
-  });
-  m_preloadTasks.emplace_back([](core::GameContext &ctx) {
-    ctx.resource.LoadShader("Terrain", L"Assets/shaders/TerrainVS.hlsl",
-                            L"Assets/shaders/TerrainPS.hlsl");
-    // 地形の深度だけを先に書くパス（カップのくり抜きもここで行う）
-    ctx.resource.LoadShader("TerrainDepth", L"Assets/shaders/TerrainVS.hlsl",
-                            L"Assets/shaders/TerrainDepthPS.hlsl");
-    ctx.resource.LoadShader("TerrainDepthFast", L"Assets/shaders/TerrainVS.hlsl",
-                            L"Assets/shaders/TerrainDepthFastPS.hlsl");
-  });
-  m_preloadTasks.emplace_back([](core::GameContext &ctx) {
-    ctx.resource.LoadShader("Wall", L"Assets/shaders/WallVS.hlsl",
-                            L"Assets/shaders/WallPS.hlsl");
-  });
-
-  // ゴルフボール（WikiGolfScene::SpawnBall で使う）
-  m_preloadTasks.emplace_back([](core::GameContext &ctx) {
-    ctx.resource.LoadMesh("Assets/models/golfball.glb");
-  });
-  m_preloadTasks.emplace_back([](core::GameContext &ctx) {
-    ctx.resource.LoadShader("GolfBall", L"Assets/shaders/BasicVS.hlsl",
-                            L"Assets/shaders/GolfBallPS.hlsl");
-  });
-  m_preloadTasks.emplace_back([](core::GameContext &ctx) {
-    ctx.resource.LoadTextureSRV("Assets/models/golfball_n.png");
-  });
-
-  // 空の地球儀（WikiTerrainSystem::CreateSkyGlobes で全LODを使う）
-  for (const char *path : game::systems::kGlobeLodModels) {
-    m_preloadTasks.emplace_back([path](core::GameContext &ctx) {
-      ctx.resource.LoadMesh(path);
-      ctx.resource.LoadModelTextures(path);
-    });
-  }
+  // クラブアイコン（Club_01〜Club_09）
+  static const std::array<const char *, 9> kClubTextures = {
+      "Assets/textures/Club_01_1W_Driver.png",
+      "Assets/textures/Club_02_3W_Wood.png",
+      "Assets/textures/Club_03_5W_Wood.png",
+      "Assets/textures/Club_04_5I_Iron.png",
+      "Assets/textures/Club_05_7I_Iron.png",
+      "Assets/textures/Club_06_9I_Iron.png",
+      "Assets/textures/Club_07_PW_PitchingWedge.png",
+      "Assets/textures/Club_08_SW_SandWedge.png",
+      "Assets/textures/Club_09_PT_Putter.png",
+  };
 
   // ミニマップ用アイコン、地形/判定バッジUI画像
-  static const std::array<const char *, 19> kUiTextures = {
+  static const std::array<const char *, 11> kUiTextures = {
       "Assets/textures/golf_ball_icon_transparent.png",
       "Assets/textures/golf_hole_icon_transparent.png",
       "Assets/textures/ui_terrain_bunker.png",
@@ -86,19 +55,10 @@ void LoadingScene::BuildGameplayPreloadQueue() {
       "Assets/textures/ui_judge_miss.png",
       "Assets/textures/ui_judge_nice.png",
       "Assets/textures/ui_judge_perfect.png",
-      "Assets/all_terrain_ui_assets/fairway.png",
-      "Assets/all_terrain_ui_assets/rough.png",
-      "Assets/all_terrain_ui_assets/bunker.png",
-      "Assets/all_terrain_ui_assets/green.png",
-      "Assets/all_terrain_ui_assets/ice.png",
-      "Assets/all_terrain_ui_assets/water.png",
-      "Assets/all_terrain_ui_assets/lava.png",
-      "Assets/all_terrain_ui_assets/rock.png",
   };
 
-  // プレイ中のBGMと、ショット/判定/地形/カップ/ゴール/ワープ/OB経路で実際に再生されるSE
-  static const std::array<const char *, 19> kGameplaySounds = {
-      "Assets/sounds/bgm_game.mp3",
+  // ショット/判定/地形/カップ/ゴール/ワープ/OB経路で実際に再生されるSE
+  static const std::array<const char *, 22> kGameplaySounds = {
       "Assets/sounds/se_shot.mp3",
       "Assets/sounds/se_shot_hard.mp3",
       "Assets/sounds/se_shot_soft.mp3",
@@ -108,23 +68,38 @@ void LoadingScene::BuildGameplayPreloadQueue() {
       "Assets/sounds/se_judge_great.mp3",
       "Assets/sounds/se_judge_nice.mp3",
       "Assets/sounds/se_judge_miss.mp3",
+      "Assets/sounds/se_judge_ob.mp3",
+      "Assets/sounds/judge_Bad.wav",
+      "Assets/sounds/se_Fairway.wav",
       "Assets/sounds/se_Fairway.mp3",
+      "Assets/sounds/se_Rough.wav",
       "Assets/sounds/se_Rough.mp3",
+      "Assets/sounds/se_Bunker_new.mp3",
       "Assets/sounds/se_Bunker.mp3",
       "Assets/sounds/se_Green.mp3",
       "Assets/sounds/se_OB.wav",
       "Assets/sounds/se_cupin.mp3",
       "Assets/sounds/se_holeInOne.mp3",
-      "Assets/sounds/se_goal.mp3",
       "Assets/sounds/se_warp.mp3",
   };
+
+  for (const char *path : kClubTextures) {
+    if (!std::filesystem::exists(path))
+      continue;
+    std::string p = path;
+    m_preloadTasks.emplace_back([p](core::GameContext &ctx) {
+      if (ctx.textRenderer)
+        ctx.textRenderer->LoadBitmapFromFile(p);
+    });
+  }
 
   for (const char *path : kUiTextures) {
     if (!std::filesystem::exists(path))
       continue;
     std::string p = path;
     m_preloadTasks.emplace_back([p](core::GameContext &ctx) {
-      ctx.textRenderer.LoadBitmapFromFile(p);
+      if (ctx.textRenderer)
+        ctx.textRenderer->LoadBitmapFromFile(p);
     });
   }
 

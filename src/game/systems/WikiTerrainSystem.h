@@ -5,19 +5,10 @@
 */
 
 #include "../../graphics/WikiTextureGenerator.h"
-#include "../../ecs/EntitiesWith.h"
 #include "../../resources/ResourceManager.h"
-#include "../components/Camera.h"
-#include "../components/GrassField.h"
-#include "../components/MeshRenderer.h"
-#include "../components/PhysicsComponents.h"
-#include "../components/Transform.h"
-#include "../components/WikiComponents.h"
-#include "../systems/TerrainBackdrop.h"
 #include "../systems/TerrainGenerator.h"
 #include <d3d11.h>
 #include <wrl/client.h>
-#include <array>
 #include <cstdint>
 #include <deque>
 #include <future>
@@ -28,11 +19,7 @@
 #include <vector>
 
 namespace core {
-class DisplaySettings;
-}
-
-namespace ecs {
-class World;
+struct GameContext;
 }
 
 namespace ecs {
@@ -40,13 +27,6 @@ using Entity = unsigned int;
 }
 
 namespace game::systems {
-
-/** @brief UpdateSurfaceResponse の結果（踏み跡の入力と、着地したときの芝の揺れ）*/
-struct SurfaceResponse {
-  game::components::GrassTrampleInput input;
-  bool landed = false;
-  game::components::GrassImpulse landing;
-};
 
 /**
  * @brief Wiki地形システム
@@ -63,7 +43,7 @@ public:
   void SetTutorialMode(bool enabled) { m_tutorialMode = enabled; }
 
   /** @brief フィールドを再構築する（同期版 / 後方互換用）*/
-  void BuildField(ecs::World &world, resources::ResourceManager &resource, const std::string &pageTitle,
+  void BuildField(core::GameContext &ctx, const std::string &pageTitle,
                   const graphics::WikiTextureResult &textureResult,
                   float fieldWidth, float fieldDepth,
                   const std::vector<std::string> &pageCategories = {});
@@ -86,7 +66,7 @@ public:
    * @brief 構築を1ステップ進める（毎フレーム1回呼ぶ）
    * @return 完了したら true
 */
-  bool StepBuildField(ecs::World &world, resources::ResourceManager &resource);
+  bool StepBuildField(core::GameContext &ctx);
 
   /** @brief 構築進捗 (0.0-1.0)*/
   float GetBuildProgress() const { return m_buildProgress; }
@@ -95,7 +75,7 @@ public:
   const std::vector<ecs::Entity> &GetEntities() const { return m_entities; }
 
   /** @brief フィールドを全削除*/
-  void Clear(ecs::World &world, resources::ResourceManager &resource);
+  void Clear(core::GameContext &ctx);
 
   /** @brief 床のエンティティID取得（カメラターゲット用など）*/
   ecs::Entity GetFloorEntity() const { return m_floorEntity; }
@@ -103,141 +83,102 @@ public:
   /** @brief 地形データを取得（物理パラメータ参照用）*/
   std::shared_ptr<TerrainData> GetTerrainData() const { return m_terrainData; }
 
-  /** @brief 記事のタイルを上から順に取得*/
-  const std::vector<graphics::WikiTextureResult::Tile> &GetArticleTiles() const {
-    return m_buildTiles;
-  }
-
   /** @brief 指定座標の地形高さを取得*/
   float GetHeight(float x, float z) const;
 
-  /**
-   * @brief コース外の延長地形（山並み）も含めた、見た目上の地面の高さを取得します。
-   * @details カメラが地形にめり込まないようにする判定用。コース内は GetHeight と同じ。
-   */
-  float GetSceneryHeight(float x, float z) const;
+  /** @brief ボール近傍の芝を倒し、離れた芝を元の姿勢へ戻す*/
+  void UpdateSurfaceResponse(core::GameContext &ctx, ecs::Entity ballEntity,
+                             float dt);
 
-  /** @brief ボールの位置・速度・接地を、芝の踏み跡の入力（GrassTrampleInput）へ渡す*/
-  SurfaceResponse UpdateSurfaceResponse(
-      const game::components::Transform *ballTransform,
-      const game::components::RigidBody *ballBody,
-      const game::components::GolfGameState *state,
-      const game::components::GrassTrampleInput *previous) const;
-
-  /** @brief UpdateSurfaceResponse の結果を World へ書く（踏み跡の入力の置き換えと着地の揺れ）*/
-  static void ApplySurfaceResponse(ecs::World &world, float time,
-                                   const SurfaceResponse &response);
-
-  /** @brief 空に浮かぶ地球儀をゆっくり自転・上下させる。*/
-  void UpdateSkyGlobes(
-      ecs::EntitiesWith<const game::components::Transform,
-                              const game::components::Camera> cameras,
-      ecs::EntitiesWith<game::components::Transform,
-                              game::components::MeshRenderer> globes,
-      const core::DisplaySettings *displaySettings,
-      resources::ResourceManager &resource, float dt);
+  /** @brief 視点移動に合わせて表示範囲の芝を更新する。*/
+  void UpdateSurfaceGrass(core::GameContext &ctx, ecs::Entity cameraEntity);
 
 private:
+  struct GrassPatch {
+    ecs::Entity entity = 0xFFFFFFFF;
+    size_t instanceIndex = 0;
+    DirectX::XMFLOAT3 position = {0.0f, 0.0f, 0.0f};
+    DirectX::XMFLOAT2 interactionPoint = {100000.0f, 100000.0f};
+    float interactionYaw = 0.0f;
+    float response = 0.0f;
+    float halfExtent = 1.0f;
+  };
+
   std::vector<ecs::Entity> m_entities;
+  std::vector<ecs::Entity> m_surfaceGrassEntities;
+  std::unordered_map<uint64_t, std::vector<ecs::Entity>>
+      m_surfaceGrassEntitiesByChunk;
+  std::deque<uint64_t> m_pendingSurfaceGrassChunks;
+  std::vector<GrassPatch> m_grassPatches;
   ecs::Entity m_floorEntity = 0xFFFFFFFF;
   std::shared_ptr<TerrainData> m_terrainData;
   bool m_tutorialMode = false;
+  float m_grassFieldWidth = 0.0f;
+  float m_grassFieldDepth = 0.0f;
+  int m_grassViewChunkX = (std::numeric_limits<int>::max)();
+  int m_grassViewChunkZ = (std::numeric_limits<int>::max)();
+
+  // ボールが通った軌跡（一定距離ぶんだけ保持し、草の倒れ込みに反映する）。
+  // 先頭が最も古いサンプル、末尾が最新のボール位置。
+  std::deque<DirectX::XMFLOAT3> m_ballTrail;
 
   /** @brief 床作成（同期版 / BuildFieldから呼ぶ）*/
-  void CreateFloor(ecs::World &world, resources::ResourceManager &resource,
+  void CreateFloor(core::GameContext &ctx,
                    const graphics::WikiTextureResult &result, float width,
                    float depth, const std::string &pageTitle,
                    const std::vector<std::string> &pageCategories);
 
   /**
    * @brief 外周壁エンティティを生成します。
-   * @param world エンティティを作る World
-   * @param resource メッシュ・シェーダーなどの資源
+   * @param ctx ゲームコンテキスト
    * @param width フィールド幅
    * @param depth フィールド奥行き
    */
-  void CreateWalls(ecs::World &world, resources::ResourceManager &resource, float width, float depth);
-
-  /**
-   * @brief コース外側に見た目専用の山並みを配置します。
-   * @param world エンティティを作る World
-   * @param resource メッシュ・シェーダーなどの資源
-   * @param pageTitle 記事タイトル（山並みの形の種）
-   */
-  void CreateBackdrop(ecs::World &world, resources::ResourceManager &resource, const std::string &pageTitle);
-
-  /**
-   * @brief 山並みの種を確定し、地形の高さ取得で山並みを使うようにします。
-   * @param pageTitle 記事タイトル（山並みの形の種）
-   * @return BuildTerrainBackdrop に渡す種
-   */
-  uint32_t PrepareBackdrop(const std::string &pageTitle);
-
-  /**
-   * @brief 生成済みの山並みチャンクからメッシュとエンティティを作ります。
-   * @param world エンティティを作る World
-   * @param resource メッシュ・シェーダーなどの資源
-   * @param chunks BuildTerrainBackdrop の結果
-   */
-  void CreateBackdropMeshes(ecs::World &world, resources::ResourceManager &resource,
-                            const std::vector<TerrainBackdropChunk> &chunks);
-
-  /**
-   * @brief 空に パズル地球儀をランダムに浮かべます（見た目専用）。
-   * @param world エンティティを作る World
-   * @param resource メッシュ・シェーダーなどの資源
-   * @param pageTitle 記事タイトル（配置の種）
-   */
-  void CreateSkyGlobes(ecs::World &world, resources::ResourceManager &resource, const std::string &pageTitle);
-
-  struct SkyGlobe {
-    ecs::Entity entity = 0;
-    float scale = 1.0f;
-    int lod = 0;
-    DirectX::XMFLOAT3 basePosition = {0.0f, 0.0f, 0.0f};
-    float tilt = 0.0f;
-    float spinSpeed = 0.0f;
-    float bobPhase = 0.0f;
-    float bobHeight = 0.0f;
-  };
-  std::vector<SkyGlobe> m_skyGlobes; /**< 空に浮かぶ地球儀*/
-  float m_skyGlobeTime = 0.0f;
+  void CreateWalls(core::GameContext &ctx, float width, float depth);
 
   /**
    * @brief 画像障害物エンティティを配置します。
-   * @param world エンティティを作る World
-   * @param resource メッシュ・シェーダーなどの資源
+   * @param ctx ゲームコンテキスト
    * @param result テクスチャ生成結果
    * @param fieldWidth フィールド幅
    * @param fieldDepth フィールド奥行き
    */
-  void CreateImageObstacles(ecs::World &world, resources::ResourceManager &resource,
+  void CreateImageObstacles(core::GameContext &ctx,
                             const graphics::WikiTextureResult &result,
                             float fieldWidth, float fieldDepth);
 
   /**
    * @brief 見出し段差エンティティを配置します。
-   * @param world エンティティを作る World
-   * @param resource メッシュ・シェーダーなどの資源
+   * @param ctx ゲームコンテキスト
    * @param result テクスチャ生成結果
    * @param fieldWidth フィールド幅
    * @param fieldDepth フィールド奥行き
    */
-  void CreateHeadingSteps(ecs::World &world, resources::ResourceManager &resource,
+  void CreateHeadingSteps(core::GameContext &ctx,
                           const graphics::WikiTextureResult &result,
                           float fieldWidth, float fieldDepth);
 
   /** @brief バイオーム別装飾オブジェクトを作成します。 */
-  void CreateDecorations(ecs::World &world, resources::ResourceManager &resource, float fieldWidth,
-                         float fieldDepth, Biome biome);
+  void CreateDecorations(core::GameContext &ctx, float fieldWidth,
+                         float fieldDepth, int biome);
 
-  /** @brief 地形から芝の元データ（GrassFieldSource）を作る */
-  void CreateSurfaceGrass(ecs::World &world);
-  void ClearSurfaceGrass(ecs::World &world);
+  /**
+   * @brief 草面装飾エンティティを配置します。
+   * @param ctx ゲームコンテキスト
+   * @param fieldWidth フィールド幅
+   * @param fieldDepth フィールド奥行き
+   */
+  void CreateSurfaceGrass(core::GameContext &ctx, float fieldWidth,
+                          float fieldDepth);
+  void UpdateSurfaceGrassChunks(core::GameContext &ctx, float centerX,
+                                float centerZ, size_t generationBudget);
+  void GenerateSurfaceGrassChunk(core::GameContext &ctx, int chunkX,
+                                 int chunkZ);
+  void RemoveSurfaceGrassChunks(core::GameContext &ctx,
+                                const std::vector<uint64_t> &chunkKeys);
+  void ClearSurfaceGrass(core::GameContext &ctx);
 
-  Biome m_biome = Biome::Grassland; /**< 現在のバイオーム*/
-  uint32_t m_backdropSeed = 0;  /**< 延長地形の形の種*/
-  bool m_hasBackdrop = false;   /**< 延長地形を生成済みか*/
+  int m_biome = 0; /**< 現在のバイオーム*/
 
   // ------------------------------------------------------------------
   // インクリメンタルビルド用状態
@@ -246,16 +187,10 @@ private:
     Idle,
     TerrainGenAsync,   /**< TerrainGenerator 非同期待ち*/
     CreatePhysics,     /**< 物理エンティティ作成*/
-    LoadTerrainAlbedo, /**< 地形アルベド配列をロード*/
-    LoadTerrainNormal, /**< 地形法線配列をロード*/
-    LoadTerrainShader, /**< 地形シェーダーをロード*/
-    LoadBasicShader,   /**< オーバーレイ用シェーダーをロード*/
     CreateTileMesh,    /**< ビジュアルメッシュ（1タイル/ステップ）*/
     CreateTileOverlay, /**< オーバーレイ（1タイル/ステップ）*/
     CreateWalls,       /**< 壁生成*/
-    CreateBackdrop,    /**< 山並みの非同期生成を待ち、メッシュと空の地球儀を作成*/
     CreateDecorations, /**< 装飾生成*/
-    CreateSurfaceGrass,/**< 芝の元データ生成*/
     Done
   };
 
@@ -276,9 +211,6 @@ private:
 
   // TerrainGenerator 非同期タスク
   std::future<TerrainData> m_terrainFuture;
-
-  // 山並み生成の非同期タスク（地形データの完成後に開始）
-  std::future<std::vector<TerrainBackdropChunk>> m_backdropFuture;
 
   // タイルごとのインデックス
   size_t m_buildTileIndex = 0;

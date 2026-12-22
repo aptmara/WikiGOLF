@@ -32,36 +32,38 @@ using namespace game::components;
 /**
  * @brief マップビュー（全体俯瞰表示）のトグルを切り替えます。
 */
-MinimapController::MapViewResult MinimapController::ToggleMapView(
-    const Parts &parts, GolfGameState *golfState, ecs::Entity skyboxEntity) {
-  MapViewResult result;
+void MinimapController::ToggleMapView(core::GameContext &ctx, ecs::Entity skyboxEntity) {
   m_isMapView = !m_isMapView;
 
-  if (golfState) {
+  if (auto *golfState = ctx.world.GetGlobal<GolfGameState>()) {
     golfState->isMapView = m_isMapView;
   }
 
-  if (auto* skybox = parts.skyboxes.Get<components::Skybox>(skyboxEntity)) {
-    m_mapViewSkyboxState.Sync(m_isMapView, *skybox);
+  if (ctx.world.IsAlive(skyboxEntity)) {
+    auto* skybox = ctx.world.Get<components::Skybox>(skyboxEntity);
+    if (skybox) {
+      m_mapViewSkyboxState.Sync(m_isMapView, *skybox);
+    }
   }
 
   if (m_isMapView) {
     m_mapOpenHintTimer = game::ui::kMapOpenHintDuration;
-    if (auto* openBg = parts.texts.Get<UIText>(m_mapOpenHintBg)) {
+    if (auto* openBg = ctx.world.Get<UIText>(m_mapOpenHintBg)) {
       openBg->visible = true;
       openBg->style.bgColor.w = 0.85f;
       openBg->style.borderColor.w = 0.45f;
     }
-    if (auto* openTxt = parts.texts.Get<UIText>(m_mapOpenHintText)) {
+    if (auto* openTxt = ctx.world.Get<UIText>(m_mapOpenHintText)) {
       openTxt->visible = true;
       openTxt->style.color.w = 1.0f;
     }
 
-    result.freeCursor = true;
+    ctx.input.SetMouseCursorVisible(true);
+    ctx.input.SetMouseCursorLocked(false);
 
     m_mapCenter.x = 0.0f;
     m_mapCenter.y = 0.0f;
-    if (auto* ballT = parts.transforms.Get<Transform>(m_cfg.ballEntity)) {
+    if (auto* ballT = ctx.world.Get<Transform>(m_cfg.ballEntity)) {
       m_mapCenter.x = ballT->position.x;
       m_mapCenter.y = ballT->position.z;
     }
@@ -70,30 +72,21 @@ MinimapController::MapViewResult MinimapController::ToggleMapView(
     m_mapHelpVisible = false;
   } else {
     m_mapOpenHintTimer = 0.0f;
-    // 操作ヘルプ（?）も閉じる。HUD を隠した状態で閉じても残らないよう即座に非表示にする
-    m_mapHelpVisible = false;
-    m_mapHelpFadeAlpha = 0.0f;
-    if (auto* helpBg = parts.texts.Get<UIText>(m_mapHelpPanelBg)) helpBg->visible = false;
-    if (auto* helpTitle = parts.texts.Get<UIText>(m_mapHelpTitle)) helpTitle->visible = false;
-    for (auto lineE : m_mapHelpLines) {
-      if (auto* line = parts.texts.Get<UIText>(lineE)) line->visible = false;
-    }
-    if (auto* openBg = parts.texts.Get<UIText>(m_mapOpenHintBg)) openBg->visible = false;
-    if (auto* openTxt = parts.texts.Get<UIText>(m_mapOpenHintText)) openTxt->visible = false;
+    if (auto* openBg = ctx.world.Get<UIText>(m_mapOpenHintBg)) openBg->visible = false;
+    if (auto* openTxt = ctx.world.Get<UIText>(m_mapOpenHintText)) openTxt->visible = false;
 
     // マップビュー中はHUDミニマップのオフスクリーン描画を止めていたため、
     // 復帰直後は変化駆動判定に関わらず必ず1回再描画する。
     m_minimapHasRenderedOnce = false;
     m_lastRenderedMoveCount = -1;
   }
-  return result;
 }
 
 /**
  * @brief トップビュー上の着弾点プレビュー(中心マーカー+ばらつき範囲円)の
  * 表示状態を設定します。実際の画面座標への配置はUpdateMinimap内で行う。
 */
-void MinimapController::SetLandingPreview(ecs::EntitiesWith<UIText> texts,
+void MinimapController::SetLandingPreview(core::GameContext &ctx,
                                           const DirectX::XMFLOAT3 &landingCenter,
                                           float dispersionRadius, bool visible) {
   m_landingPreviewVisible = visible;
@@ -101,10 +94,10 @@ void MinimapController::SetLandingPreview(ecs::EntitiesWith<UIText> texts,
   m_landingPreviewRadius = std::max(dispersionRadius, 0.0f);
 
   if (!visible) {
-    if (auto *range = texts.Get<UIText>(m_landingPreviewRangeEntity)) {
+    if (auto *range = ctx.world.Get<UIText>(m_landingPreviewRangeEntity)) {
       range->visible = false;
     }
-    if (auto *center = texts.Get<UIText>(m_landingPreviewCenterEntity)) {
+    if (auto *center = ctx.world.Get<UIText>(m_landingPreviewCenterEntity)) {
       center->visible = false;
     }
   }
@@ -113,10 +106,11 @@ void MinimapController::SetLandingPreview(ecs::EntitiesWith<UIText> texts,
 /**
  * @brief マップビュー有効時のカメラ位置を更新します。
 */
-void MinimapController::UpdateMapCamera(
-    float dt, ecs::EntitiesWith<Transform> cameraTransforms, float fieldWidth,
-    float fieldDepth) {
-  auto *camT = cameraTransforms.Get<Transform>(m_cfg.cameraEntity);
+void MinimapController::UpdateMapCamera(core::GameContext &ctx, float fieldWidth, float fieldDepth) {
+  if (!ctx.world.IsAlive(m_cfg.cameraEntity))
+    return;
+
+  auto *camT = ctx.world.Get<Transform>(m_cfg.cameraEntity);
   if (!camT)
     return;
 
@@ -135,7 +129,7 @@ void MinimapController::UpdateMapCamera(
   // 現在位置から滑らかに補間
   XMVECTOR currentPos = XMLoadFloat3(&camT->position);
   XMVECTOR newPos =
-      XMVectorLerp(currentPos, targetPos, game::ui::kLerpSpeedCamera * dt);
+      XMVectorLerp(currentPos, targetPos, game::ui::kLerpSpeedCamera * ctx.dt);
   XMStoreFloat3(&camT->position, newPos);
 
   // 斜め下を向く（ピッチ70度）

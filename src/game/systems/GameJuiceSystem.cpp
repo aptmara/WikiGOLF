@@ -6,6 +6,7 @@
 #include "GameJuiceSystem.h"
 #include "GameJuiceVisualRules.h"
 #include "../utils/GameplayPhysicsConstants.h"
+#include "../../core/GameContext.h"
 #include "../../core/Logger.h"
 #include "../../ecs/World.h"
 #include "../components/Camera.h"
@@ -28,52 +29,23 @@ using namespace DirectX;
 using namespace game::components;
 using namespace juice_detail;
 
-resources::MeshHandle JuiceAssets::MeshByName(std::string_view name) const {
-  if (name == "builtin/quad")
-    return quad;
-  if (name == "builtin/cube")
-    return cube;
-  if (name == "builtin/rock")
-    return rock;
-  if (name == "builtin/cylinder")
-    return cylinder;
-  if (name == "builtin/sand_crater")
-    return sandCrater;
-  LOG_ERROR("GameJuice", "Mesh not loaded in JuiceAssets: {}", name);
-  return {};
-}
-
-void GameJuiceSystem::Initialize(ecs::World &world,
-                                 resources::ResourceManager &resource) {
+void GameJuiceSystem::Initialize(core::GameContext &ctx) {
   LOG_INFO("GameJuice", "Initializing Game Juice System...");
 
-  // 実行時に使うメッシュとシェーダーを先に読み込んでおく
-  m_assets.quad = resource.LoadMesh("builtin/quad");
-  m_assets.cube = resource.LoadMesh("builtin/cube");
-  m_assets.rock = resource.LoadMesh("builtin/rock");
-  m_assets.cylinder = resource.LoadMesh("builtin/cylinder");
-  m_assets.sandCrater = resource.LoadMesh("builtin/sand_crater");
-  m_assets.particle = resource.LoadShader("Particle", L"Assets/shaders/ParticleVS.hlsl",
-                                          L"Assets/shaders/ParticlePS.hlsl");
-  m_assets.basic = resource.LoadShader("Basic", L"Assets/shaders/BasicVS.hlsl",
-                                       L"Assets/shaders/BasicPS.hlsl");
-
   // トレイルエンティティ作成
-  CreateTrailEntities(world, resource);
+  CreateTrailEntities(ctx);
 
   // インパクトパーティクルエンティティ作成
-  CreateImpactParticleEntities(world, resource);
+  CreateImpactParticleEntities(ctx);
 
   // 環境パーティクルエンティティ作成
-  CreateEnvironmentParticleEntities(world, resource);
+  CreateEnvironmentParticleEntities(ctx);
 
-  // マテリアル別の接地跡とボール周囲の表面反応
-  CreateSurfaceEffectEntities(world, resource);
+  // バンカーの窪みとボール周囲の砂
+  CreateSandSurfaceEntities(ctx);
 
   // リップルエフェクト
-  CreateRippleEntities(world, resource);
-
-  m_pendingEffects.clear();
+  CreateRippleEntities(ctx);
 
   // FOV初期化
   m_baseFov = 60.0f;
@@ -83,85 +55,40 @@ void GameJuiceSystem::Initialize(ecs::World &world,
   LOG_INFO("GameJuice", "Game Juice System initialized.");
 }
 
-void GameJuiceSystem::Shutdown(ecs::World &world) {
-  m_entityOwner.DestroyAll(world);
+void GameJuiceSystem::Shutdown(core::GameContext &ctx) {
+  m_entityOwner.DestroyAll(ctx.world);
   m_trailEntities.clear();
-  m_trailCoreEntities.clear();
   m_trailPositions.clear();
   m_trailBaseColors.clear();
   m_impactParticles.clear();
   m_envParticles.clear();
-  m_surfaceMarks.clear();
+  m_sandImprints.clear();
   m_ripples.clear();
-  m_pendingEffects.clear();
-  m_surfaceCollarEntity = UINT32_MAX;
+  m_sandCollarEntity = UINT32_MAX;
   m_hasLastTrailTargetPosition = false;
 }
 
-void GameJuiceSystem::Update(float dt, ecs::Entity cameraEntity,
-                             ecs::Entity targetEntity, JuiceCameras cameras,
-                             JuiceParticles particles, JuiceBall ball,
-                             JuiceTerrains terrains,
-                             const components::GolfGameState *state) {
-  // 前フレーム以降に予約された演出の粒子を出す
-  SpawnPendingEffects(particles, terrains);
-
+void GameJuiceSystem::Update(core::GameContext &ctx, ecs::Entity cameraEntity,
+                             ecs::Entity targetEntity) {
   // カメラシェイク更新
-  UpdateCameraShake(dt, cameraEntity, cameras);
+  UpdateCameraShake(ctx, cameraEntity);
 
   // FOV更新
-  UpdateFov(dt, cameraEntity, cameras);
+  UpdateFov(ctx, cameraEntity);
 
   // トレイル更新
-  UpdateTrail(dt, targetEntity, particles, ball, state);
+  UpdateTrail(ctx, targetEntity);
 
   // インパクトパーティクル更新
-  UpdateImpactParticles(dt, particles);
+  UpdateImpactParticles(ctx);
 
   // 環境パーティクル更新
-  EmitEnvironmentParticles(dt, targetEntity, particles, ball, state);
-  UpdateEnvironmentParticles(dt, particles, terrains);
-  UpdateSurfaceEffects(dt, targetEntity, particles, ball, terrains, state);
+  EmitEnvironmentParticles(ctx, targetEntity);
+  UpdateEnvironmentParticles(ctx, targetEntity);
+  UpdateSandSurfaceEffects(ctx, targetEntity);
 
   // リップル更新
-  UpdateRipples(dt, particles);
-}
-
-void UpdateEffects(GameJuiceSystem &juice, float dt, ecs::Entity cameraEntity,
-                   ecs::Entity targetEntity, JuiceCameras cameras,
-                   JuiceParticles particles, JuiceBall ball,
-                   JuiceTerrains terrains,
-                   const components::GolfGameState *state) {
-  juice.Update(dt, cameraEntity, targetEntity, cameras, particles, ball,
-               terrains, state);
-}
-
-void SpawnPendingEffects(GameJuiceSystem &juice, JuiceParticles particles,
-                         JuiceTerrains terrains) {
-  juice.SpawnPendingEffects(particles, terrains);
-}
-
-void GameJuiceSystem::SpawnPendingEffects(JuiceParticles particles,
-                                          JuiceTerrains terrains) {
-  // 出している最中に Trigger* が呼ばれても壊れないよう、取り出してから回す
-  std::vector<PendingEffect> pending;
-  pending.swap(m_pendingEffects);
-  for (const auto &e : pending) {
-    switch (e.kind) {
-    case PendingEffect::Kind::Impact:
-      SpawnImpactEffect(particles, e.position, e.power, e.judge);
-      break;
-    case PendingEffect::Kind::Material:
-      SpawnMaterialEffect(particles, terrains, e.position, e.material, e.power);
-      break;
-    case PendingEffect::Kind::Ripple:
-      SpawnRippleEffect(particles, terrains, e.position, e.radius, e.power, e.material);
-      break;
-    case PendingEffect::Kind::Confetti:
-      SpawnConfetti(particles, e.position, e.power);
-      break;
-    }
-  }
+  UpdateRipples(ctx);
 }
 
 // =============================================================================
@@ -213,17 +140,20 @@ void GameJuiceSystem::TriggerCameraShake(float intensity, float duration) {
             intensity, duration);
 }
 
-void GameJuiceSystem::UpdateCameraShake(float dt, ecs::Entity cameraEntity,
-                                        JuiceCameras cameras) {
+void GameJuiceSystem::UpdateCameraShake(core::GameContext &ctx,
+                                        ecs::Entity cameraEntity) {
   if (m_shakeDuration <= 0.0f)
     return;
 
-  auto *camT = cameras.Get<Transform>(cameraEntity);
+  if (!ctx.world.IsAlive(cameraEntity))
+    return;
+
+  auto *camT = ctx.world.Get<Transform>(cameraEntity);
   if (!camT)
     return;
 
-  m_shakeTimer += dt;
-  m_shakeDuration -= dt;
+  m_shakeTimer += ctx.dt;
+  m_shakeDuration -= ctx.dt;
 
   if (m_shakeDuration <= 0.0f) {
     m_shakeDuration = 0.0f;
@@ -232,7 +162,7 @@ void GameJuiceSystem::UpdateCameraShake(float dt, ecs::Entity cameraEntity,
   }
 
   // 減衰計算（時間とともに弱くなる）
-  float decay = m_shakeDuration / (m_shakeDuration + dt * 2.0f);
+  float decay = m_shakeDuration / (m_shakeDuration + ctx.dt * 2.0f);
   float currentIntensity = m_shakeIntensity * decay;
 
   // Perlinノイズ風に複数周波数を重ね合わせ
@@ -259,15 +189,18 @@ void GameJuiceSystem::SetTargetFov(float fov) {
 
 void GameJuiceSystem::ResetFov() { m_targetFov = m_baseFov; }
 
-void GameJuiceSystem::UpdateFov(float dt, ecs::Entity cameraEntity,
-                                JuiceCameras cameras) {
+void GameJuiceSystem::UpdateFov(core::GameContext &ctx,
+                                ecs::Entity cameraEntity) {
   // 滑らかに補間
   float speed = 8.0f;
-  float punchOffset = UpdateFovPunch(dt);
+  float punchOffset = UpdateFovPunch(ctx.dt);
   float desiredFov = m_targetFov - punchOffset;
-  m_currentFov += (desiredFov - m_currentFov) * speed * dt;
+  m_currentFov += (desiredFov - m_currentFov) * speed * ctx.dt;
 
-  auto *cam = cameras.Get<Camera>(cameraEntity);
+  if (!ctx.world.IsAlive(cameraEntity))
+    return;
+
+  auto *cam = ctx.world.Get<Camera>(cameraEntity);
   if (cam) {
     cam->fov = XMConvertToRadians(m_currentFov);
   }

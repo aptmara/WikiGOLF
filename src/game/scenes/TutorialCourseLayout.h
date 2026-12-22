@@ -29,7 +29,7 @@ public:
      * @brief 指定記事が固定教材コースの対象か判定します。
      * @param pageName Wikipediaの記事名です。
 */
-    static bool IsPresetPage(const std::string& pageName);
+    bool IsPresetPage(const std::string& pageName) const;
 
     /**
      * @brief 描画済み記事から固定配置のプレイ用リンクを生成します。

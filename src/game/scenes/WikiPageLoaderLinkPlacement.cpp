@@ -44,7 +44,7 @@ void WikiPageLoader::CreateLinksFromTexture(core::GameContext& ctx)
 
     if (m_buildMinimap) {
         for (const auto& candidate : m_buildMapHoleCandidates) {
-            m_buildMinimap->AddHoleIcon(ctx.world, candidate.x, candidate.z,
+            m_buildMinimap->AddHoleIcon(ctx, candidate.x, candidate.z,
                                         candidate.linkTarget,
                                         candidate.isTarget,
                                         IsPlayableCandidate(candidate),

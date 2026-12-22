@@ -4,7 +4,7 @@
 */
 
 #include "ProceduralFlag.h"
-#include "../../resources/ResourceManager.h"
+#include "../../core/GameContext.h"
 #include "../../ecs/World.h"
 #include "../../graphics/Mesh.h"
 #include "../components/MeshRenderer.h"
@@ -33,9 +33,9 @@ constexpr float kClothMeshThickness = 0.018f;
 /**
  * @brief エンティティを生成して共通リストへ登録します。
 */
-ecs::Entity CreateTrackedEntity(ecs::World &world,
+ecs::Entity CreateTrackedEntity(core::GameContext &ctx,
                                 ProceduralFlagResult &result) {
-  ecs::Entity entity = world.CreateEntity();
+  ecs::Entity entity = ctx.world.CreateEntity();
   result.allEntities.push_back(entity);
   return entity;
 }
@@ -70,9 +70,9 @@ void AddClothVertex(std::vector<graphics::Vertex> &vertices, float u, float v,
 /**
  * @brief GPU変形用の一枚旗布メッシュを生成します。
 */
-resources::MeshHandle GetOrCreateFlagClothMesh(resources::ResourceManager &resource) {
+resources::MeshHandle GetOrCreateFlagClothMesh(core::GameContext &ctx) {
   constexpr const char *kSharedMeshName = "ProceduralFlagClothGpu_Shared";
-  const auto cached = resource.FindMesh(kSharedMeshName);
+  const auto cached = ctx.resource.FindMesh(kSharedMeshName);
   if (cached.IsValid()) {
     return cached;
   }
@@ -144,48 +144,42 @@ resources::MeshHandle GetOrCreateFlagClothMesh(resources::ResourceManager &resou
     addEdgeQuad(right0, right1, backOffset + right0, backOffset + right1);
   }
 
-  return resource.CreateDynamicMesh(kSharedMeshName, vertices, indices);
+  return ctx.resource.CreateDynamicMesh(kSharedMeshName, vertices, indices);
 }
 
 } // namespace
 
 ProceduralFlagResult CreateProceduralFlag(
-    ecs::World &world, resources::ResourceManager &resource,
-    const XMFLOAT3 &basePosition,
+    core::GameContext &ctx, const XMFLOAT3 &basePosition,
     const XMFLOAT4 &color, const ProceduralFlagOptions &options) {
   ProceduralFlagResult result;
 
-  const auto basicShader = resource.LoadShader(
+  const auto basicShader = ctx.resource.LoadShader(
       "Basic", L"Assets/shaders/BasicVS.hlsl",
       L"Assets/shaders/BasicPS.hlsl");
-  const auto particleShader = resource.LoadShader(
+  const auto particleShader = ctx.resource.LoadShader(
       "Particle", L"Assets/shaders/ParticleVS.hlsl",
       L"Assets/shaders/ParticlePS.hlsl");
-  (void)resource.LoadShader("FlagCloth", L"Assets/shaders/FlagVS.hlsl",
+  (void)ctx.resource.LoadShader("FlagCloth", L"Assets/shaders/FlagVS.hlsl",
                                 L"Assets/shaders/FlagPS.hlsl");
 
-  const float size = GetProceduralFlagSize(options.large);
-  const float poleHeight = GetProceduralFlagPoleHeight(options.large);
+  const float size = options.large ? 1.75f : 0.90f;
+  const float poleHeight = 2.65f * size;
   const float clothHeight = kClothMeshHeight * size;
   const float clothY = basePosition.y + poleHeight * 0.84f;
 
-  auto poleEntity = CreateTrackedEntity(world, result);
-  auto &poleT = world.Add<Transform>(poleEntity);
-  const float poleSinkDepth = (std::max)(options.poleSinkDepth, 0.0f);
-  poleT.position = {basePosition.x,
-                    basePosition.y + (poleHeight - poleSinkDepth) * 0.5f,
+  auto poleEntity = CreateTrackedEntity(ctx, result);
+  auto &poleT = ctx.world.Add<Transform>(poleEntity);
+  poleT.position = {basePosition.x, basePosition.y + poleHeight * 0.5f,
                     basePosition.z};
-  poleT.scale = {0.055f * size, poleHeight + poleSinkDepth, 0.055f * size};
-  result.poleRadius = 0.055f * size * 0.5f;
-  result.poleHeight = poleHeight;
-  auto &poleMr = world.Add<MeshRenderer>(poleEntity);
-  poleMr.mesh = resource.LoadMesh("builtin/cube");
+  poleT.scale = {0.055f * size, poleHeight, 0.055f * size};
+  auto &poleMr = ctx.world.Add<MeshRenderer>(poleEntity);
+  poleMr.mesh = ctx.resource.LoadMesh("builtin/cube");
   poleMr.shader = basicShader;
   poleMr.color = {0.16f, 0.15f, 0.13f, 1.0f};
-  poleMr.usesDitherFade = true;
   poleMr.maxDrawDistance = options.large ? 0.0f : 220.0f;
 
-  auto &poleFlag = world.Add<HoleFlag>(poleEntity);
+  auto &poleFlag = ctx.world.Add<HoleFlag>(poleEntity);
   poleFlag.holeEntity = options.holeEntity;
   poleFlag.kind = HoleFlag::Kind::Accent;
   poleFlag.colorFactor = 1.0f;
@@ -194,38 +188,37 @@ ProceduralFlagResult CreateProceduralFlag(
 
   result.poleEntity = poleEntity;
 
-  auto capEntity = CreateTrackedEntity(world, result);
-  auto &capT = world.Add<Transform>(capEntity);
+  auto capEntity = CreateTrackedEntity(ctx, result);
+  auto &capT = ctx.world.Add<Transform>(capEntity);
   capT.position = {basePosition.x, basePosition.y + poleHeight + 0.08f * size,
                    basePosition.z};
   capT.scale = {0.18f * size, 0.18f * size, 0.18f * size};
-  auto &capMr = world.Add<MeshRenderer>(capEntity);
-  capMr.mesh = resource.LoadMesh("builtin/sphere");
+  auto &capMr = ctx.world.Add<MeshRenderer>(capEntity);
+  capMr.mesh = ctx.resource.LoadMesh("builtin/sphere");
   capMr.shader = basicShader;
   capMr.color = Darken(color, 0.85f, 1.0f);
-  capMr.usesDitherFade = true;
   capMr.maxDrawDistance = options.large ? 0.0f : 80.0f;
-  auto &capFlag = world.Add<HoleFlag>(capEntity);
+  auto &capFlag = ctx.world.Add<HoleFlag>(capEntity);
   capFlag.holeEntity = options.holeEntity;
   capFlag.kind = HoleFlag::Kind::Accent;
   capFlag.colorFactor = 0.85f;
   capFlag.basePosition = capT.position;
   capFlag.baseScale = capT.scale;
 
-  auto clothEntity = CreateTrackedEntity(world, result);
-  auto &clothT = world.Add<Transform>(clothEntity);
+  auto clothEntity = CreateTrackedEntity(ctx, result);
+  auto &clothT = ctx.world.Add<Transform>(clothEntity);
   clothT.position = {basePosition.x, clothY, basePosition.z};
   clothT.scale = {size, size, size};
-  auto &clothMr = world.Add<MeshRenderer>(clothEntity);
-  clothMr.mesh = GetOrCreateFlagClothMesh(resource);
-  clothMr.shader = resource.LoadShader("FlagCloth",
+  auto &clothMr = ctx.world.Add<MeshRenderer>(clothEntity);
+  clothMr.mesh = GetOrCreateFlagClothMesh(ctx);
+  clothMr.shader = ctx.resource.LoadShader("FlagCloth",
                                            L"Assets/shaders/FlagVS.hlsl",
                                            L"Assets/shaders/FlagPS.hlsl");
   clothMr.color = color;
   clothMr.maxDrawDistance = options.large ? 0.0f : 160.0f;
   clothMr.boundsScale = 1.35f;
 
-  auto &clothFlag = world.Add<HoleFlag>(clothEntity);
+  auto &clothFlag = ctx.world.Add<HoleFlag>(clothEntity);
   clothFlag.holeEntity = options.holeEntity;
   clothFlag.kind = HoleFlag::Kind::Cloth;
   clothFlag.phase = basePosition.x * 0.11f + basePosition.z * 0.07f;
@@ -235,17 +228,16 @@ ProceduralFlagResult CreateProceduralFlag(
   clothFlag.baseScale = clothT.scale;
   result.firstClothEntity = clothEntity;
 
-  auto seamEntity = CreateTrackedEntity(world, result);
-  auto &seamT = world.Add<Transform>(seamEntity);
+  auto seamEntity = CreateTrackedEntity(ctx, result);
+  auto &seamT = ctx.world.Add<Transform>(seamEntity);
   seamT.position = {basePosition.x + 0.04f * size, clothY, basePosition.z};
   seamT.scale = {0.055f * size, clothHeight * 1.08f, 0.09f * size};
-  auto &seamMr = world.Add<MeshRenderer>(seamEntity);
-  seamMr.mesh = resource.LoadMesh("builtin/cube");
+  auto &seamMr = ctx.world.Add<MeshRenderer>(seamEntity);
+  seamMr.mesh = ctx.resource.LoadMesh("builtin/cube");
   seamMr.shader = basicShader;
   seamMr.color = Darken(color, 0.62f, 1.0f);
-  seamMr.usesDitherFade = true;
   seamMr.maxDrawDistance = options.large ? 0.0f : 80.0f;
-  auto &seamFlag = world.Add<HoleFlag>(seamEntity);
+  auto &seamFlag = ctx.world.Add<HoleFlag>(seamEntity);
   seamFlag.holeEntity = options.holeEntity;
   seamFlag.kind = HoleFlag::Kind::Accent;
   seamFlag.colorFactor = 0.62f;
@@ -255,16 +247,16 @@ ProceduralFlagResult CreateProceduralFlag(
   if (options.createParticles) {
     constexpr int kParticleCount = 5;
     for (int i = 0; i < kParticleCount; ++i) {
-      auto particleEntity = CreateTrackedEntity(world, result);
-      auto &particleT = world.Add<Transform>(particleEntity);
+      auto particleEntity = CreateTrackedEntity(ctx, result);
+      auto &particleT = ctx.world.Add<Transform>(particleEntity);
       particleT.position = {basePosition.x + 0.35f * size +
                                 0.22f * static_cast<float>(i),
                             clothY + 0.12f * static_cast<float>(i % 3),
                             basePosition.z};
       const float particleScale = (0.045f + 0.012f * (i % 2)) * size;
       particleT.scale = {particleScale, particleScale, particleScale};
-      auto &particleMr = world.Add<MeshRenderer>(particleEntity);
-      particleMr.mesh = resource.LoadMesh("builtin/sphere");
+      auto &particleMr = ctx.world.Add<MeshRenderer>(particleEntity);
+      particleMr.mesh = ctx.resource.LoadMesh("builtin/sphere");
       particleMr.shader = particleShader;
       particleMr.color = {color.x, color.y, color.z, 0.26f};
       particleMr.isTransparent = true;
@@ -272,10 +264,9 @@ ProceduralFlagResult CreateProceduralFlag(
       particleMr.customFlags = {0.0f, 1.0f, 0.0f, 0.0f};
       particleMr.maxDrawDistance = options.large ? 0.0f : 60.0f;
 
-      auto &flag = world.Add<HoleFlag>(particleEntity);
+      auto &flag = ctx.world.Add<HoleFlag>(particleEntity);
       flag.holeEntity = options.holeEntity;
       flag.kind = HoleFlag::Kind::Particle;
-      flag.baseAlpha = particleMr.color.w;
       flag.phase = basePosition.x * 0.09f + static_cast<float>(i) * 1.21f;
       flag.amplitude = std::clamp(options.animationWeight, 0.15f, 1.2f);
       flag.basePosition = particleT.position;

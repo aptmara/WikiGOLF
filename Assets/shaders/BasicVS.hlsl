@@ -9,10 +9,6 @@ cbuffer ConstantBuffer : register(b0) {
     matrix Projection;
     float4 MaterialColor_unused;
     float4 MaterialFlags_unused;
-    float4 LightDir;
-    float4 CameraPos;
-    matrix ShadowViewProjection;
-    float4 ShadowParams;
 };
 
 /**
@@ -23,11 +19,7 @@ struct InstanceData {
     matrix World;      /**< ワールド変換行列 */
     float4 Color;      /**< 乗算カラー */
     float4 Flags;      /**< マテリアルフラグ群 */
-    matrix PrevWorld;  /**< 前フレームのワールド変換行列（速度バッファ用） */
 };
-
-#include "TemporalVelocity.hlsli"
-#include "BasicInstanceFlags.hlsli"
 
 /** @brief インスタンスデータバッファ */
 StructuredBuffer<InstanceData> g_instances : register(t15);
@@ -59,11 +51,6 @@ struct VS_OUTPUT {
     float3 bitangent : BINORMAL;     /**< ワールド従法線 */
     float2 worldXZ : TEXCOORD1;      /**< ワールドXZ座標 */
     float4 materialFlags : TEXCOORD4;/**< マテリアルフラグ */
-    float4 shadowPosition : TEXCOORD5;/**< 光源空間座標 */
-    float3 worldPosition : TEXCOORD6;/**< ワールド座標 */
-    float cupClip : TEXCOORD7;       /**< 1ならカップ開口部をくり抜く */
-    float ditherFade : TEXCOORD8;    /**< ドット状フェードの描画率 */
-    float4 prevClip : TEXCOORD9;     /**< 前フレームのクリップ座標（速度バッファ用） */
 };
 
 /**
@@ -93,14 +80,6 @@ VS_OUTPUT main(VS_INPUT input) {
     output.worldXZ = worldPos.xz;
     output.materialFlags = inst.Flags;
     output.materialFlags.w = inst.Color.a;
-    // Basic の Flags.w は RenderSystem がビット相当の値として使う（BasicInstanceFlags.hlsli）。
-    // kBasicFlagCupClip: カップくり抜き、kBasicFlagDitherFade: ドット状ディザーフェード。
-    output.worldPosition = worldPos.xyz;
-    output.cupClip = fmod(inst.Flags.w, kBasicFlagDitherFade);
-    output.ditherFade = inst.Flags.w >= kBasicFlagDitherFade ? saturate(inst.Color.a) : 1.0f;
-    output.shadowPosition = mul(worldPos, ShadowViewProjection);
-    output.prevClip = TemporalPrevClip(
-        mul(float4(input.position, 1.0f), inst.PrevWorld).xyz);
-
+    
     return output;
 }

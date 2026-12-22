@@ -362,7 +362,7 @@
 
       <h3>1.2 開発経緯と思想の昇華（WikiPinballからWikiGOLFへ）</h3>
       <p>
-        このプロジェクトは、初期プロトタイプであった <code>WikiPinball</code> を出発点にしています。ピンボールのシーンやシステムは現在のコードベースからは取り除かれ、見出しを表す <code>Heading</code> コンポーネントなどがわずかにその名残として残っています。初期構想では「Wikipediaの記事の壁面を見出しやリンクの障害物に仕立て、フリッパーでボールを弾き当てるピンボールゲーム」として試作されました。
+        コードベース内（<code>WikiPinballScene.h</code> や <code>WikiComponents.h</code>）には、初期プロトタイプであった <code>WikiPinball</code> の痕跡が見られます。初期構想では「Wikipediaの記事の壁面を見出しやリンクの障害物に仕立て、フリッパーでボールを弾き当てるピンボールゲーム」として試作されました。
       </p>
       <p>
         しかし、ピンボール特有のランダム性や反射制御の難しさに比べ、「狙ったリンクへ意図を持ってボールを運ぶ」「風や芝の抵抗を計算してクラブを選び抜く」という<strong>ゴルフのゲームデザイン</strong>の方が、Wikipediaのリンクを辿る探索（いわゆる「Wikipediaゲーム」や「六次の隔たり」）の知的な面白さと極めて親和性が高いことが判明しました。これにより、本格的な弾道シミュレーション・ライ判定・3タップゲージを備えた「WikiGOLF」へと大幅な昇華を遂げました。
@@ -461,7 +461,7 @@ graph TB
           </tr>
           <tr>
             <td><code>src/ecs/</code></td>
-            <td>自前実装の高効率Entity Component System（<code>World</code>, <code>Entity</code>, <code>ComponentPool</code>, <code>View</code>）。システムの実行はシーンが順番を決めて関数を呼ぶ形で、各関数は触るものだけを引数に取る（<code>EntitiesWith&lt;...&gt;</code>, <code>Events&lt;T&gt;</code>, <code>RunSystem</code>）</td>
+            <td>自前実装の高効率Entity Component System（<code>World</code>, <code>Entity</code>, <code>ComponentPool</code>, <code>View</code>, <code>Pipeline</code>）</td>
           </tr>
           <tr>
             <td><code>src/graphics/</code></td>
@@ -708,7 +708,7 @@ stateDiagram-v2
 
       <h3>4.3 クラブ一覧と物理特性テーブル</h3>
       <p>
-        プレイヤーは状況に応じて全6種類のクラブを切り替えることができます。各クラブの基準キャリー飛距離は、初期化時に <code>TrajectorySimulation</code> を解いて平坦・無風基準で動的に逆算テーブル（<code>CarryDistanceTable</code>）が生成されます。
+        プレイヤーは状況に応じて全9種類のクラブを切り替えることができます。各クラブの基準キャリー飛距離は、初期化時に <code>TrajectorySimulation</code> を解いて平坦・無風基準で動的に逆算テーブル（<code>CarryDistanceTable</code>）が生成されます。
       </p>
       <table>
         <thead>
@@ -729,53 +729,83 @@ stateDiagram-v2
             <td>ドライバー</td>
             <td>1W</td>
             <td>Wood</td>
-            <td>119.0</td>
-            <td>10.5°</td>
-            <td>1.0x</td>
+            <td>130.0</td>
+            <td>12.0°</td>
+            <td>3.0x</td>
             <td>最長飛距離。長距離の移動や遠くの見出しへのアプローチ用。</td>
           </tr>
           <tr>
             <td>2</td>
-            <td>5番ウッド</td>
-            <td>5W</td>
+            <td>3番ウッド</td>
+            <td>3W</td>
             <td>Wood</td>
-            <td>79.0</td>
-            <td>18.0°</td>
-            <td>1.0x</td>
-            <td>扱いやすい中長距離用ウッド。</td>
+            <td>115.0</td>
+            <td>14.0°</td>
+            <td>2.5x</td>
+            <td>フェアウェイからのロングショット。</td>
           </tr>
           <tr>
             <td>3</td>
-            <td>7番アイアン</td>
-            <td>7I</td>
-            <td>Iron</td>
-            <td>55.0</td>
-            <td>31.0°</td>
-            <td>1.0x</td>
-            <td>スタンダードなアイアン。適度な高さとコントロール性。</td>
+            <td>5番ウッド</td>
+            <td>5W</td>
+            <td>Wood</td>
+            <td>100.0</td>
+            <td>16.0°</td>
+            <td>2.0x</td>
+            <td>扱いやすい中長距離用ウッド。</td>
           </tr>
           <tr>
             <td>4</td>
-            <td>ピッチングウェッジ</td>
-            <td>PW</td>
-            <td>Wedge</td>
-            <td>28.0</td>
-            <td>45.0°</td>
-            <td>1.0x</td>
-            <td>近距離のグリーン乗せに使う通常のアプローチ用。</td>
+            <td>5番アイアン</td>
+            <td>5I</td>
+            <td>Iron</td>
+            <td>85.0</td>
+            <td>20.0°</td>
+            <td>1.5x</td>
+            <td>中距離アプローチ。</td>
           </tr>
           <tr>
             <td>5</td>
-            <td>サンドウェッジ</td>
-            <td>SW</td>
-            <td>Wedge</td>
-            <td>21.0</td>
-            <td>56.0°</td>
-            <td>1.0x</td>
-            <td>極めて高いロフト角。深いバンカーや障害物近傍からの脱出に必須。</td>
+            <td>7番アイアン</td>
+            <td>7I</td>
+            <td>Iron</td>
+            <td>70.0</td>
+            <td>24.0°</td>
+            <td>1.2x</td>
+            <td>スタンダードなアイアン。適度な高さとコントロール性。</td>
           </tr>
           <tr>
             <td>6</td>
+            <td>9番アイアン</td>
+            <td>9I</td>
+            <td>Iron</td>
+            <td>55.0</td>
+            <td>28.0°</td>
+            <td>1.0x</td>
+            <td>高弾道で障害物を越えやすい。</td>
+          </tr>
+          <tr>
+            <td>7</td>
+            <td>ピッチングウェッジ</td>
+            <td>PW</td>
+            <td>Wedge</td>
+            <td>40.0</td>
+            <td>32.0°</td>
+            <td>1.5x</td>
+            <td>近距離のグリーン乗せやバンカー脱出の準候補。</td>
+          </tr>
+          <tr>
+            <td>8</td>
+            <td>サンドウェッジ</td>
+            <td>SW</td>
+            <td>Wedge</td>
+            <td>25.0</td>
+            <td>38.0°</td>
+            <td>2.5x</td>
+            <td>極めて高いロフト角。深いバンカーや障害物近傍からの脱出に必須。</td>
+          </tr>
+          <tr>
+            <td>9</td>
             <td>パター</td>
             <td>PT</td>
             <td>Putter</td>

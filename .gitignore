@@ -20,8 +20,6 @@
 !.Agents/**
 !licenses/
 !licenses/**
-!promo/
-!promo/**
 
 # --- Whitelist: Root Files ---
 !.gitignore
@@ -29,39 +27,23 @@
 !*.cpp
 !*.h
 !*.rc
-!version.rc.in
 !*.ico
-!build.bat
-!build-debugtools.bat
-!build-static-release.bat
-!build-vs2026.bat
-!build-trial.bat
 
 # --- Blacklist: Specific exclusions (override whitelist) ---
 # Build & Temp directories (just in case they matched above patterns)
 .vs/
 .vscode/
 build/
-build-trial/
 out/
 Debug/
 Release/
 x64/
 tmp/
 dumps/
-!tools/
-tools/*
-# リンクグラフを作る道具は管理する
-!tools/linkgraph/
-!tools/linkgraph/**
-# 計測スクリプトは管理する
-!tools/bench/
-!tools/bench/**
+tools/
 .gemini/
 .claude/
 libs/assimp-6.0.2/static/
-# NVIDIA DLSS SDK は各自 https://github.com/NVIDIA/DLSS から配置する（大容量・独自ライセンス）
-libs/DLSS/
 
 # File extensions to ignore
 *.txt
@@ -85,6 +67,8 @@ libs/DLSS/
 
 # --- Explicitly Include ---
 !CMakeLists.txt
+!Assets/data/*.sqlite
+Assets/data/jawiki_sdow-001.sqlite
 
 # Doxygen の生成物は設定ファイルと分離し、Git管理へ含めない
 docs/doxygen/
@@ -95,8 +79,3 @@ docs/doxygen-warnings.log
 !.github/
 !.github/workflows/
 !.github/workflows/wiki-html.yml
-!.github/workflows/behavioral-diff.yml
-!.github/workflows/behavioral-diff-comment.yml
-# 紹介動画: 途中の版と作業フォルダーは管理しない
-promo/work/
-promo/wikigolf_trailer_v1.mp4

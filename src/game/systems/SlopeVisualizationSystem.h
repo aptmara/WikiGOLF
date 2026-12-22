@@ -5,22 +5,17 @@
  *        管理します。
 */
 
-#include "../../ecs/EntitiesWith.h"
 #include "../../ecs/Entity.h"
 #include "../../ecs/EntityOwner.h"
 #include "../../resources/ResourceManager.h"
-#include "../components/MeshRenderer.h"
 #include "SlopeVisualizationMeshBuilder.h"
 #include <DirectXMath.h>
 
-namespace ecs {
-class World;
+namespace core {
+struct GameContext;
 }
 
 namespace game::systems {
-
-/** @brief 傾斜オーバーレイの描画設定だけを触る窓口*/
-using SlopeOverlayRenderers = ecs::EntitiesWith<game::components::MeshRenderer>;
 
 class WikiTerrainSystem;
 
@@ -35,10 +30,10 @@ public:
   ~SlopeVisualizationSystem() = default;
 
   /** @brief シェーダーをロードします。*/
-  void Initialize(resources::ResourceManager &resource);
+  void Initialize(core::GameContext &ctx);
 
   /** @brief 生成したEntityを破棄します。*/
-  void Shutdown(ecs::World &world);
+  void Shutdown(core::GameContext &ctx);
 
   /**
    * @brief 毎フレーム更新します。
@@ -46,19 +41,10 @@ public:
    * @param visible 表示すべきか（パター保持中かつ待機中など、呼び出し側で判定済み）
    * @param center 表示範囲の中心（通常はボール位置）
    * @param terrain 高さサンプリングに使う地形システム（nullptrなら非表示扱い）
-   * @return メッシュの作り直しが要るなら true。呼び出し側がその場で Rebuild を呼ぶ。
   */
-  bool Update(SlopeOverlayRenderers renderers, float dt, bool visible,
-              const DirectX::XMFLOAT3 &center,
-              const WikiTerrainSystem *terrain);
-
-  /**
-   * @brief メッシュを作り直し、必要ならオーバーレイのEntityを作ります。
-   * @details Update が true を返したフレームに、同じ引数の center と terrain で呼ぶ。
-  */
-  void Rebuild(ecs::World &world, resources::ResourceManager &resource,
-               const DirectX::XMFLOAT3 &center,
-               const WikiTerrainSystem &terrain);
+  void Update(core::GameContext &ctx, float dt, bool visible,
+             const DirectX::XMFLOAT3 &center,
+             const WikiTerrainSystem *terrain);
 
   /**
    * @brief フェードを待たずに即座に非表示にします。
@@ -66,13 +52,12 @@ public:
    *          呼ばれなくなる区間に入る直前に呼び、直前の表示状態が
    *          そのまま固定表示され続けてしまうのを防ぐために使う。
   */
-  void ForceHide(SlopeOverlayRenderers renderers);
+  void ForceHide(core::GameContext &ctx);
 
 private:
   /** @brief 現在のフェード係数(m_fadeAlpha)をEntityへ反映します。*/
-  void ApplyFade(game::components::MeshRenderer *renderer) const;
-  void RebuildMesh(ecs::World &world, resources::ResourceManager &resource,
-                   const DirectX::XMFLOAT3 &center,
+  void ApplyFade(core::GameContext &ctx);
+  void RebuildMesh(core::GameContext &ctx, const DirectX::XMFLOAT3 &center,
                    const WikiTerrainSystem &terrain);
 
   /** @brief 前回構築時の中心からこの距離以上動いたら再構築する(m)*/

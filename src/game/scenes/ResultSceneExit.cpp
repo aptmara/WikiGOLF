@@ -5,7 +5,6 @@
 
 #define NOMINMAX
 #include "ResultScene.h"
-#include "ResultSceneRandom.h"
 #include "../../audio/AudioSystem.h"
 #include "../../core/GameContext.h"
 #include "../../core/Input.h"
@@ -37,7 +36,10 @@ using namespace game::components;
 using namespace DirectX;
 
 void ResultScene::OnExit(core::GameContext &ctx) {
-  ctx.audio.StopBGM();
+  if (ctx.audio) {
+    ctx.audio->StopBGM();
+    ctx.audio->StopOneShot("ResultFanfare");
+  }
 
   // エンティティリストの一括破棄用ラムダ関数です。
   auto destroyVec = [&](auto &vec) {
@@ -72,9 +74,6 @@ void ResultScene::OnExit(core::GameContext &ctx) {
   m_sparks.clear();
   m_shells.clear();
 
-  // 個別リストへ追加される前に遷移した場合も、Scene所有Entityを残さない。
-  Scene::OnExit(ctx);
-
   LOG_INFO("ResultScene", "OnExit: Cleanup complete");
 }
 
@@ -82,16 +81,16 @@ void ResultScene::LaunchVolley() {
     for (int i = 0; i < m_shellsPerVolley; ++i) {
         HanabiShell shell;
         shell.pos = {
-            result_scene_detail::RandomRange(-10.0f, 10.0f),
+            (static_cast<float>(rand() % 200) / 10.0f) - 10.0f,
             0.0f,
-            result_scene_detail::RandomRange(-10.0f, 10.0f)
+            (static_cast<float>(rand() % 200) / 10.0f) - 10.0f
         };
 
         // Launch up
         shell.vel = {
-            result_scene_detail::RandomRange(-2.0f, 2.0f),
-            5.0f + result_scene_detail::RandomRange(0.0f, 4.0f),
-            result_scene_detail::RandomRange(-2.0f, 2.0f)
+            (static_cast<float>(rand() % 40) / 10.0f) - 2.0f,
+            5.0f + (static_cast<float>(rand() % 40) / 10.0f),
+            (static_cast<float>(rand() % 40) / 10.0f) - 2.0f
         };
         m_shells.push_back(shell);
     }

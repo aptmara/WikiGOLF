@@ -5,10 +5,7 @@
 
 #define NOMINMAX
 #include "ResultScene.h"
-#include "ResultSceneRandom.h"
-#include "ResultRouteScene.h"
 #include "../../audio/AudioSystem.h"
-#include "../../core/BuildEdition.h"
 #include "../../core/GameContext.h"
 #include "../../core/Input.h"
 #include "../../core/Logger.h"
@@ -26,17 +23,12 @@
 #include "../components/UIText.h"
 #include "../components/WikiComponents.h"
 #include "../systems/SkyboxRenderSystem.h"
-#include "../systems/PlayFabClient.h"
 #include "TitleScene.h"
-#include "TitleSceneSupport.h"
-#include "LoadingScene.h"
 #include "WikiGolfScene.h"
-#include "../utils/SoundCues.h"
 #include <algorithm>
 #include <cmath>
 #include <format>
 #include <random>
-#include <thread>
 
 namespace game::scenes {
 
@@ -68,8 +60,11 @@ void ResultScene::OnEnter(core::GameContext &ctx) {
   ctx.input.SetMouseCursorVisible(true);
   ctx.input.SetMouseCursorLocked(false);
 
-  // BGMの再生を行います。
-  ctx.audio.PlayBGM("bgm_title.mp3", 0.4f);
+  // BGMとファンファーレの再生を行います。
+  if (ctx.audio) {
+    ctx.audio->PlayBGM(ctx, "bgm_title.mp3", 0.4f);
+    ctx.audio->PlayOneShotFile(ctx, "ResultFanfare", "Assets/sounds/se_holeInOne.mp3");
+  }
 
   // 3Dビジュアル環境を生成します。
   LOG_INFO("ResultScene", "Creating Visual Environment...");
@@ -78,24 +73,6 @@ void ResultScene::OnEnter(core::GameContext &ctx) {
   // 豪華なUIを生成します。
   LOG_INFO("ResultScene", "Creating Luxury UI...");
   CreateLuxuryUI(ctx);
-  // 体験版にはランキングがないので送信しない。
-  if constexpr (!core::kTrialBuild) {
-    if (m_data.isDailyChallenge &&
-        m_data.dailyPracticeReason ==
-            game::systems::DailyPracticeReason::None) {
-      m_rankingUploadState = std::make_shared<RankingUploadState>();
-      const auto uploadState = m_rankingUploadState;
-      const int strokes = m_data.shotCount;
-      const int clearTimeMs = m_data.clearTimeMs;
-      std::thread([uploadState, strokes, clearTimeMs]() {
-        game::systems::PlayFabClient client;
-        const auto result = client.SubmitDailyResult(strokes, clearTimeMs);
-        uploadState->success = result.success;
-        uploadState->errorMessage = result.errorMessage;
-        uploadState->completed.store(true, std::memory_order_release);
-      }).detach();
-    }
-  }
   LOG_INFO("ResultScene", "OnEnter complete.");
 }
 
@@ -103,26 +80,12 @@ void ResultScene::OnEnter(core::GameContext &ctx) {
  * @brief 毎フレームの更新処理を行います。
 */
 void ResultScene::OnUpdate(core::GameContext &ctx) {
-  m_time += ctx.frame.dt;
-
-  if constexpr (!core::kTrialBuild) {
-    if (m_rankingUploadState &&
-        m_rankingUploadState->completed.load(std::memory_order_acquire)) {
-      if (auto *status =
-              ctx.world.Get<components::UIText>(m_rankingStatusEntity)) {
-        status->text = m_rankingUploadState->success
-                           ? L"オンラインランキングへ記録を送信しました"
-                           : L"ランキング送信失敗: " + core::ToWString(
-                                 m_rankingUploadState->errorMessage);
-      }
-      m_rankingUploadState.reset();
-    }
-  }
+  m_time += ctx.dt;
 
   // カメラを地球儀の周囲で回転させます。
   // Update Camera shake
   if (m_cameraShake > 0.0f) {
-      m_cameraShake -= ctx.frame.dt * 2.0f;
+      m_cameraShake -= ctx.dt * 2.0f;
       if (m_cameraShake < 0.0f) m_cameraShake = 0.0f;
   }
 
@@ -143,9 +106,9 @@ void ResultScene::OnUpdate(core::GameContext &ctx) {
       // Apply shake to camera position
       if (m_cameraShake > 0.0f) {
           float intensity = m_cameraShake * 0.5f;
-          basePos.x += result_scene_detail::RandomCentered() * intensity;
-          basePos.y += result_scene_detail::RandomCentered() * intensity;
-          basePos.z += result_scene_detail::RandomCentered() * intensity;
+          basePos.x += (static_cast<float>(rand() % 100) / 100.0f - 0.5f) * intensity;
+          basePos.y += (static_cast<float>(rand() % 100) / 100.0f - 0.5f) * intensity;
+          basePos.z += (static_cast<float>(rand() % 100) / 100.0f - 0.5f) * intensity;
       }
 
       camTr->position = basePos;
@@ -192,14 +155,15 @@ void ResultScene::OnUpdate(core::GameContext &ctx) {
     if (hover && !elem.isHovered) {
       elem.targetScale = 1.15f;
       elem.isHovered = true;
-      ctx.audio.PlaySE("se_shot_soft.mp3", game::sound_volume::kUiSoftQuiet);
+      if (ctx.audio)
+        ctx.audio->PlaySE(ctx, "se_shot_soft.mp3", 0.3f);
     } else if (!hover && elem.isHovered) {
       elem.targetScale = 1.0f;
       elem.isHovered = false;
     }
 
     elem.currentScale +=
-        (elem.targetScale - elem.currentScale) * (15.0f * ctx.frame.dt);
+        (elem.targetScale - elem.currentScale) * (15.0f * ctx.dt);
 
     // テキストサイズにスケールを適用します。
     auto *t = ctx.world.Get<UIText>(elem.entity);
@@ -225,12 +189,8 @@ void ResultScene::OnUpdate(core::GameContext &ctx) {
 
     // ボタンのクリック操作を処理します。
     if (btn && hover && ctx.input.GetMouseButtonDown(0)) {
-      if (btn->action == "route") {
-        ctx.sceneSwitch.PushScene(std::make_unique<ResultRouteScene>(m_data));
-        return;
-      }
       // プレイし直すボタンの処理を行います。
-      if (!core::kTrialBuild && elem.text == L"Play Again (R)") {
+      if (elem.text == L"Play Again (R)") {
         std::vector<ecs::Entity> toDestroy;
         ctx.world.Query<game::components::TerrainObject>().Each(
             [&](ecs::Entity e, game::components::TerrainObject &) {
@@ -241,36 +201,20 @@ void ResultScene::OnUpdate(core::GameContext &ctx) {
           ctx.world.DestroyEntity(e);
         }
 
-        if (m_data.isDailyChallenge) {
-          title_scene_detail::ResetDailyChallengeStartData(ctx);
-          auto loadingScene = std::make_unique<LoadingScene>(
-              []() { return std::make_unique<WikiGolfScene>(false); });
-          ctx.sceneSwitch.ChangeScene(std::move(loadingScene));
-        } else {
-          title_scene_detail::ResetStandardStartData(ctx, m_data.isOniMode);
-          ctx.sceneSwitch.ChangeScene(std::make_unique<WikiGolfScene>());
-        }
+        ctx.sceneManager->ChangeScene(std::make_unique<WikiGolfScene>());
         return;
       }
       // タイトルへ戻るボタンの処理を行います。
       if (elem.text == L"Title Screen") {
-        ctx.sceneSwitch.ChangeScene(std::make_unique<TitleScene>(TitleScene::Entry::ReturnToMenu));
+        ctx.sceneManager->ChangeScene(std::make_unique<TitleScene>());
         return;
       }
     }
   }
 
-  // ショートカットキー入力を処理します。(体験版ではリトライ不可)
-  if (!core::kTrialBuild && ctx.input.GetKeyDown('R')) {
-    if (m_data.isDailyChallenge) {
-      title_scene_detail::ResetDailyChallengeStartData(ctx);
-      auto loadingScene = std::make_unique<LoadingScene>(
-          []() { return std::make_unique<WikiGolfScene>(false); });
-      ctx.sceneSwitch.ChangeScene(std::move(loadingScene));
-    } else {
-      title_scene_detail::ResetStandardStartData(ctx, m_data.isOniMode);
-      ctx.sceneSwitch.ChangeScene(std::make_unique<WikiGolfScene>());
-    }
+  // ショートカットキー入力を処理します。
+  if (ctx.input.GetKeyDown('R')) {
+    ctx.sceneManager->ChangeScene(std::make_unique<WikiGolfScene>());
     return;
   }
   LOG_DEBUG("ResultScene", "OnUpdate: Finished successfully");

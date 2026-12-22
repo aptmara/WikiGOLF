@@ -1,21 +1,22 @@
 #include "WikiPageLoader.h"
 
+#include "../../core/StringUtils.h"
 #include "../components/WikiComponents.h"
 #include "../utils/GameplayPhysicsConstants.h"
 
 namespace game::scenes {
 
 void WikiPageLoader::CaptureCourseIntroductionData(
-    const std::string& pageName,
+    const std::string& pageName, const std::string& articleText,
     const game::components::GolfGameState& state) {
   CourseIntroductionData data;
   data.pageName = pageName;
+  data.abstractText = game::utils::FormatCourseAbstract(
+      core::ToWString(articleText));
   data.fieldWidth = state.fieldWidth;
   data.fieldDepth = state.fieldDepth;
   data.windSpeed = state.windSpeed;
-  // 演出で見せるパーはラウンド全体のパー(記事ごとには変えない)。
-  data.par = state.roundPar;
-  data.isOniMode = state.isOniMode;
+  data.par = state.par;
   data.holes.reserve(m_buildHoleCandidates.size());
 
   for (const HolePlacementCandidate& candidate : m_buildHoleCandidates) {

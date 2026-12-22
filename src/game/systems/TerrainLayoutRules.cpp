@@ -12,7 +12,7 @@ namespace game::systems {
 namespace {
 
 constexpr float kTerrainVertexSpacing = 0.8f;
-constexpr int kMinimapTileGridRes = 32;
+constexpr int kMinimapTileGridRes = 8;
 
 float LerpValue(float left, float right, float amount) {
     return left + (right - left) * amount;
@@ -26,11 +26,9 @@ TerrainResolution TerrainLayoutRules::CalculateResolution(
     resolution.x = std::clamp(
         static_cast<int>(std::ceil(width / kTerrainVertexSpacing)) + 1,
         96, 160);
-    // 縦長の記事でも縦のマス間隔が横と大きく違わないようにする。
-    // 間隔が粗いとカップ周辺の平坦部が縦に伸び、隣のカップと段差になる。
     resolution.z = std::clamp(
         static_cast<int>(std::ceil(depth / kTerrainVertexSpacing)) + 1,
-        96, 2048);
+        96, 320);
     return resolution;
 }
 
@@ -88,10 +86,6 @@ std::vector<graphics::Vertex> TerrainLayoutRules::BuildMinimapTerrainGrid(
             sourceX = std::clamp(sourceX, 0, sourceResolutionX - 1);
             graphics::Vertex vertex =
                 source[sourceZ * sourceResolutionX + sourceX];
-            // 元メッシュには材質境界を双線形補間した表示色が入っている。
-            // RGBを材質IDの単色へ戻すとミニマップだけ境界が硬くなるため、
-            // 補間済みの色を保持し、材質ID格納用のalphaだけ不透明へ戻す。
-            vertex.color.w = 1.0f;
             vertex.normal = {0.0f, 1.0f, 0.0f};
             vertex.tangent = {1.0f, 0.0f, 0.0f};
             vertex.bitangent = {0.0f, 0.0f, 1.0f};
@@ -152,7 +146,7 @@ float TerrainLayoutRules::ComputeMaxVertexHeight(
     return maxHeight;
 }
 
-Biome TerrainLayoutRules::DetermineBiome(
+int TerrainLayoutRules::DetermineBiome(
     const std::vector<std::string>& categories,
     const std::string& pageTitle) {
     for (const auto& category : categories) {
@@ -161,7 +155,7 @@ Biome TerrainLayoutRules::DetermineBiome(
             category.find("事件") != std::string::npos ||
             category.find("政治") != std::string::npos ||
             category.find("古代") != std::string::npos) {
-            return Biome::Desert;
+            return 1;
         }
         if (category.find("科学") != std::string::npos ||
             category.find("技術") != std::string::npos ||
@@ -169,7 +163,7 @@ Biome TerrainLayoutRules::DetermineBiome(
             category.find("物理") != std::string::npos ||
             category.find("コンピュータ") != std::string::npos ||
             category.find("宇宙") != std::string::npos) {
-            return Biome::Ice;
+            return 2;
         }
         if (category.find("地理") != std::string::npos ||
             category.find("地形") != std::string::npos ||
@@ -177,12 +171,12 @@ Biome TerrainLayoutRules::DetermineBiome(
             category.find("植物") != std::string::npos ||
             category.find("動物") != std::string::npos ||
             category.find("山") != std::string::npos) {
-            return Biome::Rock;
+            return 3;
         }
     }
 
     std::hash<std::string> hasher;
-    return static_cast<Biome>(hasher(pageTitle) % 4);
+    return static_cast<int>(hasher(pageTitle) % 4);
 }
 
 } // namespace game::systems

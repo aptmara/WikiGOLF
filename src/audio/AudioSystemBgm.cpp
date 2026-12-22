@@ -5,10 +5,10 @@
 
 #include "AudioSystem.h"
 #include "AudioSystemInternals.h"
+#include "../core/GameContext.h"
 #include "../core/Logger.h"
 #include "../resources/ResourceManager.h"
 #include "AudioClip.h"
-#include <algorithm>
 #include <cmath>
 #include <fstream>
 
@@ -18,7 +18,7 @@
 
 namespace game::systems {
 
-void AudioSystem::PlayBGM(const std::string &name,
+void AudioSystem::PlayBGM(core::GameContext &ctx, const std::string &name,
                           float volume) {
   if (!m_xaudio2)
     return;
@@ -29,8 +29,8 @@ void AudioSystem::PlayBGM(const std::string &name,
   StopBGM();
 
   std::string path = audio_detail::FindAudioPath(name);
-  auto handle = m_resource->LoadAudio(path);
-  auto *clip = m_resource->GetAudio(handle);
+  auto handle = ctx.resource.LoadAudio(path);
+  auto *clip = ctx.resource.GetAudio(handle);
 
   if (!clip || clip->buffer.empty()) {
     LOG_WARN("Audio", "BGM not found: {} (searched as {})", name, path);
@@ -56,8 +56,7 @@ void AudioSystem::PlayBGM(const std::string &name,
   buffer.Flags = XAUDIO2_END_OF_STREAM;
   buffer.LoopCount = XAUDIO2_LOOP_INFINITE;
 
-  m_bgmBaseVolume = volume;
-  m_bgmVoice->SetVolume(volume * m_bgmDuckLevel);
+  m_bgmVoice->SetVolume(volume);
   hr = m_bgmVoice->SubmitSourceBuffer(&buffer);
   if (FAILED(hr)) {
     LOG_ERROR("Audio", "Failed to submit BGM buffer");
@@ -74,44 +73,6 @@ void AudioSystem::StopBGM() {
     m_bgmVoice = nullptr;
   }
   m_currentBgmName.clear();
-}
-
-void AudioSystem::PlayJingleWithBgmDuck(const std::string &label,
-                                        const std::string &path, float volume,
-                                        float fadeOutSeconds,
-                                        float fadeInSeconds) {
-  if (!m_xaudio2 || label.empty()) {
-    return;
-  }
-
-  PlayOneShotFile(label, path, volume);
-  if (m_oneShotVoices.find(label) == m_oneShotVoices.end()) {
-    return; // 再生できなかった場合はBGMを下げない
-  }
-
-  m_bgmDuckLabel = label;
-  m_bgmDuckFadeOutSpeed = 1.0f / std::max(0.01f, fadeOutSeconds);
-  m_bgmDuckFadeInSpeed = 1.0f / std::max(0.01f, fadeInSeconds);
-}
-
-void AudioSystem::UpdateBgmDuck(float dt) {
-  const bool jinglePlaying =
-      !m_bgmDuckLabel.empty() &&
-      m_oneShotVoices.find(m_bgmDuckLabel) != m_oneShotVoices.end();
-
-  if (jinglePlaying) {
-    m_bgmDuckLevel = std::max(0.0f, m_bgmDuckLevel - m_bgmDuckFadeOutSpeed * dt);
-  } else {
-    m_bgmDuckLabel.clear();
-    if (m_bgmDuckLevel >= 1.0f) {
-      return;
-    }
-    m_bgmDuckLevel = std::min(1.0f, m_bgmDuckLevel + m_bgmDuckFadeInSpeed * dt);
-  }
-
-  if (m_bgmVoice) {
-    m_bgmVoice->SetVolume(m_bgmBaseVolume * m_bgmDuckLevel);
-  }
 }
 
 void AudioSystem::SetMasterVolume(float volume) {

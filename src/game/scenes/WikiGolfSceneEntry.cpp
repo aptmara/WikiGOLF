@@ -9,7 +9,6 @@
 #include "../../core/GameContext.h"
 #include "../../core/Input.h"
 #include "../../core/Logger.h"
-#include "../../core/Profiler.h"
 #include "../../core/SceneManager.h"
 #include "../../ecs/World.h"
 #include "../../graphics/GraphicsDevice.h"
@@ -24,21 +23,14 @@
 #include "../components/UIText.h"
 #include "../components/WikiComponents.h"
 #include "../controllers/MinimapController.h"
-#include "../devtools/DebugRaycastState.h"
-#include "../systems/AchievementEvent.h"
-#include "../systems/AchievementEventBus.h"
-#include "../systems/ContentFilter.h"
-#include "../systems/DailyAttemptStore.h"
 #include "../systems/PhysicsSystem.h"
 #include "../systems/SkyboxRenderSystem.h"
 #include "../systems/WikiClient.h"
 #include "../utils/GameplayPhysicsConstants.h"
 #include "../utils/ProceduralFlag.h"
 #include "../utils/PageHistoryUtils.h"
-#include "../utils/ParRules.h"
 #include "LoadingScene.h"
 #include "TitleScene.h"
-#include "../../core/ScreenConstants.h"
 #include <DirectXMath.h>
 #include <algorithm>
 #include <filesystem>
@@ -68,30 +60,23 @@ const char *EntityAliveLabel(const ecs::World &world, ecs::Entity entity) {
  * @brief シーンに侵入した際の初期化処理を行います。
 */
 void WikiGolfScene::OnEnter(core::GameContext &ctx) {
-  PROFILE_SCOPE("WikiGolf.OnEnter");
   LOG_INFO("WikiGolf", "OnEnter");
-  // 物理が共有データを必須とするため、world を作り直す経路の後にここで置く
-  game::systems::PreparePhysics(ctx.world);
-  PROFILE_SECTIONS(sections);
-  PROFILE_SECTION(sections, "OnEnter.ScreenFade");
 
   m_tutorialCupInFired = false;
-  m_tutorialFairwayGuidanceApplied = false;
-  m_tutorialGoalGuidanceApplied = false;
   m_tutorialFlagSampleEntities.clear();
 
-  m_screenFade.Initialize(ctx.resource, ctx.graphics);
+  m_screenFade.Initialize(ctx);
   m_screenFade.FadeIn(1.5f, game::utils::FadeType::HexagonWipe,
                       {1.0f, 1.0f, 1.0f}); // 白で明ける
 
-  PROFILE_SECTION(sections, "OnEnter.PlayBGM");
-  ctx.audio.PlayBGM("bgm_game.mp3", 0.3f);
+  if (ctx.audio) {
+    ctx.audio->PlayBGM(ctx, "bgm_game.mp3", 0.3f);
+  }
 
   ctx.input.SetMouseCursorVisible(true);
   ctx.input.SetMouseCursorLocked(false);
 
   // 残存エンティティのクリーンアップ
-  PROFILE_SECTION(sections, "OnEnter.ClearStrayEntities");
   std::vector<ecs::Entity> strayEntities;
   ctx.world.Query<components::Transform>().Each(
       [&](ecs::Entity e, components::Transform &) {
@@ -104,22 +89,17 @@ void WikiGolfScene::OnEnter(core::GameContext &ctx) {
   }
   LOG_INFO("WikiGolf", "Cleaned up {} stray entities", strayEntities.size());
 
-  PROFILE_SECTION(sections, "OnEnter.TextureGenerator");
   m_textureGenerator = std::make_unique<graphics::WikiTextureGenerator>();
   m_textureGenerator->Initialize(ctx.graphics.GetDevice());
-  PROFILE_SECTION(sections, "OnEnter.PreloadResources");
   scene_detail::PreloadGameplayResources(ctx);
 
   // 地形システムの初期化
-  PROFILE_SECTION(sections, "OnEnter.TerrainSystem");
   m_terrainSystem = std::make_unique<game::systems::WikiTerrainSystem>();
 
   // 傾斜可視化システムの初期化（パター保持時のグリーン高低差オーバーレイ）
-  PROFILE_SECTION(sections, "OnEnter.SlopeVisualization");
-  m_slopeVisualization.Initialize(ctx.resource);
+  m_slopeVisualization.Initialize(ctx);
 
   // ページローダーの初期化
-  PROFILE_SECTION(sections, "OnEnter.PageLoader");
   m_pageLoader = std::make_unique<WikiPageLoader>();
 
   if (m_isTutorial) {
@@ -144,18 +124,16 @@ void WikiGolfScene::OnEnter(core::GameContext &ctx) {
     links.push_back({"ゴール", "ゴール"});
     globalData->cachedLinks = links;
     globalData->cachedExtract =
-        "WikiGOLFのチュートリアルへようこそ！フェアウェイ、ラフ、バンカー、"
-        "グリーン、ハザードなどの地形特性や操作方法を学びながら、"
-        "最終ゴールのカップインを目指しましょう。";
+        "チュートリアルへようこそ。フェアウェイ、ラフ、バンカー、"
+        "グリーン、ウォーターハザードの違いを確認しながら、"
+        "最後はゴールへカップインしましょう。";
     globalData->hasCachedData = true;
   }
 
   // フィールドの初期化
-  PROFILE_SECTION(sections, "OnEnter.CreateField");
   CreateField(ctx);
 
   // 各種エンティティの初期化
-  PROFILE_SECTION(sections, "OnEnter.CreateSceneEntities");
   m_cameraEntity = CreateEntity(ctx.world);
   auto &t = ctx.world.Add<Transform>(m_cameraEntity);
   t.position = {0.0f, 15.0f * scene_detail::kFieldScale,
@@ -167,13 +145,42 @@ void WikiGolfScene::OnEnter(core::GameContext &ctx) {
   camComp.nearZ = 0.1f;
   camComp.farZ = 750.0f;
 
-  PROFILE_SECTION(sections, "OnEnter.GameJuice");
+  m_arrowEntity = CreateEntity(ctx.world);
+  auto &at = ctx.world.Add<Transform>(m_arrowEntity);
+  at.scale = {0.0f, 0.0f, 0.0f};
+
+  // 方向ガイドセグメント（流れる矢印）の作成
+  // kGuideSegCount 個の cube を前方に並べ、アニメーションで流れるように見せる
+  static constexpr int kGuideSegCount = 7;
+  m_guideSegments.clear();
+  m_guideSegments.reserve(kGuideSegCount);
+  for (int gi = 0; gi < kGuideSegCount; ++gi) {
+    auto ge = CreateEntity(ctx.world);
+    auto &gt_ = ctx.world.Add<Transform>(ge);
+    gt_.scale = {0.12f, 0.12f, 0.45f};
+
+    auto &gmr = ctx.world.Add<game::components::MeshRenderer>(ge);
+    gmr.mesh   = ctx.resource.LoadMesh("builtin/cube");
+    gmr.shader = ctx.resource.LoadShader("Basic",
+                   L"Assets/shaders/BasicVS.hlsl",
+                   L"Assets/shaders/BasicPS.hlsl");
+    gmr.color = {0.55f, 0.90f, 1.00f, 0.60f}; // 初期色はアニメーションで上書きされる
+    gmr.isTransparent = true;
+    gmr.isVisible = false;
+    m_guideSegments.push_back(ge);
+  }
+
+  auto &amr = ctx.world.Add<MeshRenderer>(m_arrowEntity);
+  amr.mesh = ctx.resource.LoadMesh("builtin/cube");
+  amr.shader = ctx.resource.LoadShader("Basic", L"Assets/shaders/BasicVS.hlsl", L"Assets/shaders/BasicPS.hlsl");
+  amr.color = {1.0f, 0.4f, 0.2f, 1.0f};
+  amr.isVisible = false;
+
   m_gameJuice = std::make_unique<game::systems::GameJuiceSystem>();
-  m_gameJuice->Initialize(ctx.world, ctx.resource);
+  m_gameJuice->Initialize(ctx);
   ctx.world.SetGlobal(m_gameJuice.get());
 
   // スカイボックスシステムの初期化
-  PROFILE_SECTION(sections, "OnEnter.Skybox");
   m_skyboxGenerator = std::make_unique<graphics::SkyboxTextureGenerator>();
 
   m_skyboxEntity = CreateEntity(ctx.world);
@@ -195,19 +202,17 @@ void WikiGolfScene::OnEnter(core::GameContext &ctx) {
   // 環境効果システムの初期化
   // ポストプロセス(霧/色調補正/ビネット/ブルーム)はctx.postProcessとしてグローバルに
   // 保持されており、記事ロード時にWikiPageLoaderがUpdateFromEnvironment()で更新する。
-  PROFILE_SECTION(sections, "OnEnter.Environment");
   m_timeOfDay.Initialize(8.0f); // 朝8時スタート
 
   m_particleRenderSystem.Initialize(ctx.graphics.GetDevice());
 
   // 地形判定UIの初期化
-  PROFILE_SECTION(sections, "OnEnter.JudgeUI");
   if (m_terrainImageEntity == UINT32_MAX) {
       m_terrainImageEntity = CreateEntity(ctx.world);
       auto& ui = ctx.world.Add<game::components::UIImage>(m_terrainImageEntity);
       ui.texturePath = "";
-      ui.x = core::kVirtualScreenWidth * 0.5f;
-      ui.y = core::kVirtualScreenHeight * 0.5f;
+      ui.x = 1280.0f * 0.5f;
+      ui.y = 720.0f * 0.5f;
       ui.width = 0.0f;
       ui.height = 0.0f;
       ui.visible = false;
@@ -220,8 +225,8 @@ void WikiGolfScene::OnEnter(core::GameContext &ctx) {
       m_judgeImageEntity = CreateEntity(ctx.world);
       auto& ui = ctx.world.Add<game::components::UIImage>(m_judgeImageEntity);
       ui.texturePath = "";
-      ui.x = core::kVirtualScreenWidth * 0.5f;
-      ui.y = core::kVirtualScreenHeight * 0.5f;
+      ui.x = 1280.0f * 0.5f;
+      ui.y = 720.0f * 0.5f;
       ui.width = 0.0f;
       ui.height = 0.0f;
       ui.visible = false;
@@ -234,30 +239,18 @@ void WikiGolfScene::OnEnter(core::GameContext &ctx) {
       m_fastForwardIndicatorEntity = CreateEntity(ctx.world);
       ctx.world.Add<game::components::UIImage>(m_fastForwardIndicatorEntity);
   }
-  m_fastForwardIndicator.Initialize(
-      game::controllers::BallFastForwardIndicator::Images(ctx.world),
-      m_fastForwardIndicatorEntity);
+  m_fastForwardIndicator.Initialize(ctx, m_fastForwardIndicatorEntity);
   m_fastForwardTimer.Reset();
 
-  PROFILE_SECTION(sections, "OnEnter.StartupData");
   std::string targetPage;
   int targetId = -1;
   bool isUserOverride = false;
-  bool isDailyChallenge = false;
-  bool isOniMode = false;
   constexpr int kTargetMinIncomingLinks = 10000;
   constexpr int kFallbackTargetMinIncomingLinks = 5000;
 
   game::components::WikiGlobalData *preloadedData =
       ctx.world.GetGlobal<game::components::WikiGlobalData>();
-  if (preloadedData) {
-    isOniMode = preloadedData->isOniMode;
-  }
   std::string startPage;
-  float parCourseLength = -1.0f;
-  std::uint32_t dailySeed = 0;
-  int parArticleCount = 0;
-  int shortestHops = -1;
 
   const bool hasPreloadedStartupData =
       preloadedData &&
@@ -273,24 +266,11 @@ void WikiGolfScene::OnEnter(core::GameContext &ctx) {
     targetPage = preloadedData->targetPage;
     targetId = preloadedData->targetPageId;
     isUserOverride = preloadedData->isUserOverride;
-    isDailyChallenge = preloadedData->isDailyChallenge;
-    dailySeed = preloadedData->dailyChallengeSeed;
-    parCourseLength = preloadedData->parCourseLength;
-    parArticleCount = preloadedData->parArticleCount;
-    shortestHops = preloadedData->shortestHops;
 
     if (preloadedData->hasCachedData) {
       LOG_INFO("WikiGolf",
                "Found cached page data. Skipping initial network request.");
-      m_pageLoader->SetPreloadedData(preloadedData->cachedLinks,
-                                     preloadedData->cachedExtract,
-                                     m_isTutorial);
-    }
-    if (preloadedData->preloadedStartPage) {
-      // ロード画面で取得済みなので、最初の記事では通信を待たない
-      m_pageLoader->SetPreloadedPage(
-          std::move(*preloadedData->preloadedStartPage));
-      preloadedData->preloadedStartPage.reset();
+      m_pageLoader->SetPreloadedData(preloadedData->cachedLinks, preloadedData->cachedExtract);
     }
 
     if (!preloadedData->targetThumbnailPixelsBGRA.empty()) {
@@ -313,8 +293,8 @@ void WikiGolfScene::OnEnter(core::GameContext &ctx) {
 
     if (!m_shortestPath) {
       m_shortestPath = std::make_unique<game::systems::WikiShortestPath>();
-      if (!m_shortestPath->Initialize()) {
-        LOG_WARN("WikiGolf", "Link graph not found for target selection");
+      if (!m_shortestPath->Initialize("Assets/data/jawiki_sdow-001.sqlite")) {
+        LOG_WARN("WikiGolf", "SDOW DB not found for target selection");
         m_shortestPath.reset();
       }
     }
@@ -357,7 +337,6 @@ void WikiGolfScene::OnEnter(core::GameContext &ctx) {
     }
   }
 
-  PROFILE_SECTION(sections, "OnEnter.ValidateTargetPath");
   if (targetId == -1 && m_shortestPath && m_shortestPath->IsAvailable() &&
       !targetPage.empty()) {
     targetId = m_shortestPath->ResolvePageId(targetPage);
@@ -434,13 +413,11 @@ void WikiGolfScene::OnEnter(core::GameContext &ctx) {
   LOG_DEBUG("WikiGolf", "After CreateField: Cam Alive={}",
             EntityAliveLabel(ctx.world, m_cameraEntity));
 
-  PROFILE_SECTION(sections, "OnEnter.SpawnBall");
   SpawnBall(ctx);
   LOG_DEBUG("WikiGolf", "After SpawnBall: Cam Alive={}",
             EntityAliveLabel(ctx.world, m_cameraEntity));
 
 
-  PROFILE_SECTION(sections, "OnEnter.InitGameState");
   GolfGameState state;
   state.currentPage = startPage;
   state.targetPage = targetPage;
@@ -449,42 +426,11 @@ void WikiGolfScene::OnEnter(core::GameContext &ctx) {
 
   state.moveCount = 0;
   state.shotCount = 0;
-  state.totalShotCount = 0;
-  state.roundPar = 0; // クラブ初期化後に決める
-  state.shortestHops = shortestHops;
-  state.elapsedTimeSeconds = 0.0f;
-  state.isDailyChallenge = isDailyChallenge;
-  if (isDailyChallenge && !m_isTutorial) {
-    // ランキングに載せるのはその日の1回目・通常の内容フィルタの記録だけ。
-    // 途中でやめても1回目は使ったことにする(コースを下見してから挑めないように)。
-    const std::uint32_t lastAttemptSeed =
-        game::systems::DailyAttemptStore::LoadLastAttemptSeed();
-    state.dailySeed = dailySeed;
-    state.dailyPracticeReason = game::systems::DecideDailyPracticeReason(
-        lastAttemptSeed, dailySeed,
-        game::systems::ContentFilter::Instance().IsSafeMode());
-    if (game::systems::IsFirstDailyAttempt(lastAttemptSeed, dailySeed)) {
-      game::systems::DailyAttemptStore::SaveLastAttemptSeed(dailySeed);
-    }
-    LOG_INFO("WikiGolf", "Daily attempt seed={} last={} practiceReason={}",
-             dailySeed, lastAttemptSeed,
-             static_cast<int>(state.dailyPracticeReason));
-  }
-  state.isFreePlay = isUserOverride;
-  state.isOniMode = isOniMode;
   state.gameCleared = false;
   state.canShoot = true;
   state.ballEntity = m_ballEntity;
   state.windSpeed = 0.0f; // LoadPageで設定
 
-  if (ctx.achievementEvents) {
-    game::systems::AchievementEvent roundStarted;
-    roundStarted.type = game::systems::AchievementEventType::RoundStarted;
-    roundStarted.isDailyChallenge = isDailyChallenge;
-    roundStarted.isTutorial = m_isTutorial;
-    roundStarted.isFreePlay = isUserOverride;
-    ctx.achievementEvents->Publish(roundStarted);
-  }
 
   LOG_INFO("WikiGolf", "Saving global state...");
   ctx.world.SetGlobal(state);
@@ -492,9 +438,6 @@ void WikiGolfScene::OnEnter(core::GameContext &ctx) {
   ShotState shotState;
   ctx.world.SetGlobal(shotState);
   ctx.world.SetGlobal(AimPinState{});
-#ifdef WIKIGOLF_DEBUG_TOOLS
-  ctx.world.SetGlobal(game::debug::DebugRaycastState{});
-#endif
 
   LOG_DEBUG("WikiGolf", "Before LoadPage: Cam Alive={}",
             EntityAliveLabel(ctx.world, m_cameraEntity));
@@ -504,7 +447,6 @@ void WikiGolfScene::OnEnter(core::GameContext &ctx) {
   m_terrainSystem->SetTutorialMode(m_isTutorial);
 
   // コントローラの初期化
-  PROFILE_SECTION(sections, "OnEnter.CameraController");
   m_cameraController = std::make_unique<game::controllers::CameraController>();
   game::controllers::CameraController::Config camCfg;
   camCfg.cameraEntity = m_cameraEntity;
@@ -515,76 +457,45 @@ void WikiGolfScene::OnEnter(core::GameContext &ctx) {
   camCfg.gameJuice = m_gameJuice.get();
   m_cameraController->Initialize(camCfg);
 
-  PROFILE_SECTION(sections, "OnEnter.MinimapController");
   m_minimapController = std::make_unique<game::controllers::MinimapController>();
   game::controllers::MinimapController::Config miniCfg;
   miniCfg.cameraEntity = m_cameraEntity;
   miniCfg.ballEntity = m_ballEntity;
   miniCfg.fieldScale = scene_detail::kFieldScale;
   miniCfg.terrain = m_terrainSystem.get();
-  m_minimapController->Initialize(miniCfg, ctx.graphics);
-  m_minimapController->InitializeUI(ctx.world);
+  m_minimapController->Initialize(miniCfg, ctx);
+  m_minimapController->InitializeUI(ctx);
 
-  PROFILE_SECTION(sections, "OnEnter.HUD");
   m_hud = std::make_unique<game::controllers::WikiGolfHUD>();
-  m_hud->Initialize(ctx.world, &ctx.textRenderer);
+  m_hud->Initialize(ctx);
 
-  PROFILE_SECTION(sections, "OnEnter.ClubController");
   m_clubController = std::make_unique<game::controllers::ClubController>();
-  m_clubController->Initialize(ctx.world, ctx.resource,
-                                m_terrainSystem.get());
+  m_clubController->Initialize(ctx);
   if (auto *state = ctx.world.GetGlobal<GolfGameState>()) {
       state->rollingFrictionScale =
           m_clubController->GetCurrentClub().rollingFrictionScale;
-
-      // ラウンドパー = 最短経路のコース長 ÷ (ドライバー飛距離×0.8)
-      // (下限はプレイする記事数)
-      float driverCarry = 0.0f;
-      for (const auto &club : m_clubController->GetAllClubs()) {
-          if (club.categoryEN == "Driver") {
-              driverCarry = club.baseCarryDistance;
-              break;
-          }
-      }
-      if (!m_isTutorial) {
-          state->roundPar =
-              game::utils::CalculateRoundPar(parCourseLength, driverCarry,
-                                             parArticleCount);
-      }
-      LOG_INFO("WikiGolf",
-               "Round par={} courseLength={:.1f}m articles={} driverCarry={:.1f}m "
-               "shortestHops={}",
-               state->roundPar, parCourseLength, parArticleCount, driverCarry,
-               state->shortestHops);
   }
 
-  PROFILE_SECTION(sections, "OnEnter.ShotGuide");
-  m_shotGuide = std::make_unique<game::guide::ShotGuideController>();
-  m_shotGuide->Initialize(ctx.world, ctx.resource);
+  m_trajectoryPredictor = std::make_unique<game::controllers::TrajectoryPredictor>();
+  m_trajectoryPredictor->Initialize(ctx, 30);
 
-  PROFILE_SECTION(sections, "OnEnter.TransitionController");
   m_shotController = std::make_unique<game::controllers::ShotController>();
   m_aimPinController = std::make_unique<game::controllers::AimPinController>();
 
   m_transitionController = std::make_unique<game::controllers::ArticleTransitionController>();
-  m_transitionController->Initialize();
+  m_transitionController->Initialize(ctx);
 
   if (m_transitionController) {
       m_phase = ScenePhase::Transitioning;
       // ロード中は地球儀のみ表示するためHUD/ミニマップを非表示
-      if (m_hud) m_hud->SetVisible(false);
-      if (m_minimapController) m_minimapController->SetVisible(
-          game::controllers::MinimapController::Parts(ctx.world), false);
-      if (m_shotGuide) m_shotGuide->Hide(game::guide::GuideQuads(ctx.world));
-      m_slopeVisualization.ForceHide(
-        game::systems::SlopeOverlayRenderers(ctx.world));
-      if (m_isTutorial) {
-        m_transitionController->RequestDirectArrival();
-      } else {
-        // ラウンド開始時だけ、ゴールを案内してコースを巡回する
-        m_transitionController->RequestGoalNotice(targetPage);
+      if (m_hud) m_hud->SetVisible(ctx, false);
+      if (m_minimapController) m_minimapController->SetVisible(ctx, false);
+      // 方向ガイドセグメントを非表示
+      for (auto segE : m_guideSegments) {
+        if (auto* mr = ctx.world.Get<MeshRenderer>(segE)) mr->isVisible = false;
       }
-      m_transitionController->StartTransition(ctx.world, ctx.resource, startPage, m_pageLoader.get(), m_ballEntity, m_cameraEntity, m_skyboxEntity, m_minimapController.get());
+      m_slopeVisualization.ForceHide(ctx);
+      m_transitionController->StartTransition(ctx, startPage, m_pageLoader.get(), m_ballEntity, m_cameraEntity, m_skyboxEntity, m_minimapController.get());
   }
   LOG_DEBUG("WikiGolf", "After LoadPage: Cam Alive={}",
             EntityAliveLabel(ctx.world, m_cameraEntity));

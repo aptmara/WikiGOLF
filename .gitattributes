@@ -1,3 +1,2 @@
 *.stl filter=lfs diff=lfs merge=lfs -text
-Assets/data/*.linkgraph filter=lfs diff=lfs merge=lfs -text
-promo/*.mp4 filter=lfs diff=lfs merge=lfs -text
+Assets/data/*.sqlite filter=lfs diff=lfs merge=lfs -text

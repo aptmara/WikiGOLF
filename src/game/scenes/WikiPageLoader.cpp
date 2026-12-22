@@ -26,9 +26,7 @@
 #include "../components/Transform.h"
 #include "../components/UIText.h"
 #include "../components/WikiComponents.h"
-#include "../utils/BallStopRules.h"
 #include "../utils/ProceduralFlag.h"
-#include "../utils/StartTeePin.h"
 #include "../controllers/MinimapController.h"
 #include "../systems/ParticleSystem.h"
 #include "../utils/ParRules.h"
@@ -121,80 +119,14 @@ void WikiPageLoader::ClearGeneratedPageObjects(
     }
 
     if (minimapController) {
-        minimapController->ClearHoleIcons(ctx.world);
+        minimapController->ClearHoleIcons(ctx);
     }
 
     if (m_terrainSystem) {
-        m_terrainSystem->Clear(ctx.world, ctx.resource);
+        m_terrainSystem->Clear(ctx);
     }
-
-    if (ctx.world.IsAlive(m_startPinEntity)) {
-        ctx.world.DestroyEntity(m_startPinEntity);
-    }
-    m_startPinEntity = UINT32_MAX;
 
     LOG_DEBUG("WikiPageLoader", "Generated page objects cleared");
-}
-
-void WikiPageLoader::ClearStartPin(core::GameContext& ctx, ecs::Entity ballEntity)
-{
-    if (ctx.world.IsAlive(m_startPinEntity)) {
-        ctx.world.DestroyEntity(m_startPinEntity);
-    }
-    m_startPinEntity = UINT32_MAX;
-
-    if (auto* rb = ctx.world.Get<RigidBody>(ballEntity)) {
-        rb->isStatic = false;
-    }
-}
-
-float WikiPageLoader::GetTerrainVisualHeight(float x, float z) const
-{
-    // コース紹介カメラがコース外の延長地形（山並み）へめり込まないよう、延長地形も含めて求める。
-    const float terrainHeight = m_terrainSystem
-        ? m_terrainSystem->GetSceneryHeight(x, z)
-        : 0.0f;
-    return game::physics::ToVisualSurfaceHeight(terrainHeight);
-}
-
-void WikiPageLoader::PlaceBallAtStartTee(
-    core::GameContext& ctx, ecs::Entity ballEntity, float groundZ,
-    controllers::MinimapController* minimapController,
-    float fieldWidth, float fieldDepth)
-{
-    auto* ballT  = ctx.world.Get<Transform>(ballEntity);
-    auto* ballRB = ctx.world.Get<RigidBody>(ballEntity);
-    if (!ballT) return;
-
-    float terrainHeight = 0.0f;
-    if (m_terrainSystem) {
-        terrainHeight = m_terrainSystem->GetHeight(0.0f, groundZ);
-    }
-    const float groundY = game::physics::ToVisualSurfaceHeight(terrainHeight);
-
-    // タイトル画面でパズル地球儀を支えるティーと同じ意匠のピンを立て、
-    // 最初のショットを打つまでボールをその上へ固定表示する。
-    // （ゴルファーの立ち位置はClubController側で地面の高さへ追従させているため、
-    //   ボールがここで浮いてもゴルファーが宙に浮くことはない）
-    if (ctx.world.IsAlive(m_startPinEntity)) {
-        ctx.world.DestroyEntity(m_startPinEntity);
-    }
-    const auto pin = game::utils::CreateStartTeePin(ctx.world, ctx.resource, {0.0f, groundY, groundZ});
-    m_startPinEntity = pin.entity;
-
-    ballT->position = {
-        0.0f,
-        groundY + game::utils::kStartTeePinHeight + game::physics::kBallRadius,
-        groundZ};
-
-    if (ballRB) {
-        game::utils::FreezeBall(*ballRB);
-    }
-
-    if (minimapController) {
-        minimapController->SyncMapCenterToBall(
-            ecs::EntitiesWith<const components::Transform>(ctx.world), 0.0f, fieldWidth, fieldDepth, true);
-    }
 }
 
 // ============================================================
@@ -219,16 +151,9 @@ void WikiPageLoader::SetTutorialMode(bool enabled)
 }
 
 void WikiPageLoader::SetPreloadedData(std::vector<game::WikiLink> links,
-                                      std::string                 extract,
-                                      bool skipSupplementalFetch)
+                                      std::string                 extract)
 {
-    m_pageDataFetcher.SetPreloadedData(std::move(links), std::move(extract),
-                                      skipSupplementalFetch);
-}
-
-void WikiPageLoader::SetPreloadedPage(PageDataAsyncResult page)
-{
-    m_pageDataFetcher.SetPreloadedPage(std::move(page));
+    m_pageDataFetcher.SetPreloadedData(std::move(links), std::move(extract));
 }
 
 const char* WikiPageLoader::BuildStepName(BuildStep step)
@@ -383,8 +308,6 @@ void WikiPageLoader::ApplyPathEvaluationToWorld(
     core::GameContext& ctx,
     const std::vector<HolePlacementCandidate>& evaluatedCandidates)
 {
-    const auto* state = ctx.world.GetGlobal<GolfGameState>();
-    const bool isOniMode = state && state->isOniMode;
     std::unordered_map<std::string, int> hopsByTarget;
     hopsByTarget.reserve(evaluatedCandidates.size());
     for (const auto& candidate : evaluatedCandidates) {
@@ -405,12 +328,17 @@ void WikiPageLoader::ApplyPathEvaluationToWorld(
             }
 
             hole.hopsToTarget = it->second;
+            if (auto* mr = ctx.world.Get<MeshRenderer>(e)) {
+                mr->color = HoleVisualRules::GetBodyColor(
+                    hole.isTarget, hole.hopsToTarget);
+            }
             if (hole.labelEntity != 0 &&
                 ctx.world.IsAlive(static_cast<ecs::Entity>(hole.labelEntity))) {
                 if (auto* label = ctx.world.Get<UIText>(
                         static_cast<ecs::Entity>(hole.labelEntity))) {
-                    label->style.color = HoleVisualRules::GetColor(
-                        hole.isTarget, hole.hopsToTarget, isOniMode);
+                    label->style.color =
+                        HoleVisualRules::GetColor(hole.isTarget,
+                                                 hole.hopsToTarget);
                 }
             }
             updatedHoles[static_cast<uint32_t>(e)] = hole.hopsToTarget;
@@ -429,9 +357,8 @@ void WikiPageLoader::ApplyPathEvaluationToWorld(
         if (auto* hole = ctx.world.Get<GolfHole>(
                 static_cast<ecs::Entity>(flag.holeEntity))) {
             if (auto* mr = ctx.world.Get<MeshRenderer>(e)) {
-                mr->color = HoleVisualRules::GetColor(
-                    hole->isTarget, it->second, isOniMode);
-                mr->color.w = flag.baseAlpha * flag.fadeAlpha;
+                mr->color = HoleVisualRules::GetColor(hole->isTarget,
+                                                      it->second);
             }
         }
     });
@@ -469,9 +396,8 @@ PageLoadResult WikiPageLoader::LoadPage(
     return result;
 }
 
-PageDataAsyncResult WikiPageLoader::FetchPageDataAsync(
-    const std::string& pageName, PageFetchProgress progress) {
-    return m_pageDataFetcher.Fetch(pageName, std::move(progress));
+PageDataAsyncResult WikiPageLoader::FetchPageDataAsync(const std::string& pageName) {
+    return m_pageDataFetcher.Fetch(pageName);
 }
 
 } // namespace game::scenes

@@ -5,15 +5,7 @@
 
 #include "ResultScene.h"
 #include "TitleScene.h"
-#include "TitleMenuSheet.h"
-#include "TitleMenuLayout.h"
-#include "title_cinematic/TitleMenuTouch.h"
-#include "title_cinematic/TitleMenuRobot.h"
-#ifdef WIKIGOLF_DEBUG_TOOLS
-#include "title_cinematic/TitleFrameCapture.h"
-#endif
 #include "TitleSceneSupport.h"
-#include "title_cinematic/TitleCinematicDirector.h"
 #include "../../audio/AudioSystem.h"
 #include "../../core/GameContext.h"
 #include "../../core/Input.h"
@@ -33,7 +25,6 @@
 #include "../components/UIText.h"
 #include "../components/UIText.h"
 #include "../components/WikiComponents.h"
-#include "../systems/GrassFieldRenderer.h"
 #include "../systems/SkyboxRenderSystem.h"
 #include "../systems/TerrainGenerator.h"
 #include "../systems/WikiClient.h"
@@ -55,23 +46,11 @@ namespace game::scenes {
 
 using namespace DirectX;
 
-TitleScene::TitleScene() = default;
-TitleScene::TitleScene(Entry entry) : m_entry(entry) {}
-TitleScene::TitleScene(std::wstring startupNotice)
-    : m_startupNotice(std::move(startupNotice)), m_entry(Entry::ReturnToMenu) {}
-TitleScene::~TitleScene() = default;
-
 /**
  * @brief シーンの描画処理を行います。
 */
-void TitleScene::RenderOffscreen(core::GameContext &ctx) {
-  if (m_cinematicDirector && !m_cinematicDirector->IsFinished()) {
-    m_cinematicDirector->RenderPortal(ctx);
-  }
-}
-
 void TitleScene::Render(core::GameContext &ctx) {
-  if (m_state != TitleState::IntroVideo || !m_videoPlayer) {
+  if (m_state != TitleState::IntroVideo || !m_videoPlayer || !ctx.textRenderer) {
     return;
   }
 
@@ -80,13 +59,10 @@ void TitleScene::Render(core::GameContext &ctx) {
     return;
   }
 
-  ctx.textRenderer.BeginDraw();
-  D2D1_RECT_F rect = {0, 0, ctx.textRenderer.GetWidth(), ctx.textRenderer.GetHeight()};
-  ctx.textRenderer.RenderImage(srv, rect);
-  const float fade = std::clamp(m_introFadeTime / 0.35f, 0.0f, 1.0f);
-  const float easedFade = fade * fade * (3.0f - 2.0f * fade);
-  ctx.textRenderer.FillFullScreenRect({0.0f, 0.0f, 0.0f, easedFade});
-  ctx.textRenderer.EndDraw();
+  ctx.textRenderer->BeginDraw();
+  D2D1_RECT_F rect = {0, 0, ctx.textRenderer->GetWidth(), ctx.textRenderer->GetHeight()};
+  ctx.textRenderer->RenderImage(srv, rect);
+  ctx.textRenderer->EndDraw();
 }
 
 /**
@@ -94,42 +70,22 @@ void TitleScene::Render(core::GameContext &ctx) {
 */
 void TitleScene::OnExit(core::GameContext &ctx) {
   LOG_INFO("TitleScene", "OnExit");
-  if (m_startupLoadTask.valid()) {
-    m_startupLoadTask.wait();
+  if (ctx.audio) {
+    ctx.audio->StopBGM();
   }
-#ifdef WIKIGOLF_DEBUG_TOOLS
-  title_cinematic::TitleFrameCapture::Instance().EndTimeline(ctx);
-#endif
-  if (m_state == TitleState::Flyover) ctx.input.SetMouseCursorVisible(true);
-  ctx.audio.StopBGM();
   StopIntroAudio(ctx);
-  ctx.audio.StopOneShot(kFlyoverAudioLabel);
   if (m_videoPlayer) {
     m_videoPlayer->Stop();
     m_videoPlayer.reset();
   }
-  if (m_cinematicDirector) {
-    m_cinematicDirector->Shutdown(ctx);
-    m_cinematicDirector.reset();
-  }
-  if (m_menuRobot) {
-    m_menuRobot->ReleaseMesh(ctx);
-    m_menuRobot.reset();
-  }
-  if (const auto *floor = ctx.world.Get<components::MeshRenderer>(m_floorEntity)) {
-    ctx.resource.ReleaseDynamicMesh(floor->mesh);
-  }
   DestroyAllEntities(ctx);
-  game::systems::ClearGrassField(ctx.world);
-  m_pendingLaunch = PendingLaunch::None;
-  m_launchElapsed = 0.0f;
-  m_menuTouch.reset();
-  m_menuSheet.reset();
-  ctx.textRenderer.ClearPerspectiveGroup(title_menu::kSheetPerspectiveGroup);
+  m_menuEntries.clear();
 }
 
 void TitleScene::StopIntroAudio(core::GameContext &ctx) {
-  ctx.audio.StopOneShot(kIntroAudioLabel);
+  if (ctx.audio) {
+    ctx.audio->StopOneShot(kIntroAudioLabel);
+  }
 }
 
 } // namespace game::scenes

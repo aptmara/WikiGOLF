@@ -1,14 +1,19 @@
 #pragma once
 /**
  * @file ShotGaugePanel.h
- * @brief ショット入力のヤード定規ゲージと判定表示を管理するHUDパネル
+ * @brief ショット入力の二段階ゲージと判定表示を管理するHUDパネル
 */
 
 #include "ClubSelectionPanel.h"
+#include "../../../ecs/Entity.h"
+#include "../../../ecs/EntityOwner.h"
 #include "../../components/WikiComponents.h"
-#include "../../ui/UiParts.h"
 #include <DirectXMath.h>
 #include <string>
+
+namespace core {
+struct GameContext;
+}
 
 namespace game::controllers::hud {
 
@@ -19,73 +24,73 @@ namespace game::controllers::hud {
 */
 class ShotGaugePanel {
 public:
-  /** @brief 受け取った入れ物にゲージパネルと判定表示を作ります。*/
-  void Initialize(game::ui::UiParts parts);
+  /** @brief ゲージパネルと判定表示を生成します。*/
+  void Initialize(core::GameContext &ctx);
 
   /**
    * @brief 現在のショットフェーズを表示へ反映します。
-   * @param impactCenter インパクトの「パーフェクト」中心位置 (0.0〜1.0)。
-   *        パワー確定位置に連動し、定規上では確定した距離の先端に当たる。
-   * @param aimPin 設置中の照準ピン。必要な距離の位置へ旗を立てる。
-   * @param swingCommitted インパクトが確定し、スイング中か。立ち上がった瞬間に
-   *        揺れや祝いの演出を始める。
+   * @param impactCenter インパクトゲージの「パーフェクト」中心位置 (0.0〜1.0)。
+   *        通常は0.5だが、エイムピン設置時はパワー確定位置に連動して動く。
 */
-  void Update(float deltaTime,
+  void Update(core::GameContext &ctx, float deltaTime,
               game::components::ShotState::Phase phase, float currentPower,
-              float confirmedPower, float confirmedImpact, float impactCenter,
-              const ClubUIData &currentClub,
-              const game::components::AimPinState *aimPin,
-              bool swingCommitted);
-
-  /** @brief 結果表示の演出中か。毎フレーム更新が必要なときにtrueを返します。*/
-  bool IsResultAnimating() const { return m_resultActive; }
+              float confirmedPower, float currentImpact,
+              float confirmedImpact, float impactCenter,
+              const ClubUIData &currentClub);
 
   /** @brief 外部で計算されたゲージ位置を0～1へ正規化します。*/
-  void UpdatePowerGauge(float fillValue, float markerValue, float minPower,
-                        float maxPower);
+  void UpdatePowerGauge(core::GameContext &ctx, float fillValue,
+                        float markerValue, float minPower, float maxPower);
 
   /** @brief 判定文字と意味色を表示します。*/
-  void UpdateJudge(const std::wstring &text, const DirectX::XMFLOAT4 &color);
+  void UpdateJudge(core::GameContext &ctx, const std::wstring &text,
+                   const DirectX::XMFLOAT4 &color);
 
   /** @brief ゲージと判定を次のショット用の状態へ戻します。*/
-  void Reset();
+  void Reset(core::GameContext &ctx);
 
   /** @brief ゲージ本体の表示状態を直接変更します。*/
-  void SetGaugeVisible(bool visible);
+  void SetGaugeVisible(core::GameContext &ctx, bool visible);
 
   /** @brief インパクト判定帯の表示状態を直接変更します。*/
-  void SetImpactZonesVisible(bool visible);
+  void SetImpactZonesVisible(core::GameContext &ctx, bool visible);
+
+  /** @brief 通常時とショット入力時のパネル表示を切り替えます。*/
+  void SetShotPhaseVisible(core::GameContext &ctx, bool shotPhase);
 
   /** @brief HUD全体を隠すときにショット表示を確実に隠します。*/
-  void SetVisible(bool visible);
+  void SetVisible(core::GameContext &ctx, bool visible);
 
-  /** @brief 生成したすべての部品を破棄します。*/
-  void Shutdown();
+  /** @brief 生成したすべてのEntityを破棄します。*/
+  void Shutdown(core::GameContext &ctx);
 
 private:
-  /** @brief 打撃の反応に関わるタイマーを初期状態へ戻します。*/
-  void ResetTimers();
+  struct Entities {
+    ecs::Entity background = UINT32_MAX;
+    ecs::Entity step = UINT32_MAX;
+    ecs::Entity title = UINT32_MAX;
+    ecs::Entity hint = UINT32_MAX;
+    ecs::Entity powerLabel = UINT32_MAX;
+    ecs::Entity powerValue = UINT32_MAX;
+    ecs::Entity accuracyLabel = UINT32_MAX;
+    ecs::Entity accuracyValue = UINT32_MAX;
+    ecs::Entity club = UINT32_MAX;
+    ecs::Entity gauge = UINT32_MAX;
+    ecs::Entity judge = UINT32_MAX;
+  };
 
-  game::ui::UiParts m_parts;
-  game::ui::BarGaugePart m_gauge;
-  game::ui::TextPart m_judge;
+  void UpdatePanelContent(core::GameContext &ctx,
+                          game::components::ShotState::Phase phase,
+                          float currentPower, float confirmedPower,
+                          float currentImpact, float confirmedImpact,
+                          float impactCenter, const ClubUIData &currentClub);
+
+  Entities m_entities;
+  ecs::EntityOwner m_entityOwner;
+  float m_phaseTransition = 1.0f;
   game::components::ShotState::Phase m_previousPhase =
       game::components::ShotState::Phase::Idle;
-  float m_entranceElapsed = 99.0f;
-  float m_zoneElapsed = 99.0f;
-  float m_confirmElapsed = 99.0f;
-
-  // インパクト確定の瞬間の値を控える。発射後にShotStateがリセットされても
-  // 演出の最後まで同じ結果を表示できるようにする。
-  bool m_resultActive = false;
-  bool m_wasCommitted = false;
-  float m_resultElapsed = 0.0f;
-  float m_resultPower = 0.0f;
-  float m_resultImpact = 0.0f;
-  float m_resultCenter = 0.5f;
-  int m_resultYards = 0;
-  game::components::ShotJudgement m_resultJudgement =
-      game::components::ShotJudgement::None;
+  float m_dismissRemaining = 0.0f;
 };
 
 } // namespace game::controllers::hud

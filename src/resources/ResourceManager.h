@@ -39,18 +39,6 @@ public:
                                const std::vector<graphics::Vertex> &vertices,
                                const std::vector<uint32_t> &indices);
 
-  /**
-   * @brief CPUスキニング結果を毎フレーム書き込める動的メッシュを作成する
-   * @details 名前キャッシュは行わない（呼び出し側がハンドルを保持する
-   *          エンティティ専属メッシュ、例: スケルタルアニメーション用モデル）
-  */
-  MeshHandle
-  CreateDynamicSkinnedMesh(const std::vector<graphics::Vertex> &initialVertices,
-                          const std::vector<uint32_t> &indices);
-
-  /** @brief シーン専用の動的メッシュを名前検索とリソースプールから取り除く。 */
-  void ReleaseDynamicMesh(MeshHandle handle);
-
   /** @brief キャッシュ済みメッシュを取得（存在しない場合は無効ハンドル） */
   MeshHandle FindMesh(const std::string &name) const;
 
@@ -82,25 +70,6 @@ public:
   LoadTextureArraySRV(const std::string &name,
                       const std::vector<std::string> &paths);
 
-  /**
-   * @brief メモリ上の画像バイト列(png/jpg等)からテクスチャをSRVとしてロード（キャッシュ付き）
-   * @details GLB等に埋め込まれたテクスチャをファイルに書き出さずそのまま読み込む用途。
-   *          縮小時のちらつきを防ぐため、全段のミップマップを持たせる。
-   * @param cacheKey キャッシュキー（同じキーなら再デコードしない）
-  */
-  Microsoft::WRL::ComPtr<ID3D11ShaderResourceView>
-  LoadTextureSRVFromMemory(const std::string &cacheKey, const void *data,
-                          size_t sizeBytes);
-
-  /** @brief モデルに埋め込まれたテクスチャ（モデルが持たないものは null）。 */
-  struct ModelTextures {
-    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> baseColor;
-    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> normal;
-  };
-
-  /** @brief GLB 等に埋め込まれたベースカラーと法線マップをロード（キャッシュ付き） */
-  ModelTextures LoadModelTextures(const std::string &path);
-
   /** @brief 全リソースを解放（シーン遷移用） */
   void Clear();
 
@@ -114,14 +83,7 @@ private:
   std::unordered_map<std::string, MeshHandle> m_meshCache;
 
   ResourcePool<graphics::Shader> m_shaderPool;
-  /** @brief シェーダーキャッシュの 1 件（登録時のパスを覚えて名前の取り違えを検出する） */
-  struct ShaderCacheEntry {
-    ShaderHandle handle;
-    std::wstring vsPath;
-    std::wstring psPath;
-    bool warnedPathMismatch = false;
-  };
-  std::unordered_map<std::string, ShaderCacheEntry> m_shaderCache;
+  std::unordered_map<std::string, ShaderHandle> m_shaderCache;
 
   ResourcePool<audio::AudioClip> m_audioPool;
   std::unordered_map<std::string, AudioHandle> m_audioCache;

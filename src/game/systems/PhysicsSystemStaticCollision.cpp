@@ -4,7 +4,6 @@
 */
 
 #include "PhysicsSystemInternals.h"
-#include "CollisionDebugInfo.h"
 #include "../../core/Logger.h"
 
 namespace game::systems {
@@ -13,7 +12,7 @@ using namespace DirectX;
 using namespace game::components;
 
 void ResolveStaticCollisions(PhysicsUpdateContext &frame) {
-  const PhysicsBodies &bodies = frame.bodies;
+  auto &ctx = frame.gameContext;
   const float subDt = frame.subDt;
   const StaticBodySpatialGrid &staticBodyGrid = frame.staticBodyGrid;
   auto &dynamicBodies = frame.dynamicBodies;
@@ -36,9 +35,9 @@ void ResolveStaticCollisions(PhysicsUpdateContext &frame) {
       staticBodyGrid.Query(queryX, queryZ, queryRadius,
                            [&](ecs::Entity otherEntity) {
          ++perfStats.staticCandidates;
-         auto *otherT = bodies.Get<Transform>(otherEntity);
-         auto *otherRb = bodies.Get<RigidBody>(otherEntity);
-         auto *otherC = bodies.Get<Collider>(otherEntity);
+         auto *otherT = ctx.world.Get<Transform>(otherEntity);
+         auto *otherRb = ctx.world.Get<RigidBody>(otherEntity);
+         auto *otherC = ctx.world.Get<Collider>(otherEntity);
          if (!otherT || !otherRb || !otherRb->isStatic || !otherC ||
              otherC->type != ColliderType::Box) {
            return;
@@ -53,18 +52,13 @@ void ResolveStaticCollisions(PhysicsUpdateContext &frame) {
          ++perfStats.staticChecks;
          if (CheckSphereOBB(dyn.t->position, dyn.c->radius, otherT->position,
                             scaledSize, otherT->rotation, normal, depth)) {
-           XMFLOAT3 normalValue;
-           XMStoreFloat3(&normalValue, normal);
-           const CollisionEvent collision = MakeSphereCollisionEvent(
-               dyn.entity, otherEntity, dyn.t->position, dyn.c->radius,
-               normalValue, depth);
            // ホールはトリガーのみ
-           if (frame.holes.Contains(otherEntity)) {
-             events->events.push_back(collision);
+           if (ctx.world.Has<GolfHole>(otherEntity)) {
+             events->events.push_back({dyn.entity, otherEntity});
              return;
            }
 
-           events->events.push_back(collision);
+           events->events.push_back({dyn.entity, otherEntity});
 
           // 押し出し
           XMVECTOR pos = XMLoadFloat3(&dyn.t->position);

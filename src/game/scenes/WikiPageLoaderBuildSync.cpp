@@ -6,6 +6,7 @@
 #include "../../graphics/GraphicsDevice.h"
 #include "WikiPageLoader.h"
 #include "HtmlCourseSizing.h"
+#include "HtmlHoleSpacing.h"
 #include "../../core/GameContext.h"
 #include "../../core/Logger.h"
 #include "../../core/StringUtils.h"
@@ -20,7 +21,6 @@
 #include "../systems/PostProcessSystem.h"
 #include "../systems/ParticleSystem.h"
 #include "../utils/GameplayPhysicsConstants.h"
-#include "../utils/ArticleWind.h"
 #include "../utils/ParRules.h"
 #include <algorithm>
 #include <cmath>
@@ -176,6 +176,10 @@ PageLoadResult WikiPageLoader::BuildPageSync(
                                                      state->targetPage);
     }
 
+    if (m_wikiTexture->layoutWidth > 0)
+        m_buildGameplayLinks = SelectSpacedHtmlLinks(m_wikiTexture->links,
+            static_cast<float>(m_wikiTexture->width),static_cast<float>(m_wikiTexture->height),fieldWidth,fieldDepth);
+
     // 記事のテーマに応じたスカイボックスを適用します。
     auto* skyboxComp = ctx.world.Get<components::Skybox>(skyboxEntity);
     if (skyboxComp && m_skyboxGenerator) {
@@ -196,7 +200,9 @@ PageLoadResult WikiPageLoader::BuildPageSync(
 
             // 環境プリセット適用
             auto preset = game::components::GetEnvironmentPreset(theme);
-              ctx.postProcess.UpdateFromEnvironment(preset, ctx.frame.time);
+            if (ctx.postProcess) {
+                ctx.postProcess->UpdateFromEnvironment(preset, ctx.time);
+            }
             auto particleConfig =
                 game::systems::GetParticleConfig(preset.particlePreset);
             // 注: ParticleSystem は WikiGolfScene 側のメンバを使用するため
@@ -239,18 +245,32 @@ PageLoadResult WikiPageLoader::BuildPageSync(
         if (!m_buildGameplayLinks.empty()) {
             terrainTexture.links = m_buildGameplayLinks;
         }
-        m_terrainSystem->BuildField(ctx.world, ctx.resource, pageName, terrainTexture,
+        m_terrainSystem->BuildField(ctx, pageName, terrainTexture,
                                     fieldWidth, fieldDepth, pageCategories);
         LOG_INFO("WikiPageLoader", "BuildPageSync terrain built elapsed={}ms",
                  ElapsedMs(terrainStartedAt));
     }
 
-    // ボールをティーグラウンド位置に再配置し、スタートティーピンで固定します。
-    PlaceBallAtStartTee(ctx, ballEntity, -fieldDepth * 0.4f, minimapController,
-                        m_fieldWidth, m_fieldDepth);
-    if (auto* ballT = ctx.world.Get<Transform>(ballEntity)) {
+    // ボールをティーグラウンド位置に再配置します。
+    auto* ballT  = ctx.world.Get<Transform>(ballEntity);
+    auto* ballRB = ctx.world.Get<RigidBody>(ballEntity);
+    if (ballT) {
+        float terrainHeight = 0.0f;
+        if (m_terrainSystem) {
+            terrainHeight =
+                m_terrainSystem->GetHeight(0.0f, -fieldDepth * 0.4f);
+        }
+        ballT->position = {
+            0.0f,
+            game::physics::ToVisualSurfaceHeight(terrainHeight) +
+                game::physics::kBallRadius,
+            -fieldDepth * 0.4f};
         LOG_DEBUG("WikiPageLoader", "Ball repositioned to ({}, {}, {})",
                   ballT->position.x, ballT->position.y, ballT->position.z);
+        if (ballRB) ballRB->velocity = {0.0f, 0.0f, 0.0f};
+        if (minimapController)
+            minimapController->SyncMapCenterToBall(
+                ctx, 0.0f, m_fieldWidth, m_fieldDepth, true);
     }
 
     const auto holesStartedAt = std::chrono::steady_clock::now();
@@ -260,18 +280,20 @@ PageLoadResult WikiPageLoader::BuildPageSync(
 
     // 風向および風速を決定します。
     {
-        const auto wind = game::utils::ComputeArticleWind(
-            articleText.length(),
-            state->isDailyChallenge ? state->dailySeed : 0u, pageName);
-        state->windSpeed     = wind.speed;
-        state->windDirection = {wind.directionX, wind.directionY};
+        float windSpeed = 0.0f;
+        if (articleText.length() > 2000)
+            windSpeed = 3.0f + (float)(rand() % 20) / 10.0f;
+        else if (articleText.length() > 500)
+            windSpeed = 1.0f + (float)(rand() % 20) / 10.0f;
+
+        float windAngle    = (float)(rand() % 360) * 3.14159f / 180.0f;
+        state->windSpeed   = windSpeed;
+        state->windDirection = {cosf(windAngle), sinf(windAngle)};
     }
 
     // 現在のページ履歴を保存します。
     state->currentPage = pageName;
     state->pathHistory.push_back(pageName);
-    state->visitedRoute.push_back({pageName, state->returningToPreviousPage});
-    state->returningToPreviousPage = false;
 
     // 規定打数となるParを算出します。
     {
@@ -294,7 +316,7 @@ PageLoadResult WikiPageLoader::BuildPageSync(
         result.calculatedPar = calculatedPar;
     }
 
-    CaptureCourseIntroductionData(pageName, *state);
+    CaptureCourseIntroductionData(pageName, articleText, *state);
 
     result.fieldWidth = fieldWidth;
     result.fieldDepth = fieldDepth;
