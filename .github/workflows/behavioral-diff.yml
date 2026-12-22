@@ -22,7 +22,7 @@ jobs:
           persist-credentials: false
           lfs: false
 
-      - uses: aptmara/behavioral-diff@b916bb55b63870efcc15357449eb0d8f6802887a
+      - uses: aptmara/behavioral-diff@8860c12446e3500dd2645b8e1f4b4705845e9bf5
         with:
           targets: DX_GAME
           ignore-defines: WIKIGOLF_BUILD_COMMIT

@@ -21,4 +21,4 @@ jobs:
     timeout-minutes: 5
     steps:
       # PR のコードは checkout しない
-      - uses: aptmara/behavioral-diff/comment@b916bb55b63870efcc15357449eb0d8f6802887a
+      - uses: aptmara/behavioral-diff/comment@8860c12446e3500dd2645b8e1f4b4705845e9bf5
