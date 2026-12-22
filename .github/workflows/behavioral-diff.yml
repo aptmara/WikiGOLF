@@ -1,0 +1,28 @@
+name: Behavioral Diff
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+# 同じ PR の古い実行は止める
+concurrency:
+  group: behavioral-diff-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  behavioral-diff:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          lfs: false
+
+      - uses: aptmara/behavioral-diff@8f560c93ff3ecbe994e1abb0326b1ac1c39809d4
+        with:
+          targets: DX_GAME
+          ignore-defines: WIKIGOLF_BUILD_COMMIT
