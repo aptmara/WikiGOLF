@@ -1,0 +1,16 @@
+name: Behavioral Diff
+on: pull_request
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: write
+
+jobs:
+  behavioral-diff:
+    uses: aptmara/behavioral-diff/.github/workflows/pr.yml@0efd4259867d8cb2a6b542614f818a88eb610d41
+    with:
+      targets: DX_GAME
+      ignore-defines: WIKIGOLF_BUILD_COMMIT
+      # 最後の定義は、assimp のヘッダーを解析するときだけ要る。ほかは CMake の既定値
+      cmake-args: -DCMAKE_CXX_FLAGS=-DWIN32 -D_WINDOWS -EHsc -DAI_CONFIG_CHECK_IDENTITY_MATRIX_EPSILON_DEFAULT=10e-3f

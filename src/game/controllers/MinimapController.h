@@ -97,7 +97,10 @@ public:
   void ProcessInput(core::GameContext &ctx, int mouseX, int mouseY,
                     float fieldWidth, float fieldDepth,
                     ecs::Entity skyboxEntity,
-                    const InputPermissions& permissions = {});
+                    const InputPermissions &permissions);
+  void ProcessInput(core::GameContext &ctx, int mouseX, int mouseY,
+                    float fieldWidth, float fieldDepth,
+                    ecs::Entity skyboxEntity) { return ProcessInput(ctx, mouseX, mouseY, fieldWidth, fieldDepth, skyboxEntity, InputPermissions{}); }
 
   /** @brief ポインターが旗表示トグル上にあるかを返します。*/
   bool IsPointerOverFlagFilters(int mouseX, int mouseY) const;
