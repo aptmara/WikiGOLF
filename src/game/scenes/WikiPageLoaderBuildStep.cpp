@@ -18,6 +18,7 @@
 #include "../components/WikiComponents.h"
 #include "../controllers/MinimapController.h"
 #include "../utils/ArticleWind.h"
+#include "../utils/PageHistoryUtils.h"
 #include "../utils/GameplayPhysicsConstants.h"
 #include <algorithm>
 #include <chrono>
@@ -522,10 +523,9 @@ bool WikiPageLoader::StepBuildPage(core::GameContext& ctx)
         state->windDirection = {wind.directionX, wind.directionY};
 
         state->currentPage = m_buildData.pageName;
-        state->pathHistory.push_back(m_buildData.pageName);
-        state->visitedRoute.push_back(
-            {m_buildData.pageName, state->returningToPreviousPage});
-        state->returningToPreviousPage = false;
+        state->totalShotCount += game::utils::RecordPageArrival(
+            state->pathHistory, state->visitedRoute, state->currentPage,
+            state->pendingReturnPenalty, m_buildData.restoringPreviousPage);
 
         /**
          * @brief 99%付近で描画スレッドを止めないため、Parは即時計算可能な値だけで決定します。

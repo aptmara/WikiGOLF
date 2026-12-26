@@ -406,7 +406,9 @@ ArticleTransitionController::UpdateResult ArticleTransitionController::Update(
                             m_loadTask = std::async(
                                 std::launch::async,
                                 [pageLoaderPtr, page, progress = m_loadProgress]() {
-                                    return pageLoaderPtr->FetchPageDataAsync(page, progress);
+                                    auto data = pageLoaderPtr->FetchPageDataAsync(page, progress);
+                                    data.restoringPreviousPage = true;
+                                    return data;
                                 });
                             m_loadCompleted = false; // 再度ロード待ちにする
                         }

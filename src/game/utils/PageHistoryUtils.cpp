@@ -26,4 +26,21 @@ ConsumePreviousPage(std::vector<std::string>& pathHistory) {
   return previousPage;
 }
 
+int RecordPageArrival(std::vector<std::string>& history,
+                      std::vector<ArticleVisit>& route, const std::string& page,
+                      std::optional<int>& pendingReturnPenalty, bool restoring) {
+  const auto penalty = pendingReturnPenalty;
+  pendingReturnPenalty.reset();
+  // 初回ロードの再試行だけは、まだ開始記事が記録されていない。
+  if (restoring && !history.empty()) {
+    return 0;
+  }
+  if (penalty) {
+    ConsumePreviousPage(history);
+  }
+  history.push_back(page);
+  route.push_back({page, penalty.has_value()});
+  return penalty.value_or(0);
+}
+
 } // namespace game::utils

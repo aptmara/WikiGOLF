@@ -27,7 +27,6 @@
 #include "../utils/GameplayPhysicsConstants.h"
 #include "../utils/FlagFadeRules.h"
 #include "../utils/OcclusionFadeRules.h"
-#include "../utils/PageHistoryUtils.h"
 #include "../utils/ProceduralFlag.h"
 #include "../utils/ReturnPenaltyRules.h"
 #include "../utils/TrajectorySimulation.h"
@@ -490,19 +489,12 @@ bool WikiGolfScene::ReturnToPreviousPage(core::GameContext &ctx) {
   }
 
   // 罰打は遷移前(いまの記事の経路評価が残っているうち)に決める。
-  const int penalty = GetReturnToPreviousPagePenalty();
-
-  const auto previousPage =
-      game::utils::ConsumePreviousPage(state->pathHistory);
-  if (!previousPage.has_value()) {
-    return false;
-  }
-
-  state->totalShotCount += penalty;
-  LOG_INFO("WikiGolf", "Returning to previous page: {} penalty={} total={}",
-           previousPage.value(), penalty, state->totalShotCount);
-  state->returningToPreviousPage = true;
-  TransitionToPage(ctx, previousPage.value());
+  const auto& history = state->pathHistory;
+  const std::string previousPage = history[history.size() - 2];
+  state->pendingReturnPenalty = GetReturnToPreviousPagePenalty();
+  LOG_INFO("WikiGolf", "Returning to previous page: {} pending penalty={}",
+           previousPage, *state->pendingReturnPenalty);
+  TransitionToPage(ctx, previousPage);
   return true;
 }
 

@@ -4,6 +4,7 @@
  * @brief WikiGolf のページ履歴操作ユーティリティです。
 */
 
+#include "ArticleRoute.h"
 #include <optional>
 #include <string>
 #include <vector>
@@ -23,5 +24,10 @@ int CompletePageHistory(std::vector<std::string>& pathHistory,
  */
 std::optional<std::string>
 ConsumePreviousPage(std::vector<std::string>& pathHistory);
+
+/** @brief 記事の構築後に履歴を確定し、通算打数に加える戻り罰打を返します。 */
+int RecordPageArrival(std::vector<std::string>& history,
+                      std::vector<ArticleVisit>& route, const std::string& page,
+                      std::optional<int>& pendingReturnPenalty, bool restoring);
 
 } // namespace game::utils

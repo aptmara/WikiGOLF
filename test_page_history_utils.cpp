@@ -82,5 +82,29 @@ int main() {
     assert(hops == 2 && game::systems::ShouldUnlockShortestPath(hops, 2));
   }
 
+  {
+    std::vector<std::string> history;
+    std::vector<game::utils::ArticleVisit> route;
+    std::optional<int> pending;
+    const auto arrive = [&](const std::string& page, bool restoring) {
+      return game::utils::RecordPageArrival(history, route, page, pending, restoring);
+    };
+    assert(arrive("A", true) == 0); // 初回取得失敗後の再試行
+    assert(arrive("B", false) == 0);
+    assert(arrive("B", true) == 0); // C の取得に失敗し B に復帰
+    pending = 1;
+    assert(arrive("B", true) == 0); // 戻り先 A も取得失敗
+    assert(!pending && (history == std::vector<std::string>{"A", "B"}));
+    assert(route.size() == 2 && !route.back().returned);
+    pending = 1;
+    assert(arrive("A", false) == 1);
+    assert(!pending && history.size() == 1 && history.front() == "A");
+    assert(route.size() == 3 && route.back().returned);
+    assert(arrive("B", false) == 0);
+    pending = 0;
+    assert(arrive("A", false) == 0);
+    assert(history.size() == 1 && route.back().returned && !pending);
+  }
+
   return 0;
 }
