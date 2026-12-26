@@ -7,6 +7,14 @@
 
 namespace game::utils {
 
+int CompletePageHistory(std::vector<std::string>& pathHistory,
+                        const std::string& goal) {
+  if (pathHistory.empty() || pathHistory.back() != goal) {
+    pathHistory.push_back(goal);
+  }
+  return static_cast<int>(pathHistory.size() - 1);
+}
+
 std::optional<std::string>
 ConsumePreviousPage(std::vector<std::string>& pathHistory) {
   if (pathHistory.size() < 2) {

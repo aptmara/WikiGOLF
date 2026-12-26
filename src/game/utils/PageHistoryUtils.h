@@ -10,6 +10,10 @@
 
 namespace game::utils {
 
+/** @brief ゴール記事を一度だけ記録し、リザルトと同じリンク数を返します。 */
+int CompletePageHistory(std::vector<std::string>& pathHistory,
+                        const std::string& goal);
+
 /**
  * @brief 1 つ前のページへ戻るために履歴を巻き戻します。
  * @param pathHistory 訪問ページ履歴です。

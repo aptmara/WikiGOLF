@@ -267,14 +267,8 @@ bool WikiGolfScene::CheckCupIn(core::GameContext &ctx) {
 
         const int clearTimeMs =
             static_cast<int>(state->elapsedTimeSeconds * 1000.0f + 0.5f);
-        const int hopCount =
-            std::max(0, static_cast<int>(state->pathHistory.size()) - 1);
-
-        // ゴール記事はロードせず終了するため、ここで到達を記録する。
-        if (state->pathHistory.empty() ||
-            state->pathHistory.back() != state->targetPage) {
-          state->pathHistory.push_back(state->targetPage);
-        }
+        const int hopCount = game::utils::CompletePageHistory(
+            state->pathHistory, state->targetPage);
         game::utils::CompleteArticleRoute(state->visitedRoute, state->targetPage);
 
         // ResultSceneへ遷移
