@@ -364,6 +364,16 @@ void TestDenseFrontier(const std::string &path) {
   CHECK(parallel->hops[leaf] == 3 && parallel->next[leaf] == leaf - 1);
 }
 
+// 未取得のデータだけを飛ばす。破損や読み取りエラーは通常の検証で失敗させる。
+bool ShouldSkipRealData(const std::string &path) {
+  std::error_code ec;
+  if (!std::filesystem::exists(path, ec)) return !ec;
+  std::ifstream file(path);
+  char line[64]{};
+  return file.getline(line, sizeof(line)) &&
+         std::string(line) == "version https://git-lfs.github.com/spec/v1";
+}
+
 void TestBrokenFiles(const std::string &path, const std::string &content) {
   std::string error;
   CHECK(WikiLinkGraph::Load(path + ".missing", &error) == nullptr);
@@ -379,6 +389,10 @@ void TestBrokenFiles(const std::string &path, const std::string &content) {
       .write(wrongVersion.data(), static_cast<std::streamsize>(wrongVersion.size()));
   CHECK(WikiLinkGraph::Load(path, &error) == nullptr);
   WikiShortestPath sp;
+  CHECK(ShouldSkipRealData(path + ".missing"));
+  CHECK(!ShouldSkipRealData(path)); // 壊れたグラフ
+  std::ofstream(path + ".pointer") << "version https://git-lfs.github.com/spec/v1\n";
+  CHECK(ShouldSkipRealData(path + ".pointer"));
   CHECK(!sp.Initialize(path + ".missing"));
   CHECK(!sp.IsAvailable());
   CHECK(!sp.FindShortestPath("A", 104).success);
@@ -395,11 +409,6 @@ void TestRealData(const std::string &path) {
   const auto ms = [](Clock::time_point since) {
     return std::chrono::duration<double, std::milli>(Clock::now() - since).count();
   };
-  std::error_code ec;
-  if (std::filesystem::file_size(path, ec) < (1u << 20)) {
-    std::printf("SKIP real data: %s が無い（または LFS のポインタのみ）\n", path.c_str());
-    return;
-  }
   auto started = Clock::now();
   WikiShortestPath sp;
   CHECK(sp.Initialize(path));
@@ -460,6 +469,10 @@ void TestRealData(const std::string &path) {
 
 int main(int argc, char **argv) {
   if (argc > 1) {
+    if (ShouldSkipRealData(argv[1])) {
+      std::printf("SKIP real data: %s が無い（または LFS のポインタのみ）\n", argv[1]);
+      return 77; // CTest の SKIP_RETURN_CODE
+    }
     TestRealData(argv[1]);
     if (g_failures == 0) {
       std::printf("test_wiki_link_graph (real data): all passed\n");

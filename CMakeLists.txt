@@ -1236,6 +1236,7 @@ add_test(NAME wiki_link_graph COMMAND test_wiki_link_graph)
 add_test(NAME wiki_link_graph_real_data
          COMMAND test_wiki_link_graph Assets/data/jawiki.linkgraph
          WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+set_tests_properties(wiki_link_graph_real_data PROPERTIES SKIP_RETURN_CODE 77)
 
 add_executable(test_display_settings_rules
     test_display_settings_rules.cpp
