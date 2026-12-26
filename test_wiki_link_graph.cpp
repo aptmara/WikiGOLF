@@ -334,6 +334,36 @@ void TestParallelBfsMatchesSerial(const std::string &path) {
   }
 }
 
+void TestDenseFrontier(const std::string &path) {
+  constexpr std::uint32_t width = 4096;
+  constexpr std::uint32_t leaf = 2 * width + 1;
+  GraphSpec spec;
+  spec.incoming.resize(leaf + 1);
+  for (std::uint32_t u = 0; u <= leaf; ++u) {
+    spec.wikiIds.push_back(u + 1);
+    spec.titles.push_back({"Node" + std::to_string(u), u, false});
+  }
+  for (std::uint32_t u = 1; u <= width; ++u) {
+    spec.incoming[0].push_back(u);
+    spec.incoming[u].push_back(leaf - u);
+  }
+  spec.incoming[leaf - 1].push_back(leaf);
+  WriteGraph(spec, path);
+  auto graph = WikiLinkGraph::Load(path);
+  CHECK(graph != nullptr);
+  if (!graph) return;
+
+  std::vector<std::uint8_t> blocked(leaf + 1);
+  blocked[width + 1] = 1;
+  const auto serial = graph->ComputeDistances(0, blocked, 1);
+  const auto parallel = graph->ComputeDistances(0, blocked, 4);
+  CHECK(parallel->hops == serial->hops);
+  CHECK(parallel->next == serial->next);
+  CHECK(parallel->reached == leaf);
+  CHECK(parallel->hops[width + 1] == WikiLinkGraph::kUnreachable);
+  CHECK(parallel->hops[leaf] == 3 && parallel->next[leaf] == leaf - 1);
+}
+
 void TestBrokenFiles(const std::string &path, const std::string &content) {
   std::string error;
   CHECK(WikiLinkGraph::Load(path + ".missing", &error) == nullptr);
@@ -447,6 +477,7 @@ int main(int argc, char **argv) {
   TestGraphReload(small);
   TestParallelBfsMatchesSerial((dir / "random.linkgraph").string());
   TestBrokenFiles((dir / "broken.linkgraph").string(), content);
+  TestDenseFrontier((dir / "dense.linkgraph").string());
   std::filesystem::remove_all(dir);
   if (g_failures == 0) {
     std::printf("test_wiki_link_graph: all passed\n");
