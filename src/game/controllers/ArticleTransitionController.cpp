@@ -389,6 +389,11 @@ ArticleTransitionController::UpdateResult ArticleTransitionController::Update(
                     bool hasError = !asyncData.hasData || asyncData.allLinks.empty() || asyncData.articleText.empty();
 
                     if (hasError) {
+                        // 復帰先も取得できないときは、同じ記事の再取得を繰り返さない。
+                        if (asyncData.restoringPreviousPage) {
+                            LOG_WARN("Transition", "Failed to restore '{}'. Returning to title.", m_previousPage);
+                            return {.returnToTitle = true};
+                        }
                         LOG_WARN("Transition", "Failed to transition to '{}': No links or load error. Returning to '{}'", m_targetPage, m_previousPage);
                         m_hasError = true;
                         m_errorTimer = 0.0f;

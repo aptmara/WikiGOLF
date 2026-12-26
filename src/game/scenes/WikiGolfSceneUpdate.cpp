@@ -203,6 +203,11 @@ bool WikiGolfScene::UpdateTransitionPhase(core::GameContext &ctx, float dt) {
   const auto transition = m_transitionController->Update(
       ctx.input, ctx.graphics, ctx.resource, &ctx.textRenderer, ctx.world, dt,
       build);
+  if (transition.returnToTitle) {
+    ctx.sceneSwitch.ChangeScene(std::make_unique<TitleScene>(
+        L"記事を読み込めませんでした。\n接続を確認して再度お試しください。"));
+    return true;
+  }
   if (transition.freeCursor) {
     ctx.input.SetMouseCursorVisible(true);
     ctx.input.SetMouseCursorLocked(false);
