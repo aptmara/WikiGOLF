@@ -272,6 +272,23 @@ void TestShortestPath(const std::string &path) {
   WikiShortestPath::ClearProcessCaches();
 }
 
+void TestGraphReload(const std::string &path) {
+  {
+    WikiShortestPath sp;
+    CHECK(sp.Initialize(path));
+    CHECK(sp.FindShortestPath("A", 104, 4, false).degrees == 2);
+  }
+  WikiLinkGraph::ReleaseShared();
+  auto spec = SmallGraph();
+  spec.incoming[4] = {0};
+  WriteGraph(spec, path);
+  WikiShortestPath sp;
+  CHECK(sp.Initialize(path));
+  const auto r = sp.FindShortestPath("A", 104, 4, false);
+  CHECK(r.success && r.degrees == 1);
+  WikiShortestPath::ClearProcessCaches();
+}
+
 void TestParallelBfsMatchesSerial(const std::string &path) {
   // 並列化の閾値（フロンティア2048件）を超える大きさのランダムグラフ
   constexpr std::uint32_t n = 30000;
@@ -427,6 +444,7 @@ int main(int argc, char **argv) {
   const std::string content = WriteGraph(SmallGraph(), small);
   TestGraphBasics(small);
   TestShortestPath(small);
+  TestGraphReload(small);
   TestParallelBfsMatchesSerial((dir / "random.linkgraph").string());
   TestBrokenFiles((dir / "broken.linkgraph").string(), content);
   std::filesystem::remove_all(dir);
