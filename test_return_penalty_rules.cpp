@@ -7,6 +7,12 @@
 int main() {
   using namespace game::utils;
 
+  // A → B で OB の停止確定前に戻ると、A の次の正常な着地が OB になっていた。
+  assert(!CanReturnWithHistory(2, true));
+  assert(CanReturnWithHistory(2, false));
+  assert(!CanReturnWithHistory(1, false));
+  assert(!CanReturnWithHistory(0, false));
+
   // ゴールへ届くリンクが見つかっていれば、評価の途中でも「ある」
   assert(ResolveRouteToTargetStatus(2, false) == RouteToTargetStatus::Exists);
   assert(ResolveRouteToTargetStatus(0, true) == RouteToTargetStatus::Exists);

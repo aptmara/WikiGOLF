@@ -29,6 +29,7 @@
 #include "../utils/OcclusionFadeRules.h"
 #include "../utils/PageHistoryUtils.h"
 #include "../utils/ProceduralFlag.h"
+#include "../utils/ReturnPenaltyRules.h"
 #include "../utils/TrajectorySimulation.h"
 #include "PauseScene.h"
 #include "../systems/GrassFieldRenderer.h"
@@ -413,6 +414,7 @@ void WikiGolfScene::TransitionToPage(core::GameContext &ctx,
 
   state->moveCount++;
   state->shotCount = 0;
+  state->isOB = false;
   state->canShoot = true;
   m_tutorialCupInFired = false;
   m_pendingLaunchTimer = -1.0f;
@@ -473,7 +475,8 @@ bool WikiGolfScene::CanReturnToPreviousPage(core::GameContext &ctx) const {
   }
 
   const auto* state = ctx.world.GetGlobal<GolfGameState>();
-  return state && state->pathHistory.size() >= 2;
+  return state && game::utils::CanReturnWithHistory(state->pathHistory.size(),
+                                                    state->isOB);
 }
 
 bool WikiGolfScene::ReturnToPreviousPage(core::GameContext &ctx) {
