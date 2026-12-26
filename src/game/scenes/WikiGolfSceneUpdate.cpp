@@ -34,6 +34,7 @@
 #include "../utils/BallStopRules.h"
 #include "../utils/GameplayPhysicsConstants.h"
 #include "../utils/JudgeFeedback.h"
+#include "../utils/PauseRules.h"
 #include "../utils/ProceduralFlag.h"
 #include "../utils/TrajectorySimulation.h"
 #include "../utils/UIConstants.h"
@@ -202,6 +203,11 @@ bool WikiGolfScene::UpdateTransitionPhase(core::GameContext &ctx, float dt) {
   const auto transition = m_transitionController->Update(
       ctx.input, ctx.graphics, ctx.resource, &ctx.textRenderer, ctx.world, dt,
       build);
+  if (transition.returnToTitle) {
+    ctx.sceneSwitch.ChangeScene(std::make_unique<TitleScene>(
+        L"コースを読み込めませんでした。\n時間をおいて再度お試しください。"));
+    return true;
+  }
   if (transition.freeCursor) {
     ctx.input.SetMouseCursorVisible(true);
     ctx.input.SetMouseCursorLocked(false);
@@ -298,12 +304,9 @@ void WikiGolfScene::UpdateTutorialConnectionCheck(core::GameContext &ctx) {
       LOG_WARN("WikiGolf",
                "Wikipedia connection test failed after tutorial.");
     }
-    auto loadingScene = std::make_unique<LoadingScene>(
-        []() {
-          return std::make_unique<TitleScene>(
-              title_scene_detail::kConnectionFailedMessage);
-        });
-    ctx.sceneSwitch.ChangeScene(std::move(loadingScene));
+    // LoadingScene は通常プレイ用の通信も始めるため、失敗時は直接案内に戻る。
+    ctx.sceneSwitch.ChangeScene(std::make_unique<TitleScene>(
+        title_scene_detail::kConnectionFailedMessage));
   }
 }
 
@@ -482,15 +485,14 @@ void WikiGolfScene::UpdateMapView(core::GameContext &ctx, float dt,
 bool WikiGolfScene::HandlePauseAndBackKeys(core::GameContext &ctx,
                                            const TutorialFrameState &tutorial,
                                            const MapViewFrame &view) {
-  const bool escapeHandledByMapView =
-      view.wasMapView && ctx.input.GetKeyDown(VK_ESCAPE);
   // チュートリアル中も、終わって接続を確かめている間を除けば Esc でポーズを
   // 開ける（ポーズの「タイトルへ戻る」で、途中でやめられるようにする）。
   const bool pauseAllowed =
       m_isTutorial ? (m_tutorialOverlay && !m_tutorialOverlay->IsDone())
                    : !tutorial.inputLocked;
-  if (pauseAllowed && !escapeHandledByMapView &&
-      ctx.input.GetKeyDown(VK_ESCAPE)) {
+  if (ctx.input.GetKeyDown(VK_ESCAPE) &&
+      game::utils::ShouldPauseOnEscape(pauseAllowed, view.wasMapView,
+                                       view.isMapView)) {
     OpenPauseScene(ctx);
     return true;
   }

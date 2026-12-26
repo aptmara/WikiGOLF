@@ -29,6 +29,7 @@ struct PageDataAsyncResult {
     std::vector<std::string> pageCategories;
     std::vector<graphics::PendingWikiImage> pendingImages;
     bool hasData = false;
+    bool restoringPreviousPage = false; ///< 取得失敗で遷移元を再構築する場合のみ true
 };
 
 /** @brief 取得の進み具合（0〜1）を別スレッドから読むための共有値です。*/

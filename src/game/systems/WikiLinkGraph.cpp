@@ -584,11 +584,20 @@ WikiLinkGraph::ComputeDistances(std::uint32_t target,
         total += locals[t].size();
       }
       nextFrontier.reserve(total);
-      for (unsigned t = 0; t < workers; ++t) {
-        nextFrontier.insert(nextFrontier.end(), locals[t].begin(), locals[t].end());
+      // この段で初めて到達した記事だけが level8 を持つ。密な段では全件走査で昇順に集める。
+      constexpr std::size_t kDenseFrontierDivisor = 16;
+      if (total > n / kDenseFrontierDivisor) {
+        for (std::uint32_t u = 0; u < n; ++u) {
+          if (hops[u] == level8) {
+            nextFrontier.push_back(u);
+          }
+        }
+      } else {
+        for (unsigned t = 0; t < workers; ++t) {
+          nextFrontier.insert(nextFrontier.end(), locals[t].begin(), locals[t].end());
+        }
+        std::sort(nextFrontier.begin(), nextFrontier.end());
       }
-      // 記事番号順に並べると、次の段で一覧を読む位置が順に進んで速い
-      std::sort(nextFrontier.begin(), nextFrontier.end());
     }
     reached += nextFrontier.size();
     frontier.swap(nextFrontier);

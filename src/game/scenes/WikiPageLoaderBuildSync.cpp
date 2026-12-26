@@ -21,6 +21,7 @@
 #include "../systems/ParticleSystem.h"
 #include "../utils/GameplayPhysicsConstants.h"
 #include "../utils/ArticleWind.h"
+#include "../utils/PageHistoryUtils.h"
 #include "../utils/ParRules.h"
 #include <algorithm>
 #include <cmath>
@@ -269,9 +270,9 @@ PageLoadResult WikiPageLoader::BuildPageSync(
 
     // 現在のページ履歴を保存します。
     state->currentPage = pageName;
-    state->pathHistory.push_back(pageName);
-    state->visitedRoute.push_back({pageName, state->returningToPreviousPage});
-    state->returningToPreviousPage = false;
+    state->totalShotCount += game::utils::RecordPageArrival(
+        state->pathHistory, state->visitedRoute, state->currentPage,
+        state->pendingReturnPenalty, asyncData.restoringPreviousPage);
 
     // 規定打数となるParを算出します。
     {

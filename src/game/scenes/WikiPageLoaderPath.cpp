@@ -36,17 +36,19 @@ void WikiPageLoader::ApplyPathEvaluationResults(
             return false;
         };
 
-        for (auto& candidate : m_buildHoleCandidates) {
-            if (applyResult(candidate)) {
-                break;
+        auto update = [&](std::vector<HolePlacementCandidate>& candidates) {
+            const auto index = evaluated.originalIndex;
+            if (index < candidates.size() && applyResult(candidates[index])) {
+                return;
             }
-        }
-
-        for (auto& candidate : m_buildMapHoleCandidates) {
-            if (applyResult(candidate)) {
-                break;
+            for (auto& candidate : candidates) {
+                if (applyResult(candidate)) {
+                    return;
+                }
             }
-        }
+        };
+        update(m_buildHoleCandidates);
+        update(m_buildMapHoleCandidates);
     }
 }
 
