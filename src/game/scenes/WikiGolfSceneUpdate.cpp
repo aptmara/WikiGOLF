@@ -299,12 +299,9 @@ void WikiGolfScene::UpdateTutorialConnectionCheck(core::GameContext &ctx) {
       LOG_WARN("WikiGolf",
                "Wikipedia connection test failed after tutorial.");
     }
-    auto loadingScene = std::make_unique<LoadingScene>(
-        []() {
-          return std::make_unique<TitleScene>(
-              title_scene_detail::kConnectionFailedMessage);
-        });
-    ctx.sceneSwitch.ChangeScene(std::move(loadingScene));
+    // LoadingScene は通常プレイ用の通信も始めるため、失敗時は直接案内に戻る。
+    ctx.sceneSwitch.ChangeScene(std::make_unique<TitleScene>(
+        title_scene_detail::kConnectionFailedMessage));
   }
 }
 
