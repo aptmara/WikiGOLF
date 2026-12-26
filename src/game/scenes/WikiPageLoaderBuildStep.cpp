@@ -548,6 +548,7 @@ bool WikiPageLoader::StepBuildPage(core::GameContext& ctx)
                  m_buildFieldWidth, m_buildFieldDepth,
                  m_buildHoleCandidates.size(), m_buildMapHoleCandidates.size(),
                  state->par);
+        m_buildResult.success = true;
         m_buildProgress = 1.0f;
         m_buildStep = BuildStep::None;
         LogBuildStepTransition();

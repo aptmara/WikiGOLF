@@ -469,6 +469,11 @@ ArticleTransitionController::UpdateResult ArticleTransitionController::Update(
                              stepElapsed.count(), m_pageLoader->GetBuildProgress());
                 }
                 if (done) {
+                    // 構築失敗も処理終了を返す。旧ホールは削除済みなのでプレイには戻せない。
+                    if (!m_pageLoader->DidBuildSucceed()) {
+                        LOG_WARN("Transition", "Course build failed for '{}'. Returning to title.", m_targetPage);
+                        return {.returnToTitle = true};
+                    }
                     LOG_INFO("Transition",
                              "Incremental build complete page='{}' elapsed={}ms "
                              "total={}ms",

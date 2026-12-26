@@ -205,7 +205,7 @@ bool WikiGolfScene::UpdateTransitionPhase(core::GameContext &ctx, float dt) {
       build);
   if (transition.returnToTitle) {
     ctx.sceneSwitch.ChangeScene(std::make_unique<TitleScene>(
-        L"記事を読み込めませんでした。\n接続を確認して再度お試しください。"));
+        L"コースを読み込めませんでした。\n時間をおいて再度お試しください。"));
     return true;
   }
   if (transition.freeCursor) {

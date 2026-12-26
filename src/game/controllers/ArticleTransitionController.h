@@ -61,7 +61,7 @@ public:
     /** @brief Update の結果*/
     struct UpdateResult {
         bool finished = false;   ///< トランジションが完了した
-        bool returnToTitle = false; ///< 遷移元も取得できず、プレイに戻れない
+        bool returnToTitle = false; ///< 記事の復帰またはコース構築に失敗した
         bool freeCursor = false; ///< trueならマウスカーソルを表示して固定を解除する
     };
 
