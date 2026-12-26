@@ -1,3 +1,4 @@
+#include "src/game/utils/PauseRules.h"
 #include "src/game/utils/TutorialGuideRules.h"
 #include <cmath>
 #include <iostream>
@@ -14,6 +15,16 @@
 int main() {
   using game::controllers::TutorialStep;
   using namespace game::utils;
+
+  CHECK(ShouldPauseOnEscape(true, true, true),
+        "Esc pauses while the tutorial keeps the map open");
+  CHECK(!ShouldPauseOnEscape(true, true, false),
+        "Closing the map with Esc does not also pause");
+  CHECK(ShouldPauseOnEscape(true, false, false),
+        "A later Esc can pause after the map has closed");
+  CHECK(!ShouldPauseOnEscape(false, true, true) &&
+            !ShouldPauseOnEscape(false, false, false),
+        "A locked scene cannot pause with or without the map");
 
   constexpr std::size_t kTerrainCards = 5;
   constexpr std::size_t kFlagCards = 3;

@@ -34,6 +34,7 @@
 #include "../utils/BallStopRules.h"
 #include "../utils/GameplayPhysicsConstants.h"
 #include "../utils/JudgeFeedback.h"
+#include "../utils/PauseRules.h"
 #include "../utils/ProceduralFlag.h"
 #include "../utils/TrajectorySimulation.h"
 #include "../utils/UIConstants.h"
@@ -482,15 +483,14 @@ void WikiGolfScene::UpdateMapView(core::GameContext &ctx, float dt,
 bool WikiGolfScene::HandlePauseAndBackKeys(core::GameContext &ctx,
                                            const TutorialFrameState &tutorial,
                                            const MapViewFrame &view) {
-  const bool escapeHandledByMapView =
-      view.wasMapView && ctx.input.GetKeyDown(VK_ESCAPE);
   // チュートリアル中も、終わって接続を確かめている間を除けば Esc でポーズを
   // 開ける（ポーズの「タイトルへ戻る」で、途中でやめられるようにする）。
   const bool pauseAllowed =
       m_isTutorial ? (m_tutorialOverlay && !m_tutorialOverlay->IsDone())
                    : !tutorial.inputLocked;
-  if (pauseAllowed && !escapeHandledByMapView &&
-      ctx.input.GetKeyDown(VK_ESCAPE)) {
+  if (ctx.input.GetKeyDown(VK_ESCAPE) &&
+      game::utils::ShouldPauseOnEscape(pauseAllowed, view.wasMapView,
+                                       view.isMapView)) {
     OpenPauseScene(ctx);
     return true;
   }
