@@ -202,6 +202,9 @@ public:
     /** @brief 構築の進捗 (0.0 - 1.0)*/
     float GetBuildProgress() const { return m_buildProgress; }
 
+    /** @brief 段階構築の終了後に、コースが完成したかを返します。 */
+    bool DidBuildSucceed() const { return m_buildResult.success; }
+
     /**
      * @brief 事前ロードデータをセットする（キャッシュとして使用）
      * @param links   事前取得済みリンク一覧

@@ -327,14 +327,6 @@ bool WikiPageLoader::TryConsumePathEvaluation(core::GameContext& ctx,
     const auto partial = m_pathEvaluator.ConsumePartial();
     if (!partial.empty()) {
         ApplyPathEvaluationResults(partial);
-        for (const auto& resolved : partial) {
-            for (auto& candidate : m_buildHoleCandidates) {
-                if (candidate.originalIndex == resolved.originalIndex) {
-                    candidate.isPlayable = true;
-                    break;
-                }
-            }
-        }
         if (updateWorld) {
             ApplyPathEvaluationToWorld(ctx, partial);
             RefreshParFromPathEvaluation(ctx, false);

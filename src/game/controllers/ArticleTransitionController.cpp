@@ -389,6 +389,11 @@ ArticleTransitionController::UpdateResult ArticleTransitionController::Update(
                     bool hasError = !asyncData.hasData || asyncData.allLinks.empty() || asyncData.articleText.empty();
 
                     if (hasError) {
+                        // 復帰先も取得できないときは、同じ記事の再取得を繰り返さない。
+                        if (asyncData.restoringPreviousPage) {
+                            LOG_WARN("Transition", "Failed to restore '{}'. Returning to title.", m_previousPage);
+                            return {.returnToTitle = true};
+                        }
                         LOG_WARN("Transition", "Failed to transition to '{}': No links or load error. Returning to '{}'", m_targetPage, m_previousPage);
                         m_hasError = true;
                         m_errorTimer = 0.0f;
@@ -406,7 +411,9 @@ ArticleTransitionController::UpdateResult ArticleTransitionController::Update(
                             m_loadTask = std::async(
                                 std::launch::async,
                                 [pageLoaderPtr, page, progress = m_loadProgress]() {
-                                    return pageLoaderPtr->FetchPageDataAsync(page, progress);
+                                    auto data = pageLoaderPtr->FetchPageDataAsync(page, progress);
+                                    data.restoringPreviousPage = true;
+                                    return data;
                                 });
                             m_loadCompleted = false; // 再度ロード待ちにする
                         }
@@ -462,6 +469,11 @@ ArticleTransitionController::UpdateResult ArticleTransitionController::Update(
                              stepElapsed.count(), m_pageLoader->GetBuildProgress());
                 }
                 if (done) {
+                    // 構築失敗も処理終了を返す。旧ホールは削除済みなのでプレイには戻せない。
+                    if (!m_pageLoader->DidBuildSucceed()) {
+                        LOG_WARN("Transition", "Course build failed for '{}'. Returning to title.", m_targetPage);
+                        return {.returnToTitle = true};
+                    }
                     LOG_INFO("Transition",
                              "Incremental build complete page='{}' elapsed={}ms "
                              "total={}ms",

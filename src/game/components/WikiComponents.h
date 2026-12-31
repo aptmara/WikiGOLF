@@ -13,6 +13,7 @@
 #include <DirectXMath.h>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -186,7 +187,7 @@ struct GolfGameState {
   // 経路履歴
   std::vector<std::string> pathHistory; ///< 訪問した記事の履歴
   std::vector<game::utils::ArticleVisit> visitedRoute;
-  bool returningToPreviousPage = false;
+  std::optional<int> pendingReturnPenalty; ///< 戻り先の構築成功時に加算（0は無償の戻り）
 
   float fieldWidth = 80.0f;  ///< フィールド幅（最小80）
   float fieldDepth = 120.0f; ///< フィールド奥行（最小120）

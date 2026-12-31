@@ -36,7 +36,7 @@ inline long long ElapsedMs(const std::chrono::steady_clock::time_point &startedA
 using DistancesPtr = std::shared_ptr<const WikiLinkGraph::Distances>;
 
 struct DistanceCacheEntry {
-  const WikiLinkGraph *graph = nullptr;
+  std::weak_ptr<const WikiLinkGraph> graph;
   std::uint32_t target = WikiLinkGraph::kInvalid;
   bool safeMode = false;
   std::shared_future<DistancesPtr> result;
@@ -85,7 +85,7 @@ inline DistancesPtr GetDistances(const std::shared_ptr<const WikiLinkGraph> &gra
   {
     std::lock_guard<std::mutex> lock(cache.mutex);
     for (auto it = cache.entries.begin(); it != cache.entries.end(); ++it) {
-      if (it->graph == graph.get() && it->target == target && it->safeMode == safeMode) {
+      if (it->graph.lock() == graph && it->target == target && it->safeMode == safeMode) {
         // 最近使ったものとして末尾へ
         DistanceCacheEntry entry = *it;
         cache.entries.erase(it);
@@ -98,7 +98,7 @@ inline DistancesPtr GetDistances(const std::shared_ptr<const WikiLinkGraph> &gra
       if (cache.entries.size() >= DistanceCache::kCapacity) {
         cache.entries.erase(cache.entries.begin());
       }
-      cache.entries.push_back({graph.get(), target, safeMode, promise.get_future().share()});
+      cache.entries.push_back({graph, target, safeMode, promise.get_future().share()});
     }
   }
   if (existing.valid()) {
@@ -116,7 +116,7 @@ inline DistancesPtr GetDistances(const std::shared_ptr<const WikiLinkGraph> &gra
     cache.entries.erase(
         std::remove_if(cache.entries.begin(), cache.entries.end(),
                        [&](const DistanceCacheEntry &e) {
-                         return e.graph == graph.get() && e.target == target &&
+                         return e.graph.lock() == graph && e.target == target &&
                                 e.safeMode == safeMode;
                        }),
         cache.entries.end());

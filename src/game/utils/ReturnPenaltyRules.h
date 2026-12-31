@@ -6,7 +6,14 @@
  *          (test_return_penalty_rules.cpp がこのヘッダだけで検証する)。
 */
 
+#include <cstddef>
+
 namespace game::utils {
+
+// OB判定から停止確定までの間は、現在の記事で罰打を処理してから戻る。
+inline bool CanReturnWithHistory(std::size_t historySize, bool pendingOB) {
+  return historySize >= 2 && !pendingOB;
+}
 
 /** @brief いまの記事からゴールへたどり着けるか。*/
 enum class RouteToTargetStatus {
