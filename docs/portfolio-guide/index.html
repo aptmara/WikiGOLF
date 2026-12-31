@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WikiGOLF 改善の記録</title>
+<link rel="stylesheet" href="guide/guide.css">
+</head>
+<body>
+<header><nav aria-label="ガイド">
+<a href="index.html">WikiGOLF 改善の記録</a>
+</nav></header>
+<main>
+<section class="cover">
+<p class="kicker">WikiGOLF 改善の記録</p>
+<h1>WikiGOLF の待ち時間・データ量・描画の重さを、<em>測って、1 つずつ</em>減らしてきました</h1>
+<p class="lead">Wikipedia の記事がコースになり、記事の中のリンクの 1 つ 1 つがホールになります。ゴールの記事まで、少ない打数でたどり着くゴルフゲームです。</p>
+<div class="three">
+  <div><b>2,816MB → 223MB</b>配布データ。旧 DB の置き換えと未使用アセットの整理で約 12.6 分の 1</div>
+  <div class="mark"><b>17.1 秒 → 72 ミリ秒</b>ゴール「日本」への手数表。同じ PC で旧コードと現行コードを同じ入力で測定</div>
+  <div><b>約 90 / 約 50 FPS</b>内蔵 GPU（Radeon 610M）の LOW / MEDIUM</div>
+</div>
+<nav class="toc" aria-label="このページの内容">
+<a href="#map"><b>01</b>改善の 4 方向</a>
+<a href="#trace"><b>02</b>ロードの流れ</a>
+<a href="#sqlite"><b>03</b>旧 SQLite の重さ</a>
+<a href="#linkgraph"><b>04</b>DB の置き換え</a>
+<a href="#size"><b>05</b>データ量</a>
+<a href="#gpu"><b>06</b>描画の重さ</a>
+<a href="#course"><b>07</b>HTML をコースに</a>
+<a href="#reject"><b>08</b>採らなかった案</a>
+</nav>
+</section>
+
+<section class="panel" id="map">
+<div class="num">01</div>
+<h2>改善は 4 方向に進め、待ちと描画は先に計測の仕組みを作ってから直しました</h2>
+<div class="diagram-row">
+<div class="diagram"><pre class="mermaid">
+flowchart LR
+  DB["最短経路 DB<br/>2.6GB の SQLite"] --> LOAD["待ち時間を<br/>縮める"]
+  DB --> SIZE["データ量を<br/>減らす"]
+  MEAS["計測の仕組み"] --> LOAD
+  MEAS --> GPU["描画の重さを<br/>減らす"]
+  HTML["Wikipedia の<br/>HTML"] --> COURSE["HTML を<br/>コースにする"]
+  class DB hot
+  class COURSE mark
+  classDef hot fill:#2f8fe0,stroke:#1f6fb8,color:#fff
+  classDef mark fill:#fff6c9,stroke:#ffe066,color:#25304b
+</pre></div>
+<div class="explain"><h4>いちばん大きい改善は DB の置き換え</h4><p>2.6GB の SQLite は、検索が重くロードが固まる原因であり、GitHub の 2GB 制限を超えて 3 分割で置く原因でもありました。1 つの置き換えが、待ち時間とデータ量の両方に効いています。</p></div>
+</div>
+<p class="legend"><span class="hot">改善の起点</span><span class="mark">表現の仕組み</span><span>そのほかの方向</span></p>
+<div class="explain-cols">
+  <div class="explain"><h4>待ち時間</h4><p>非同期化、2 段階の評価、先読み、並列展開、シェーダーの事前コンパイル。山並みの生成は 265ms から 19ms に</p></div>
+  <div class="explain"><h4>データ量</h4><p>配布データを 2,816MB から 223MB に。DB は 2.60GB から 119.8MB に</p></div>
+  <div class="explain"><h4>描画の重さ</h4><p>内蔵 GPU で GPU 時間 28.8ms から 19.8ms に。ミニマップの穴アイコンは 71ms から 0.9ms に</p></div>
+  <div class="explain"><h4>表現</h4><p>記事の HTML の見出し・画像・表・リンクを、地形の起伏とホールに変えています</p></div>
+</div>
+</section>
+
+<section class="panel" id="trace">
+<div class="num">02</div>
+<h2>ロードは、別スレッドの処理とメインスレッドの先読みを並べ、1 フレームに重い処理を重ねない作りにしています</h2>
+<div class="diagram wide"><pre class="mermaid">
+%%{init: {"themeVariables": {"fontSize": "19px"}, "flowchart": {"nodeSpacing": 30, "rankSpacing": 40}}}%%
+flowchart LR
+  subgraph BG["別スレッド"]
+    A["① リンクグラフ<br/>を読む"] --> B["② 開始記事を<br/>決めて取得"] --> C["③ ゴールを選び<br/>経路を確認"]
+  end
+  subgraph MAIN["メインスレッド"]
+    D["④ 1 フレーム 1 件<br/>ずつ先読み"]
+  end
+  C --> E["⑤ 両方そろったら<br/>フェードアウト"]
+  D --> E
+  E --> F["⑥ コースを<br/>24ms の予算で構築"]
+  class A,C hot
+  class F mark
+  classDef hot fill:#2f8fe0,stroke:#1f6fb8,color:#fff
+  classDef mark fill:#fff6c9,stroke:#ffe066,color:#25304b
+</pre></div>
+<p class="legend"><span class="hot">旧 SQLite の重さが効いていた所</span><span class="mark">フレーム時間に収める所</span></p>
+<div class="explain-cols">
+  <div class="explain"><h4>① リンクグラフを読む</h4><p>119.8MB を 16MiB のフレームごとに全コアで展開します。旧 DB は人気記事の候補を作るだけで 1.3 秒から 11.9 秒かかっていました</p></div>
+  <div class="explain"><h4>② 開始記事を決めて取得</h4><p>取得をロード画面の中で済ませ、本編に入った直後の 2 回目の取得をなくしました（<code>39df441</code>）</p></div>
+  <div class="explain"><h4>③ ゴールを選び経路を確認</h4><p>手数表を 1 回作り、以後は表引きにしました。ロード全体の完了は <code>wait_for(0ms)</code> で見るだけで、描画スレッドを止めません</p></div>
+  <div class="explain"><h4>④ 先読み</h4><p>地形テクスチャ、シェーダー、ボール、地球儀、UI 画像、効果音を、ボールが降る演出の裏で 1 フレームに 1 件ずつ読みます</p></div>
+  <div class="explain"><h4>⑤ フェードアウト</h4><p>非同期のロードと先読みの両方が終わった時だけ進みます。ESC スキップは、未完了のままスレッド待ちで固まるので外しました（<code>925f1c4</code>）</p></div>
+  <div class="explain"><h4>⑥ コースの構築</h4><p>1 フレーム 24ms の時間予算で刻みます。山並みの生成は並列化して 265ms から 19ms に、地形テクスチャ 8 層の PNG 展開も層ごとに並列にしました</p></div>
+</div>
+</section>
+
+<section class="panel" id="sqlite">
+<div class="num">03</div>
+<h2>旧 SQLite が重く 90% 台で固まったので、固まる場所ごとにロードの作りを直し、その多くは置き換え後も使っています</h2>
+<div class="stats">
+  <div><b>1,210 本</b><span>ゴール「日本」・深さ 4 で実行した SQL の文</span></div>
+  <div class="mark"><b>1.06 億本</b><span>そのとき読んだリンクの数（<code>|</code> 区切りの文字列を解析）</span></div>
+  <div><b>17.1 秒</b><span>東京都のリンク先から日本までの手数表（コールドは 52.7 秒）</span></div>
+</div>
+<p>旧 DB は 1 記事 1 行で、リンク先の ID を <code>|</code> 区切りの文字列で持っていました。ゴール「日本」だと、全リンク 1.41 億本のうち約 1.06 億本を、この文字列から解析することになります。</p>
+<div class="scroll"><table class="el"><thead><tr><th>固まった場所</th><th>直し方</th><th>旧 DB での実測</th><th>置き換え後</th></tr></thead><tbody>
+<tr><td data-h="固まった場所"><b>ロードの 90% 台で止まる</b></td><td data-h="直し方">経路評価を別スレッドに出し、完了は <code>wait_for(0ms)</code> で確認（<code>e68dbb7</code> <code>38514d0</code>）</td><td data-h="旧 DB での実測">当時の記録なし</td><td data-h="置き換え後">残っている</td></tr>
+<tr><td data-h="固まった場所"><b>深さを広げるほど重い</b></td><td data-h="直し方">ロード中は深さ 2、ホール生成後に深さ 4 の 2 段階（<code>b2ae29d</code>）</td><td data-h="旧 DB での実測" class="n">深さ 2 が 0.23 秒、深さ 4 が 17.1 秒</td><td data-h="置き換え後">残っている。どちらも 72ms</td></tr>
+<tr><td data-h="固まった場所"><b>全部そろうまで色が決まらない</b></td><td data-h="直し方">距離が確定するたびに部分結果を返す（<code>55fc731</code>）</td><td data-h="旧 DB での実測">当時の記録なし</td><td data-h="置き換え後">残っている</td></tr>
+<tr><td data-h="固まった場所"><b>タイトルを 1 件ずつ全件走査</b></td><td data-h="直し方">512 件ずつの IN 句にまとめ、<code>NOCASE</code> をやめて完全一致に（<code>b5759cb</code> <code>5fdcbe6</code>）</td><td data-h="旧 DB での実測" class="n">1,332 件で 1.12 秒 → 9.7ms</td><td data-h="置き換え後" class="n">辞書引きで 1.7ms</td></tr>
+<tr><td data-h="固まった場所"><b>ハブ記事で数億本のリンクを読む</b></td><td data-h="直し方">複数起点の双方向 BFS と、結果のキャッシュ（<code>7e0d3dd</code>）</td><td data-h="旧 DB での実測" class="n">日本がゴールで 1.06 億本</td><td data-h="置き換え後">逆向き BFS 1 回に置き換え</td></tr>
+<tr><td data-h="固まった場所"><b>非同期タスクごとに人気記事を作り直す</b></td><td data-h="直し方">タスクでは候補を作らず、DB を開くだけにする（<code>e68dbb7</code>）</td><td data-h="旧 DB での実測" class="n">1.33 秒（コールド 11.9 秒）→ 0.3ms</td><td data-h="置き換え後">プロセス内で 1 つを共有</td></tr>
+<tr><td data-h="固まった場所"><b>終了時に DB を触るタスクが残る</b></td><td data-h="直し方"><code>sqlite3_interrupt</code> で中断し、タスク単位の中断フラグも追加（<code>4ba63d4</code> <code>5ab1892</code>）</td><td data-h="旧 DB での実測">当時の記録なし</td><td data-h="置き換え後">中断フラグが残っている</td></tr>
+</tbody></table></div>
+</section>
+
+<section class="panel" id="linkgraph">
+<div class="num">04</div>
+<h2>ゴールから入リンクを逆にたどれば全記事の答えが 1 回で出ると気づき、2.6GB の DB を 120MB の表引きに置き換えました</h2>
+<div class="flowrow">
+<div class="diagram"><pre class="mermaid">
+flowchart TB
+  Q["① 知りたいのは<br/>ゴールまで最短何手か"] --> B["② ゴールから入リンクを<br/>逆向きに BFS 1 回"]
+  B --> T["③ 全記事の手数表"]
+  T --> U["④ Par・リンク評価・<br/>経路案内は表引き"]
+  class B hot
+  class T mark
+  classDef hot fill:#2f8fe0,stroke:#1f6fb8,color:#fff
+  classDef mark fill:#fff6c9,stroke:#ffe066,color:#25304b
+</pre></div>
+<ol class="steps">
+  <li><b>入リンクだけを持つ</b>出リンク・件数・転送の表など、SQLite の汎用性を捨てた</li>
+  <li><b>差分を LEB128 で並べる</b>昇順の記事 ID を「前との差 − 1」にして詰める</li>
+  <li><b>16MiB のフレームごとに zstd</b>フレームは独立なので、全コアで並列に展開できる</li>
+  <li class="hot"><b>記事 ID を振り直す</b>再帰的グラフ二分割（BP）で近い記事を近い ID にし、被リンク数順より約 39% 小さくした</li>
+</ol>
+</div>
+<p>置き換える前に、旧 SQLite と最短手数を 40 組で比べ、38 組が一致しました。残り 2 組は Wikipedia 側のリンクが変わっていた分です。</p>
+<div class="scroll"><table class="el"><thead><tr><th>項目</th><th>旧：SQLite</th><th>新：リンクグラフ</th><th>倍率</th></tr></thead><tbody>
+<tr><td data-h="項目"><b>ファイルサイズ</b></td><td data-h="旧：SQLite" class="n">2.60GB（3 分割）</td><td data-h="新：リンクグラフ" class="n">119.8MB</td><td data-h="倍率" class="n">約 21.7 倍</td></tr>
+<tr><td data-h="項目"><b>起動時の初期化（人気記事つき）</b></td><td data-h="旧：SQLite" class="n">1.33 秒（コールド 11.9 秒）</td><td data-h="新：リンクグラフ" class="n">0.22 秒（コールド 0.26 秒）</td><td data-h="倍率" class="n">6 倍（コールド 46 倍）</td></tr>
+<tr><td data-h="項目"><b>タイトル解決 1,332 件</b></td><td data-h="旧：SQLite" class="n">9.7ms（コールド 201ms）</td><td data-h="新：リンクグラフ" class="n">1.7ms</td><td data-h="倍率" class="n">約 6 倍</td></tr>
+<tr><td data-h="項目"><b>手数表（日本、深さ 4）</b></td><td data-h="旧：SQLite" class="n">17.1 秒（コールド 52.7 秒）</td><td data-h="新：リンクグラフ" class="n">72ms</td><td data-h="倍率" class="n">238 倍（コールド 約 720 倍）</td></tr>
+<tr><td data-h="項目"><b>ゲームと同じ順（深さ 2 → 4）</b></td><td data-h="旧：SQLite" class="n">21.8 秒（コールド 64.9 秒）</td><td data-h="新：リンクグラフ" class="n">78ms</td><td data-h="倍率" class="n">280 倍（コールド 871 倍）</td></tr>
+<tr><td data-h="項目"><b>作業メモリのピーク</b></td><td data-h="旧：SQLite" class="n">約 572MB</td><td data-h="新：リンクグラフ" class="n">約 341MB</td><td data-h="倍率" class="n">約 1.7 倍</td></tr>
+</tbody></table></div>
+<p class="balloon">新は、どのゴールでも全記事の表を作るので、1 回 70〜90ms かかります。小さな探索では旧が速く、ジャパンから富士山への深さ 2 は旧 3.3ms、新 79ms でした。ゴールが変わらない間は表を使い回すので、単発の最短経路は 0.06ms で引けます。</p>
+</section>
+
+<section class="panel" id="size">
+<div class="num">05</div>
+<h2>配布データは、DB の置き換えと未使用アセットの整理で、2,816MB から 223MB へ約 12.6 分の 1 にしました</h2>
+<div class="scroll"><table class="el"><thead><tr><th>対象</th><th>前</th><th>後</th><th>やったこと</th></tr></thead><tbody>
+<tr><td data-h="対象"><b>最短経路 DB</b></td><td data-h="前" class="n">2,600MB</td><td data-h="後" class="n">119.8MB</td><td data-h="やったこと">入リンクだけの専用形式に（04）</td></tr>
+<tr><td data-h="対象"><b>Assets 全体</b></td><td data-h="前" class="n">216.0MB</td><td data-h="後" class="n">約 103MB</td><td data-h="やったこと">未使用ファイル 1,092 個の削除と、実表示サイズへの縮小</td></tr>
+<tr><td data-h="対象"><b>地形 UI アイコン 8 枚</b></td><td data-h="前" class="n">15.37MB</td><td data-h="後" class="n">0.10MB</td><td data-h="やったこと">1254×1254 を、実際に表示する大きさへ</td></tr>
+<tr><td data-h="対象"><b>地形マテリアル 16 枚</b></td><td data-h="前" class="n">52.29MB</td><td data-h="後" class="n">34.75MB</td><td data-h="やったこと">1254² を 1024² に</td></tr>
+<tr><td data-h="対象"><b>地球儀のモデル</b></td><td data-h="前" class="n">16.75MB（1 本）</td><td data-h="後" class="n">10.28MB（LOD 3 本）</td><td data-h="やったこと">距離で切り替える 3 段階に分けた。のちに LOD1・LOD2 を再圧縮して約 56〜58% 小さく</td></tr>
+<tr><td data-h="対象"><b>効果音</b></td><td data-h="前" class="n">222KB</td><td data-h="後" class="n">15KB</td><td data-h="やったこと">WAV を MP3 に（<code>se_Fairway</code>）</td></tr>
+</tbody></table></div>
+<p class="balloon">次に取り組むこと：テクスチャは全部が無圧縮の RGBA8 です。BC 圧縮（DDS）にすると、配布サイズと VRAM の両方が減ります。</p>
+</section>
+
+<section class="panel" id="gpu">
+<div class="num">06</div>
+<h2>内蔵 GPU で、測る・1 つだけ変える・効かなければ戻す、を繰り返し、LOW で約 90FPS、MEDIUM で約 50FPS にしました</h2>
+<div class="diagram wide"><pre class="mermaid">
+%%{init: {"themeVariables": {"fontSize": "19px"}, "flowchart": {"nodeSpacing": 26, "rankSpacing": 34}}}%%
+flowchart LR
+  A["① GPU 時間を<br/>測れるようにする"] --> B["② CPU 時間と<br/>GPU 時間を比べる"]
+  B --> C["③ ns/画素で<br/>比べる"]
+  C --> D["④ 1 か所だけ変えて<br/>A/B を交互に測る"]
+  D --> E{"⑤ 効いた？"}
+  E -- はい --> F["残す"]
+  E -- いいえ --> G["戻して<br/>記録する"]
+  class A hot
+  class F mark
+  classDef hot fill:#2f8fe0,stroke:#1f6fb8,color:#fff
+  classDef mark fill:#fff6c9,stroke:#ffe066,color:#25304b
+</pre></div>
+<ol class="steps">
+  <li class="hot"><b>AMD で GPU タイマーが常に無効だった不具合を直す</b>測れなければ、何も判断できないため</li>
+  <li><b>CPU 時間が GPU とほぼ同じなら GPU 待ち</b>10ms 以上に見えた <code>SubmitDraws</code> の中身は GPU の完了待ちだった</li>
+  <li><b>ms を画素数で割り、重ね塗りか 1 画素の重さかを分ける</b>地形は約 5.6ns/画素で、重いのは 1 画素の計算だった</li>
+  <li><b>A/B は同じ回の中で 2〜3 周交互に測り、外れ値はやり直す</b>本体の温度で全体が 2ms ほど動くため</li>
+  <li class="mark"><b>効いた変更だけを残す</b>効かなかった変更も、数字つきで記録する</li>
+</ol>
+<h3>効いた変更</h3>
+<div class="scroll"><table class="el"><thead><tr><th>変更</th><th>前 → 後</th><th>コミット</th></tr></thead><tbody>
+<tr><td data-h="変更"><b>地表の記事のオーバーレイ</b>を、別メッシュの乗算ブレンドから地形シェーダー内の同じ式に統合</td><td data-h="前 → 後" class="n">GPU 28.8ms → 24.1ms（MEDIUM）</td><td data-h="コミット" class="n"><code>9ba2271</code></td></tr>
+<tr><td data-h="変更"><b>地形の深度のみのプリパス</b>。カップのくり抜き（<code>discard</code>）があると AMD で early-Z が効かないので、カップに掛かるタイルだけ深度用シェーダー、ほかは何もしない版にした</td><td data-h="前 → 後" class="n">GPU 24.1ms → 19.8ms</td><td data-h="コミット" class="n"><code>01ec12a</code></td></tr>
+<tr><td data-h="変更"><b>空</b>を不透明物のあとに、深度テスト付きで描く</td><td data-h="前 → 後" class="n">0.79ms → 0.13ms（MEDIUM）</td><td data-h="コミット" class="n"><code>20b39f0</code></td></tr>
+<tr><td data-h="変更"><b>LOW ではブルームと拡大時のシャープ化を省く</b></td><td data-h="前 → 後" class="n">後処理 1.0ms → 0.45ms</td><td data-h="コミット" class="n"><code>20b39f0</code></td></tr>
+<tr><td data-h="変更"><b>ミニマップの穴アイコン</b>を色ごとに 1 回だけ描いて保存</td><td data-h="前 → 後" class="n">UI 71ms → 0.9ms</td><td data-h="コミット" class="n"><code>dc01d31</code></td></tr>
+<tr><td data-h="変更"><b>文字の縁取り</b>の輪郭パスを、レイアウトのキャッシュに保存して再利用</td><td data-h="前 → 後" class="n">タイトルのボタン 1.7ms → 0.7ms</td><td data-h="コミット" class="n"><code>9b30a9b</code></td></tr>
+</tbody></table></div>
+<div class="compare">
+  <div><b>効かなかった変更</b><p><code>[branch]</code> を <code>[flatten]</code> に変えると +6ms で悪化。画素ごとの分岐でアルベドを飛ばすのも悪化。ミップを粗くしても変化なし</p></div>
+  <div><b>そこから決めた方針</b><p>分岐で処理を飛ばすなら、画面上でまとまって同じ側に入る条件（距離・描画単位）にします。画素ごとにばらつく条件は、内蔵 GPU では逆効果になりやすいためです</p></div>
+</div>
+<p class="balloon">芝を CPU 管理から GPU 駆動に作り替えた変更は、GPU 時間を縮めるものではありませんでした。実プレイの芝の GPU 時間は平均 1.39ms から 1.16ms で、ほぼ同じです。なくしたのは、CPU 側の毎フレームの候補判定と、インスタンスごとの 160 バイトの転送です。</p>
+</section>
+
+<section class="panel" id="course">
+<div class="num">07</div>
+<h2>Wikipedia の記事 HTML をそのままコースにし、見出し・画像・表・リンクを地形の起伏とホールに変えています</h2>
+<div class="diagram wide"><pre class="mermaid">
+%%{init: {"themeVariables": {"fontSize": "19px"}, "flowchart": {"nodeSpacing": 30, "rankSpacing": 36}}}%%
+flowchart LR
+  A["記事の HTML"] --> B["Gumbo で解析<br/>本文・リンク・画像<br/>だけ再構築"]
+  B --> C["litehtml で<br/>レイアウト"]
+  C --> D["Direct2D で<br/>テクスチャに描画"]
+  D --> E["リンク・見出し・<br/>画像・表の領域<br/>を抽出"]
+  E --> F["地形とホール<br/>に変換"]
+  class F hot
+  classDef hot fill:#2f8fe0,stroke:#1f6fb8,color:#fff
+</pre></div>
+<div class="scroll"><table class="el"><thead><tr><th>記事の要素</th><th>コースでの形</th></tr></thead><tbody>
+<tr><td data-h="記事の要素"><b>見出し</b></td><td data-h="コースでの形">低い盛り上がり</td></tr>
+<tr><td data-h="記事の要素"><b>画像・表</b></td><td data-h="コースでの形">低い台地。地表は Rough で、ハザードは Bunker</td></tr>
+<tr><td data-h="記事の要素"><b>リンク</b></td><td data-h="コースでの形">リンク 1 つにつきホール 1 つ。周辺は平坦なグリーンで、領域の縁は <code>smoothstep</code> でなじませる</td></tr>
+</tbody></table></div>
+<div class="explain-cols">
+  <div class="explain"><h4>以前の作り</h4><p>記事本文のテキストを折り返してテクスチャにするだけで、表・インフォボックス・画像を表せませんでした</p></div>
+  <div class="explain"><h4>描画を軽くする</h4><p>litehtml にパッチを当て、512px 高のタイルの外にある部分木は描きません（<code>58ac89d</code>）</p></div>
+  <div class="explain"><h4>失敗したとき</h4><p>失敗したら、以前のテキスト方式に切り替えます</p></div>
+</div>
+</section>
+
+<section class="panel" id="reject">
+<div class="num">08</div>
+<h2>効果の小さい案は測って採らず、その理由を linkgraph の README に残しています</h2>
+<div class="scroll"><table class="el"><thead><tr><th>案</th><th>採らなかった理由</th></tr></thead><tbody>
+<tr><td data-h="案"><b>LZMA</b></td><td data-h="採らなかった理由">少し小さいが、展開に約 7.6 秒かかる</td></tr>
+<tr><td data-h="案"><b>zstd の long モード</b></td><td data-h="採らなかった理由">縮むのは 1〜2%</td></tr>
+<tr><td data-h="案"><b>BFS 順の ID</b></td><td data-h="採らなかった理由">被リンク数順より 3% しか縮まない。BP は 39%</td></tr>
+<tr><td data-h="案"><b>zstd の 32/64MiB フレーム</b></td><td data-h="採らなかった理由">縮むのは 0.1〜0.3MB で、並列に展開しにくくなる</td></tr>
+<tr><td data-h="案"><b>Elias-Fano とビットマップの混在</b></td><td data-h="採らなかった理由">得が小さく、仕組みが複雑になる</td></tr>
+<tr><td data-h="案"><b>同じ一覧の重複排除</b></td><td data-h="採らなかった理由">減るのは 0.07%</td></tr>
+</tbody></table></div>
+</section>
+</main>
+<script src="guide/vendor/mermaid.min.js"></script><script src="guide/guide.js"></script>
+</body>
+</html>
