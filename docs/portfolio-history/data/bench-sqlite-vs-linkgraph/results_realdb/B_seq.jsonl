@@ -1,0 +1,1 @@
+{"case": "seq start_0 東京都 -> 日本", "exe": "bench_vb2ae.exe", "runs": [{"cold_run": 0, "reps": [], "mem": null, "init_ms": 0.29, "killed": true, "stop": null, "last_prog": null, "last_prog2": null, "wall_s": 1800.9747092723846, "raw_tail": ["INIT\t0.29"]}]}

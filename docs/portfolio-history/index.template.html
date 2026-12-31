@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WikiGOLF 改善の歴史</title>
+<style>
+:root{
+  --bg:#f6f7f9; --card:#fff; --ink:#1c2230; --sub:#5a6578; --line:#dfe3ea; --accent:#2a6fdb;
+  --c-load:#2a6fdb; --c-size:#e07a1f; --c-perf:#1a9e8f; --c-look:#8a5cd0; --c-arch:#7d8696;
+  --good:#1a9e8f; --warn:#c0392b;
+  --font:"Yu Gothic UI","Hiragino Sans","Meiryo",system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#10141b;--card:#181e28;--ink:#e6eaf2;--sub:#9aa6ba;--line:#2a3342;
+    --c-load:#5b9bff;--c-size:#f2a050;--c-perf:#3cc7b5;--c-look:#b793f0;--c-arch:#98a2b5;--good:#3cc7b5;--warn:#ff7a6b}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);line-height:1.7}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px 80px}
+header{padding:56px 0 20px}
+h1{font-size:clamp(26px,5vw,40px);margin:0 0 6px;letter-spacing:.02em}
+.lead{color:var(--sub);margin:0;max-width:46em}
+h2{font-size:22px;margin:56px 0 4px}
+h2+p.note{margin:0 0 16px;color:var(--sub);font-size:14px}
+.grid{display:grid;gap:14px}
+.kpis{grid-template-columns:repeat(auto-fit,minmax(220px,1fr));margin-top:28px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.kpi .big{font-size:30px;font-weight:700;line-height:1.2}
+.kpi .big small{font-size:14px;font-weight:500;color:var(--sub)}
+.kpi .what{font-size:14px;margin-top:4px}
+.kpi .src{font-size:12px;color:var(--sub);margin-top:4px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 18px 12px;margin-top:14px}
+.card h3{margin:0 0 2px;font-size:16px}
+.card p.cap{margin:0 0 10px;color:var(--sub);font-size:13px}
+svg{display:block;width:100%;height:auto;overflow:visible}
+svg text{font-family:var(--font);fill:var(--sub);font-size:11px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--sub);margin:4px 0 8px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.tag{display:inline-block;font-size:11px;padding:0 7px;border-radius:99px;border:1px solid var(--line);color:var(--sub);margin-left:6px;vertical-align:1px;white-space:nowrap}
+.tag.m{border-color:var(--good);color:var(--good)}
+.tag.r{border-color:var(--accent);color:var(--accent)}
+.tag.e{border-color:var(--warn);color:var(--warn)}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);font-size:12px;line-height:1.5;padding:8px 10px;border-radius:8px;max-width:300px;opacity:0;transition:opacity .08s;z-index:10;box-shadow:0 4px 18px rgba(0,0,0,.25)}
+.ba{display:grid;grid-template-columns:minmax(120px,210px) 1fr;gap:6px 14px;align-items:center;font-size:13px}
+.ba .name{line-height:1.35}
+.ba .bars{position:relative}
+.bar{height:11px;border-radius:3px;margin:2px 0}
+.bar.before{background:var(--line)}
+.bar.after{background:var(--c)}
+.ba .nums{font-size:12px;color:var(--sub)}
+.ba .nums b{color:var(--ink)}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:760px){.cols{grid-template-columns:1fr}.ba{grid-template-columns:1fr}}
+.honest{border-left:4px solid var(--warn);background:var(--card);border-radius:0 12px 12px 0;padding:12px 16px;margin-top:12px;font-size:14px}
+.honest b{color:var(--warn)}
+ul.plain{margin:6px 0 0;padding-left:1.2em}
+ul.plain li{margin:3px 0}
+a{color:var(--accent)}
+.docs{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
+.docs a{display:block;text-decoration:none;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.docs a:hover{border-color:var(--accent)}
+.docs b{display:block;font-size:14px}
+.docs span{font-size:12px;color:var(--sub)}
+.legend.tags{margin-top:10px}
+footer{margin-top:60px;color:var(--sub);font-size:12px}
+.sw{cursor:pointer}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>WikiGOLF 改善の歴史</h1>
+  <p class="lead">Wikipedia のリンクをたどるゴルフゲーム（C++ / DirectX 11 の自作エンジン）。2026-01-09 から 12-20 までの 623 コミットを、コミット本文だけでなく差分とコードまで読んで洗い出した。数値には出どころの印を付けている。</p>
+  <div class="legend tags">
+    <span><span class="tag m">実測</span> git やこの PC の計測から直接得た値</span>
+    <span><span class="tag r">記載</span> 当時のコミット本文・README・docs の値</span>
+    <span><span class="tag e">概算</span> 設計時の見積もり。実測ではない</span>
+  </div>
+  <div class="grid kpis" id="kpis"></div>
+</header>
+
+<section>
+  <h2>1. 配布データのサイズ</h2>
+  <p class="note">リポジトリ全体の大きさの推移（LFS の実体を含む）。7 月に旧リンク DB が入り、11 月に自作形式へ置き換わった。</p>
+  <div class="card">
+    <h3>リポジトリ全体のサイズ（積み上げ）</h3>
+    <p class="cap">日次、MB。<span class="tag m">実測</span> git ls-tree と LFS pointer の size から集計（142 日）。</p>
+    <div class="legend" id="lg-stack"></div>
+    <div id="ch-stack"></div>
+  </div>
+  <div class="card">
+    <h3>素材（Assets）だけを拡大</h3>
+    <p class="cap">DB を除いた素材の大きさ。ゲームに入るものの棚卸しと再圧縮で 216MB → 97MB になった。<span class="tag m">実測</span></p>
+    <div id="ch-assets"></div>
+  </div>
+</section>
+
+<section>
+  <h2>2. 前と後</h2>
+  <p class="note">各項目で「前」を 100% としたときの「後」の長さ。灰色が前、色付きが後。</p>
+  <div class="card"><div class="ba" id="ba-size"></div></div>
+  <div class="card"><div class="ba" id="ba-time"></div></div>
+  <div class="honest">
+    <b>縮んでいないもの</b>　芝の GPU 駆動化は、実プレイの GPU 時間が平均 1.39 → 1.16ms、p95 は 2.47 → 2.70ms で、ほぼ変わっていない。効果は CPU 側の管理とひっかかりの除去、そして密度の向上（設計上 2.4〜3.6 倍。<span class="tag e">概算</span>）。「GPU を速くした」とは書けない。
+  </div>
+</section>
+
+<section>
+  <h2>3. 改善の年表</h2>
+  <p class="note">点にカーソルを重ねる（タップする）と内容が出る。色はテーマ別。</p>
+  <div class="card">
+    <div class="legend" id="lg-tl"></div>
+    <div id="ch-tl"></div>
+  </div>
+  <div id="tl-list"></div>
+</section>
+
+<section>
+  <h2>4. 開発の規模</h2>
+  <div class="cols">
+    <div class="card">
+      <h3>コード量とテスト本数</h3>
+      <p class="cap">src の .cpp / .h / .hlsl（thirdparty 除く）の行数と、直下の test_*.cpp の数。<span class="tag m">実測</span></p>
+      <div id="ch-loc"></div>
+    </div>
+    <div class="card">
+      <h3>月別コミット数</h3>
+      <p class="cap">空コミット 56 件と複製 112 件を含む。作業量の指標にはならない。<span class="tag m">実測</span></p>
+      <div id="ch-commits"></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>5. 最大の改善：2.6GB の DB を 120MB の表引きに</h2>
+  <p class="note">最短経路検索を「ゴールから入リンクを逆にたどる BFS 1 回」に絞り、入リンクだけの専用形式にした（<code>3366763</code>）。</p>
+  <div class="card">
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))" id="lg-flow"></div>
+  </div>
+  <div class="card">
+    <h3>試して採らなかった案（README に理由つきで残っている）</h3>
+    <ul class="plain">
+      <li><b>LZMA</b>：少し小さいが展開に約 7.6 秒</li>
+      <li><b>zstd long モード</b>：1〜2% しか縮まない</li>
+      <li><b>BFS 順の ID</b>：被リンク数順より 3% だけ（BP なら 39%）</li>
+      <li><b>zstd 32/64MiB フレーム</b>：0.1〜0.3MB しか縮まず並列展開しにくい</li>
+      <li><b>Elias-Fano / ビットマップ混在</b>：得が小さく複雑</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <h2>6. 旧 SQLite の重さが、ロード改善を生んだ</h2>
+  <p class="note">旧 DB（2.6GB）の LFS 実体が残っていたので、旧コード（<code>3366763^</code>）と現行コードを同じ入力で測った。灰色が旧、色付きが現行（または対処後）。g++ -O2 の単体ベンチで、ゲーム実機の時間ではない。東京都のリンク先 → ゴール「日本」。</p>
+  <div class="card"><div class="ba" id="ba-sqlite"></div></div>
+  <div class="card">
+    <h3>固まった場所と、その対処</h3>
+    <ul class="plain">
+      <li><b>90% 台で止まる</b>：非同期化（<code>e68dbb7</code>）、フェード完了時の <code>future.get()</code> を <code>wait_for(0ms)</code> に（<code>38514d0</code>）、前の評価を待たず脇へ移す退役キュー（<code>bb04b2c</code>）</li>
+      <li><b>深さを広げると重い</b>：ロード中は深さ 2、ホール生成後に深さ 4 の 2 段階（<code>b2ae29d</code>）。実測で 0.23 s と 17 s</li>
+      <li><b>全部そろうまで色が決まらない</b>：距離が確定するたびに部分結果を返す（<code>55fc731</code>）</li>
+      <li><b>タイトルの全件走査</b>：512 件ずつの IN 句（<code>b5759cb</code>）→ NOCASE をやめ完全一致（<code>5fdcbe6</code>）。実測で 1.12 s → 9.7 ms</li>
+      <li><b>ハブ記事で数億の辺</b>：双方向 BFS とキャッシュ（<code>7e0d3dd</code>）。実測で日本がゴールだと 1.06 億本を読む</li>
+      <li><b>終了時に DB を触るタスクが残る</b>：<code>sqlite3_interrupt</code> による中断（<code>4ba63d4</code>、<code>5ab1892</code>）</li>
+      <li><b>根本</b>：データ形式ごと置き換え（<code>3366763</code>）。逆向き BFS 1 回の発想、非同期、2 段階、部分結果、中断は現行コードに残った</li>
+    </ul>
+  </div>
+  <div class="honest">
+    <b>置き換えで悪くなった点（実測）</b>　小さい問題では旧が速い（ジャパン → 富士山の深さ 2 は旧 3.3 ms / 新 79 ms。新は常に全記事ぶりの表を作るので 70〜90 ms 固定）。起動時にグラフ全体（119.8MB、展開後 約 341MB）を読む（候補なしの初期化は旧 0.3 ms / 新 0.22 s）。単発の最短経路も、表を作り直す場合は新が遅い（キャッシュ済みなら 0.06 ms）。
+  </div>
+  <div class="honest">
+    <b>測っていないもの</b>　ゲーム実機のロード画面の実時間、MSVC ビルドでの絶対値、06 月当時の DB（代用の DB で測った）。「日本で 20 分」という記憶は、06 月の版でも 1 条件 100〜220 秒で再現しなかったので、数字としては載せない。詳細は <a href="09-sqlite-weight-and-load-improvements.md">09</a>。
+  </div>
+</section>
+
+<section>
+  <h2>7. ポートフォリオに書く前に</h2>
+  <div class="honest"><b>記録がないもの</b>　旧 SQLite 版の時間は、当時の記録はどこにも無い。6 節の数字はこの調査で旧 DB を再生成して測ったもので、g++ ビルドの相対比較。8〜9 月の描画改善（インスタンシング、カリング、ミニマップ、影）にも前後の数値がない。測るなら過去コミットのビルドが要る。</div>
+  <div class="honest"><b>誤読しやすいもの</b>　旧トレーラー動画の「削除」は改名で、容量は変わっていない。効果音の MP3 統一には <code>se_OB.wav</code> の例外がある。Steam ストアページの「ストレージ 3GB」は旧 DB 時代の数字の名残。</div>
+  <div class="honest"><b>本人の判断が要るもの</b>　9〜12 月のコミットの 117 件に <code>Co-Authored-By: Claude</code> の署名がある。制作体制の書き方は、この調査では決めていない。</div>
+</section>
+
+<section>
+  <h2>詳しい文書</h2>
+  <div class="grid docs">
+    <a href="../portfolio-improvement-history.md"><b>概要</b><span>全体の流れと数値の表</span></a>
+    <a href="01-linkgraph-and-pathfinding.md"><b>01 リンクグラフ・経路探索</b><span>ファイル形式、BFS、実測</span></a>
+    <a href="02-loading-and-startup.md"><b>02 ロード・起動</b><span>時間予算、並列化、事前コンパイル</span></a>
+    <a href="03-grass-rendering.md"><b>03 芝描画</b><span>世代別の年表と GPU 駆動</span></a>
+    <a href="04-rendering-performance.md"><b>04 描画パフォーマンス</b><span>610M の最適化</span></a>
+    <a href="05-size-and-assets.md"><b>05 サイズ・アセット</b><span>日次の推移と内訳</span></a>
+    <a href="06-early-development-jan-aug.md"><b>06 初期開発史</b><span>1〜8 月を差分から復元</span></a>
+    <a href="07-sep-dec-timeline-architecture-quality.md"><b>07 9〜12 月</b><span>アーキテクチャ、テスト、堅牢性</span></a>
+    <a href="08-rendering-techniques.md"><b>08 描画の技法</b><span>HTML→コース、地形、タイトル演出</span></a>
+    <a href="09-sqlite-weight-and-load-improvements.md"><b>09 旧 SQLite の重さと改善</b><span>固まった場所、対処、旧/新の実測</span></a>
+  </div>
+</section>
+
+<footer>作成 2026-12-21 / 元データは docs/portfolio-history/data/size_daily.csv とコミット履歴。数値は各詳細文書で出どころを確認できる。</footer>
+</div>
+<div id="tip"></div>
+
+<script>
+const SIZE = /*SIZE_DATA*/[];
+const NS = "http://www.w3.org/2000/svg";
+const $ = s => document.querySelector(s);
+const css = n => `var(${n})`; // 配色は CSS 変数のまま渡し、テーマ切替に追従させる
+const tip = $("#tip");
+function showTip(html, ev){ tip.innerHTML = html; tip.style.opacity = 1; moveTip(ev); }
+function moveTip(ev){ const w = tip.offsetWidth; let x = ev.clientX + 14; if (x + w > innerWidth - 8) x = ev.clientX - w - 14; tip.style.left = Math.max(8, x) + "px"; tip.style.top = (ev.clientY + 14) + "px"; }
+function hideTip(){ tip.style.opacity = 0; }
+function el(name, attrs = {}, parent){ const e = document.createElementNS(NS, name); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+const T = (e, s) => { e.textContent = s; return e; };
+const day = d => Date.parse(d + "T00:00:00Z") / 86400000;
+const fmtMB = v => v >= 1000 ? (v / 1000).toFixed(2) + " GB" : v.toFixed(1) + " MB";
+const tag = (k, t) => `<span class="tag ${k}">${t}</span>`;
+
+/* ---------- KPI ---------- */
+const KPIS = [
+  ["2.8GB → 223MB", "配布データ（DB + Assets）", "約 12.6 分の 1", "m"],
+  ["2.60GB → 119.8MB", "最短経路 DB → リンクグラフ", "約 21.7 倍の縮小", "m"],
+  ["265ms → 19ms", "背景の山並み生成（並列化）", "約 14 倍", "r"],
+  ["500s → 253s", "クリーンビルド（PCH・/MP）", "約 49% 減", "r"],
+  ["16.9k → 98.4k", "ソース行数（1/29 → 12/20）", "テストは 4 本 → 97 本", "m"],
+  ["623", "コミット数（1/9〜12/20）", "空・複製を含む", "m"],
+];
+KPIS.forEach(([big, what, sub, k]) => {
+  const d = document.createElement("div"); d.className = "kpi";
+  d.innerHTML = `<div class="big">${big}</div><div class="what">${what}</div><div class="src">${sub} ${tag(k, k === "m" ? "実測" : "記載")}</div>`;
+  $("#kpis").appendChild(d);
+});
+
+/* ---------- 時間軸の積み上げ面グラフ ---------- */
+function timeScale(days, W, L, R){ const a = days[0], b = days[days.length - 1]; return d => L + (d - a) / (b - a) * (W - L - R); }
+function monthTicks(g, x, y0, y1, d0, d1, H){
+  for (let m = 0; m < 12; m++){
+    const dd = day(`2026-${String(m + 1).padStart(2, "0")}-01`);
+    if (dd < d0 || dd > d1) continue;
+    el("line", {x1: x(dd), x2: x(dd), y1: y0, y2: y1, stroke: css("--line"), "stroke-width": .6, opacity: .6}, g);
+    T(el("text", {x: x(dd) + 3, y: H - 6}, g), (m + 1) + "月");
+  }
+}
+function stackChart(sel, rows, layers, o){
+  const W = 1000, H = o.h || 300, L = 52, R = 16, Tp = 14, B = 26;
+  const svg = el("svg", {viewBox: `0 0 ${W} ${H}`});
+  $(sel).appendChild(svg);
+  const days = rows.map(r => day(r.date)), x = timeScale(days, W, L, R);
+  const tot = rows.map(r => layers.reduce((s, l) => s + l.f(r), 0));
+  const ymax = o.ymax || Math.max(...tot) * 1.08;
+  const y = v => H - B - v / ymax * (H - B - Tp);
+  const nt = o.ticks || 4;
+  for (let i = 0; i <= nt; i++){
+    const v = ymax * i / nt;
+    el("line", {x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: css("--line"), "stroke-width": .6}, svg);
+    T(el("text", {x: L - 6, y: y(v) + 4, "text-anchor": "end"}, svg), o.fmt ? o.fmt(v) : Math.round(v));
+  }
+  monthTicks(svg, x, Tp, H - B, days[0], days[days.length - 1], H);
+  let base = rows.map(() => 0);
+  layers.forEach(l => {
+    const top = rows.map((r, i) => base[i] + l.f(r));
+    let d = "M" + rows.map((r, i) => x(days[i]).toFixed(1) + "," + y(top[i]).toFixed(1)).join("L");
+    d += "L" + rows.slice().reverse().map((r, k) => { const i = rows.length - 1 - k; return x(days[i]).toFixed(1) + "," + y(base[i]).toFixed(1); }).join("L") + "Z";
+    el("path", {d, fill: l.c, opacity: .85}, svg);
+    base = top;
+  });
+  (o.marks || []).forEach(m => {
+    const xx = x(day(m.date));
+    el("line", {x1: xx, x2: xx, y1: Tp, y2: H - B, stroke: css("--ink"), "stroke-width": 1, "stroke-dasharray": "3 3", opacity: .5}, svg);
+    const t = el("text", {x: xx + (m.left ? -5 : 5), y: Tp + 10 + (m.dy || 0), "text-anchor": m.left ? "end" : "start"}, svg);
+    t.style.fill = css("--ink"); t.textContent = m.t;
+  });
+  const hov = el("line", {y1: Tp, y2: H - B, stroke: css("--ink"), "stroke-width": 1, opacity: 0}, svg);
+  const hit = el("rect", {x: L, y: Tp, width: W - L - R, height: H - Tp - B, fill: "transparent"}, svg);
+  hit.addEventListener("mousemove", ev => {
+    const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) / r.width * W;
+    let k = 0, best = 1e9; days.forEach((d, i) => { const dd = Math.abs(x(d) - px); if (dd < best){ best = dd; k = i; } });
+    hov.setAttribute("x1", x(days[k])); hov.setAttribute("x2", x(days[k])); hov.setAttribute("opacity", .5);
+    const row = rows[k];
+    showTip(`<b>${row.date}</b>（${row.commit}）<br>` + layers.slice().reverse().map(l => `${l.n}：${(o.fmt2 || (v => v.toFixed(1)))(l.f(row))}`).join("<br>") + `<br>合計：${(o.fmt2 || (v => v.toFixed(1)))(tot[k])}`, ev);
+  });
+  hit.addEventListener("mouseleave", () => { hov.setAttribute("opacity", 0); hideTip(); });
+}
+const MB = v => v / 1e6;
+const rows = SIZE;
+const layersAll = [
+  {n: "リンク DB（旧 SQLite → linkgraph）", c: css("--c-size"), f: r => MB(r.data_B)},
+  {n: "素材（Assets・旧配置）", c: css("--c-load"), f: r => MB(r.assets_B + r.legacy_asset_B + r.src_resources_data_B)},
+  {n: "ライブラリ・ソース", c: css("--c-arch"), f: r => MB(r.libs_B + r.thirdparty_B + r.src_B)},
+  {n: "docs・プロモ・その他", c: css("--c-look"), f: r => MB(r.docs_B + r.promo_B + r.other_B)},
+];
+$("#lg-stack").innerHTML = layersAll.map(l => `<span><i style="background:${l.c}"></i>${l.n}</span>`).join("");
+stackChart("#ch-stack", rows, layersAll, {
+  h: 320, ymax: 3000, ticks: 3, fmt: v => v >= 1000 ? (v / 1000).toFixed(1) + "GB" : Math.round(v) + "MB", fmt2: v => fmtMB(v),
+  marks: [
+    {date: "2026-07-09", t: "07-09 旧 DB 追加 +2.36GB", left: true},
+    {date: "2026-09-06", t: "09-06 DB 再生成 → 2.60GB", left: true, dy: 14},
+    {date: "2026-11-07", t: "11-07 DB を撤去 −2.48GB", left: false},
+  ]});
+stackChart("#ch-assets", rows, [{n: "素材（Assets＋旧配置、実体込み）", c: css("--c-load"), f: r => MB(r.assets_B + r.legacy_asset_B)}], {
+  h: 240, ymax: 240, ticks: 4, fmt: v => Math.round(v) + "MB", fmt2: v => fmtMB(v),
+  marks: [
+    {date: "2026-01-28", t: "01-28 高ポリ地球儀 STL を LFS で追加"},
+    {date: "2026-03-15", t: "03-15 STL を再書き出し", dy: 14},
+    {date: "2026-11-04", t: "11-04 未使用整理", left: true},
+    {date: "2026-11-12", t: "11-12 再圧縮・MP3 化", dy: 14},
+  ]});
+
+/* ---------- 前と後 ---------- */
+function ba(sel, items){
+  const root = $(sel);
+  items.forEach(it => {
+    const name = document.createElement("div"); name.className = "name";
+    name.innerHTML = `${it.name}<br><span class="nums">${it.hash}</span>`;
+    const bars = document.createElement("div"); bars.className = "bars";
+    const pct = it.after / it.before * 100;
+    const factor = it.before / it.after;
+    const f = "1/" + (factor >= 10 ? factor.toFixed(0) : factor.toFixed(1));
+    bars.innerHTML = `<div class="bar before" style="width:100%"></div><div class="bar after" style="width:${Math.max(pct, .6)}%;--c:${it.c}"></div>
+      <div class="nums"><b>${it.bt}</b> → <b>${it.at}</b>　${f} ${tag(it.k, it.k === "m" ? "実測" : "記載")}${it.note ? "　" + it.note : ""}</div>`;
+    root.appendChild(name); root.appendChild(bars);
+  });
+}
+ba("#ba-size", [
+  {name: "リンク DB", hash: "3366763", before: 2600.3, after: 119.8, bt: "2.60 GB", at: "119.8 MB", c: css("--c-size"), k: "m"},
+  {name: "配布データ（DB＋Assets）", hash: "d397881〜3366763", before: 2816.2, after: 223.0, bt: "2,816 MB", at: "223 MB", c: css("--c-size"), k: "m"},
+  {name: "素材 Assets", hash: "d397881 + 550f4aa", before: 216.0, after: 97.0, bt: "216 MB", at: "97 MB", c: css("--c-size"), k: "m"},
+  {name: "地形 UI アイコン 8 枚", hash: "d397881", before: 15.37, after: 0.10, bt: "15.37 MB", at: "0.10 MB", c: css("--c-size"), k: "m"},
+  {name: "地形マテリアル 16 枚", hash: "550f4aa", before: 52.29, after: 34.75, bt: "52.3 MB", at: "34.8 MB", c: css("--c-size"), k: "m"},
+  {name: "効果音 se_Fairway", hash: "550f4aa（wav → mp3）", before: 222054, after: 15086, bt: "222 KB", at: "15 KB", c: css("--c-size"), k: "m"},
+  {name: "リンクグラフ（LZMS → zstd）", hash: "d9865d7 / b4e64a9", before: 126.5, after: 119.8, bt: "126.5 MB", at: "119.8 MB", c: css("--c-size"), k: "m"},
+]);
+ba("#ba-time", [
+  {name: "背景の山並み生成", hash: "5bc3fed（並列化）", before: 265, after: 19, bt: "265 ms", at: "19 ms", c: css("--c-load"), k: "r"},
+  {name: "リンクグラフの読み込み", hash: "d9865d7（LZMS → zstd）", before: .38, after: .25, bt: "0.38 秒", at: "0.25 秒", c: css("--c-load"), k: "r"},
+  {name: "クリーンビルド", hash: "f988a2e（PCH・/MP）", before: 500, after: 253, bt: "500 秒", at: "253 秒", c: css("--c-load"), k: "r"},
+  {name: "ミニマップ穴アイコン（UI）", hash: "dc01d31", before: 71, after: .9, bt: "71 ms", at: "0.9 ms", c: css("--c-perf"), k: "r"},
+  {name: "空の描画（610M・MEDIUM）", hash: "20b39f0", before: .79, after: .13, bt: "0.79 ms", at: "0.13 ms", c: css("--c-perf"), k: "r"},
+  {name: "文字の縁取り（タイトルのボタン）", hash: "9b30a9b", before: 1.7, after: .7, bt: "1.7 ms", at: "0.7 ms", c: css("--c-perf"), k: "r"},
+  {name: "GPU 時間（610M・MEDIUM）", hash: "9ba2271 → 01ec12a", before: 28.8, after: 19.8, bt: "28.8 ms", at: "19.8 ms", c: css("--c-perf"), k: "r", note: "（途中 24.1ms）"},
+  {name: "後処理（610M・LOW）", hash: "20b39f0（ブルーム省略）", before: 1.0, after: .45, bt: "1.0 ms", at: "0.45 ms", c: css("--c-perf"), k: "r"},
+]);
+
+ba("#ba-sqlite", [
+  {name: "ゲーム順 2→4（06 月の版）", hash: "b2ae29d → 3366763", before: 219380, after: 78, bt: "219 秒", at: "78 ms", c: css("--c-load"), k: "m", note: "（タイトル 1 件ずつ NOCASE・旧 DB 代用・ウォーム）"},
+  {name: "手数計算（深さ 4）ウォーム", hash: "3366763", before: 17140, after: 71.9, bt: "17.1 秒", at: "72 ms", c: css("--c-load"), k: "m"},
+  {name: "手数計算（深さ 4）コールド", hash: "3366763", before: 52730, after: 73.1, bt: "52.7 秒", at: "73 ms", c: css("--c-load"), k: "m"},
+  {name: "2 段階評価：ロード中に載せる量", hash: "b2ae29d（深さ 4 → 2）", before: 17140, after: 226, bt: "17.1 秒", at: "0.23 秒", c: css("--c-load"), k: "m", note: "（旧 DB・ウォーム）"},
+  {name: "起動時の初期化（人気記事つき）コールド", hash: "3366763", before: 11910, after: 260, bt: "11.9 秒", at: "0.26 秒", c: css("--c-load"), k: "m"},
+  {name: "タイトル解決 1,332 件", hash: "5fdcbe6（NOCASE → 完全一致）", before: 1120, after: 9.7, bt: "1.12 秒", at: "9.7 ms", c: css("--c-load"), k: "m", note: "（旧 DB・ウォーム）"},
+  {name: "タイトル解決 1,332 件", hash: "3366763（SQL → 辞書引き）", before: 9.7, after: 1.7, bt: "9.7 ms", at: "1.7 ms", c: css("--c-load"), k: "m"},
+]);
+
+/* ---------- 年表 ---------- */
+const CAT = {
+  load: {n: "ロード・待ち", c: css("--c-load")},
+  size: {n: "サイズ", c: css("--c-size")},
+  perf: {n: "描画の速度", c: css("--c-perf")},
+  look: {n: "描画の表現", c: css("--c-look")},
+  arch: {n: "設計・品質", c: css("--c-arch")},
+};
+const EV = [
+  ["load", "2026-05-24", "時間予算 24ms の分割構築", "70e0e7f", "ロード演出中のフレーム落ちを、1 フレーム 24ms の予算で刻んで解消", ""],
+  ["load", "2026-06-17", "経路評価の非同期化", "b2ae29d", "ロードの 90% 台で固まる問題を、同期クエリと future.get の除去で解消", ""],
+  ["load", "2026-08-12", "アセットの先読み", "8210153", "ロード画面の裏で 1 フレーム 1 件ずつ先読み", ""],
+  ["load", "2026-11-04", "山並みの別スレッド化", "c7baf51", "数百 ms の停止を解消", "r"],
+  ["load", "2026-11-07", "並列化とシェーダー事前コンパイル", "1a18dff 5bc3fed b1737c3", "PNG 展開・山並み（265→19ms）を並列化。全シェーダー約 2 秒のコンパイルを省略", "r"],
+  ["load", "2026-11-13", "記事ローディングの短縮", "39df441", "通信の直列を見直し、取得済み記事を 128MB まで保持", ""],
+  ["load", "2026-12-15", "タイトルの先読み", "cf878db", "地形とロボットを先読みし、打点解析を廃止", ""],
+  ["size", "2026-07-09", "旧 DB が入る", "6ee5f1a", "2.36GB の SQLite を 3 分割で LFS に追加", "m"],
+  ["size", "2026-09-06", "DB を再生成", "0c871cb", "2.60GB に", "m"],
+  ["size", "2026-11-04", "未使用アセットの整理", "d397881", "1,151 ファイルを変更。地形 UI アイコン 15.37→0.10MB", "m"],
+  ["size", "2026-11-07", "リンクグラフに置換", "3366763", "2.60GB → 126.5MB（のち zstd で 119.8MB）", "m"],
+  ["size", "2026-11-12", "素材の再圧縮・MP3 化", "550f4aa", "223 ファイルでバイナリ −25.7MB（−29%）", "m"],
+  ["perf", "2026-07-09", "インスタンシング", "6ee5f1a", "バケット化して 1 ドローコールにまとめる", ""],
+  ["perf", "2026-08-07", "カリングと旗の共有メッシュ", "1ad6107", "視錐台・距離カリング、物理の空間キャッシュ", ""],
+  ["perf", "2026-08-14", "ミニマップの変化駆動", "9f765b5", "静止中は再描画しない", ""],
+  ["perf", "2026-09-02", "画質プリセット", "3956187", "VRAM から自動推定", ""],
+  ["perf", "2026-09-14", "シャドウのカリング", "aa0624b", "マップ中は描かない・50m・視錐台", ""],
+  ["perf", "2026-09-15", "芝 LOD と負荷追従", "1503ccd", "1 葉 8→1 三角形。GPU 14ms を目標に自動で間引く", ""],
+  ["perf", "2026-11-04", "FramePacer", "3da41a1", "FPS 上限の寝過ごしを解消（旧実装は上限 60 で実測 56）", "r"],
+  ["perf", "2026-11-07", "芝の GPU 駆動化", "4ef751d", "CPU 管理をやめ、compute shader で葉を組み立てる。GPU 時間はほぼ同じ", "m"],
+  ["perf", "2026-11-08", "610M の最適化", "9ba2271 01ec12a 20b39f0", "GPU 28.8ms → 19.8ms。LOW 約 90FPS・MEDIUM 約 50FPS", "r"],
+  ["look", "2026-09-08", "HTML をそのままコースに", "868d3ed", "記事の見出し・表・画像・リンクを地形に変換", ""],
+  ["look", "2026-09-12", "シャドウマップ", "26c6f52", "PCF、ボールを追う光源空間", ""],
+  ["look", "2026-09-15", "TAA / DLSS", "5ea137c", "ジッター＋履歴クリップ。DLSS が無ければ TAA", ""],
+  ["look", "2026-11-06", "記事到着の紙演出", "1ad8a1f", "記事の冒頭を紙として立て、地面へ倒す", ""],
+  ["look", "2026-12-10", "タイトル演出", "709467d a1605c5 5f82360", "ジグソー、陶磁の Wiki 球、3D 記事ページ、水面", ""],
+  ["look", "2026-12-12", "ポータル", "f92f170", "リンクの開口に次の世界を半解像度で描いて貼る", ""],
+  ["arch", "2026-09-08", "ECS の Entity ID 拡張", "167f49c", "18bit Index + 14bit Generation", ""],
+  ["arch", "2026-09-12", "ビルド時間 500→253 秒", "f988a2e", "PCH 一本化・/MP・重複ソースの共通化", "r"],
+  ["arch", "2026-11-08", "ログの個人情報保護", "953f114", "製品版は警告とエラーだけ。ユーザー名やパスは伏せる", ""],
+  ["arch", "2026-12-20", "GameContext を狭める", "0657d53〜6f88cbc", "36 コミット。引数に書いたものだけ触れる規則に", ""],
+];
+$("#lg-tl").innerHTML = Object.values(CAT).map(c => `<span><i style="background:${c.c}"></i>${c.n}</span>`).join("");
+(function(){
+  const lanes = Object.keys(CAT), W = 1000, LH = 54, L = 100, R = 16, H = lanes.length * LH + 34;
+  const svg = el("svg", {viewBox: `0 0 ${W} ${H}`}); $("#ch-tl").appendChild(svg);
+  const d0 = day("2026-05-01"), d1 = day("2026-12-31");
+  const x = d => L + (d - d0) / (d1 - d0) * (W - L - R);
+  for (let m = 4; m < 12; m++){
+    const dd = day(`2026-${String(m + 1).padStart(2, "0")}-01`);
+    el("line", {x1: x(dd), x2: x(dd), y1: 6, y2: H - 22, stroke: css("--line"), "stroke-width": .6}, svg);
+    T(el("text", {x: x(dd) + 3, y: H - 8}, svg), (m + 1) + "月");
+  }
+  lanes.forEach((k, i) => {
+    const yy = 10 + i * LH + LH / 2;
+    el("line", {x1: L, x2: W - R, y1: yy, y2: yy, stroke: css("--line"), "stroke-width": 1}, svg);
+    const t = T(el("text", {x: L - 10, y: yy + 4, "text-anchor": "end"}, svg), CAT[k].n); t.style.fill = css("--ink");
+  });
+  const placed = {};
+  EV.forEach(e => {
+    const [k, date, title, hash, desc, tg] = e;
+    const i = lanes.indexOf(k), cx = x(day(date)), key = k + Math.round(cx / 14);
+    const n = placed[key] = (placed[key] || 0) + 1;
+    const cy = 10 + i * LH + LH / 2 + (n - 1) * 13 * (n % 2 ? 1 : -1) * Math.ceil((n - 1) / 2) / Math.max(1, Math.ceil((n - 1) / 2));
+    const c = el("circle", {cx, cy, r: 6.5, fill: CAT[k].c, stroke: css("--card"), "stroke-width": 2, class: "sw"}, svg);
+    const html = `<b>${title}</b><br>${date}　<code>${hash}</code><br>${desc}${tg ? "<br>" + (tg === "m" ? "実測" : "記載") : ""}`;
+    c.addEventListener("mousemove", ev => showTip(html, ev));
+    c.addEventListener("mouseleave", hideTip);
+    c.addEventListener("click", ev => showTip(html, ev));
+  });
+})();
+
+/* 年表の一覧（タッチ操作・印刷用） */
+(function(){
+  const root = $("#tl-list");
+  Object.keys(CAT).forEach(k => {
+    const items = EV.filter(e => e[0] === k).sort((a, b) => a[1].localeCompare(b[1]));
+    const d = document.createElement("details"); d.className = "card"; d.open = false;
+    d.innerHTML = `<summary style="cursor:pointer;font-weight:700"><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${CAT[k].c};margin-right:8px"></i>${CAT[k].n}（${items.length} 件）</summary>` +
+      `<ul class="plain">` + items.map(e => `<li><b>${e[1].slice(5)}</b>　${e[2]} <code>${e[3]}</code>${e[5] ? tag(e[5], e[5] === "m" ? "実測" : "記載") : ""}<br><span style="color:var(--sub);font-size:13px">${e[4]}</span></li>`).join("") + `</ul>`;
+    root.appendChild(d);
+  });
+})();
+
+/* ---------- コード量・テスト ---------- */
+(function(){
+  const pts = [["2026-01-29", 16933, 4], ["2026-03-02", 22088, 12], ["2026-03-31", 25276, 14], ["2026-04-28", 27935, 14], ["2026-05-31", 29076, 9],
+    ["2026-07-01", 34021, 12], ["2026-08-31", 40274, 13], ["2026-10-27", 72965, 73], ["2026-11-06", 75013, 78], ["2026-12-01", 82282, 89], ["2026-12-20", 98380, 97]];
+  const W = 480, H = 260, L = 46, R = 40, Tp = 16, B = 28;
+  const svg = el("svg", {viewBox: `0 0 ${W} ${H}`}); $("#ch-loc").appendChild(svg);
+  const ds = pts.map(p => day(p[0])), x = timeScale(ds, W, L, R);
+  const yl = v => H - B - v / 100000 * (H - B - Tp), yt = v => H - B - v / 100 * (H - B - Tp);
+  [0, 25, 50, 75, 100].forEach(v => {
+    el("line", {x1: L, x2: W - R, y1: yt(v), y2: yt(v), stroke: css("--line"), "stroke-width": .6}, svg);
+    T(el("text", {x: L - 6, y: yt(v) + 4, "text-anchor": "end"}, svg), v * 1000 / 1000 + "k");
+    T(el("text", {x: W - R + 6, y: yt(v) + 4}, svg), v);
+  });
+  const line = (f, c) => { el("path", {d: "M" + pts.map((p, i) => x(ds[i]).toFixed(1) + "," + f(p).toFixed(1)).join("L"), fill: "none", stroke: c, "stroke-width": 2.4}, svg);
+    pts.forEach((p, i) => { const k = el("circle", {cx: x(ds[i]), cy: f(p), r: 4, fill: c}, svg); }); };
+  line(p => yl(p[1]), css("--c-load")); line(p => yt(p[2]), css("--c-size"));
+  pts.forEach((p, i) => { if (i % 2 === 0 || i === pts.length - 1) T(el("text", {x: x(ds[i]), y: H - 10, "text-anchor": "middle"}, svg), p[0].slice(5)); });
+  const hit = el("rect", {x: L, y: Tp, width: W - L - R, height: H - Tp - B, fill: "transparent"}, svg);
+  hit.addEventListener("mousemove", ev => { const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) / r.width * W; let k = 0, b = 1e9; ds.forEach((d, i) => { const q = Math.abs(x(d) - px); if (q < b){ b = q; k = i; } }); const p = pts[k];
+    showTip(`<b>${p[0]}</b><br>ソース ${p[1].toLocaleString()} 行<br>テスト ${p[2]} 本`, ev); });
+  hit.addEventListener("mouseleave", hideTip);
+  const lg = document.createElement("div"); lg.className = "legend";
+  lg.innerHTML = `<span><i style="background:${css("--c-load")}"></i>ソース行数（左軸）</span><span><i style="background:${css("--c-size")}"></i>テスト本数（右軸）</span>`;
+  $("#ch-loc").prepend(lg);
+})();
+(function(){
+  const v = [34, 50, 67, 39, 36, 23, 2, 15, 133, 7, 94, 123];
+  const W = 480, H = 260, L = 34, R = 10, Tp = 16, B = 28, mx = 140;
+  const svg = el("svg", {viewBox: `0 0 ${W} ${H}`}); $("#ch-commits").appendChild(svg);
+  const bw = (W - L - R) / 12;
+  [0, 35, 70, 105, 140].forEach(t => { const yy = H - B - t / mx * (H - B - Tp); el("line", {x1: L, x2: W - R, y1: yy, y2: yy, stroke: css("--line"), "stroke-width": .6}, svg); T(el("text", {x: L - 6, y: yy + 4, "text-anchor": "end"}, svg), t); });
+  v.forEach((n, i) => {
+    const h = n / mx * (H - B - Tp), xx = L + i * bw + 4;
+    const r = el("rect", {x: xx, y: H - B - h, width: bw - 8, height: h, rx: 3, fill: css("--c-arch")}, svg);
+    T(el("text", {x: xx + (bw - 8) / 2, y: H - B - h - 4, "text-anchor": "middle"}, svg), n);
+    T(el("text", {x: xx + (bw - 8) / 2, y: H - 10, "text-anchor": "middle"}, svg), (i + 1));
+  });
+})();
+
+/* ---------- 流れ図 ---------- */
+(function(){
+  const steps = [
+    ["旧: SQLite 3 分割", "2.60 GB", "同期検索。ハブ記事で数十秒かかることも。GitHub の 2GB 制限で分割", css("--c-size")],
+    ["問い直し", "必要なのは 1 つだけ", "「ゴールまで最短何手か」。ゴールから入リンクを逆に BFS すれば全記事の答えが出る", css("--c-arch")],
+    ["専用形式", "入リンクだけ", "ID の差分を LEB128 で並べ、16MiB フレームに分けて zstd -22。BP で ID を振り直し 39% 縮小", css("--c-load")],
+    ["新: linkgraph", "119.8 MB", "読み込み 215〜233ms、逆向き BFS 69〜79ms（31 スレッド）。記事 152 万・リンク 1.41 億本", css("--c-perf")],
+  ];
+  steps.forEach(([t, big, d, c], i) => {
+    const e = document.createElement("div");
+    e.style.cssText = `border-left:4px solid ${c};padding:4px 12px`;
+    e.innerHTML = `<div style="font-size:12px;color:var(--sub)">${i + 1}. ${t}</div><div style="font-size:22px;font-weight:700">${big}</div><div style="font-size:13px;color:var(--sub)">${d}</div>`;
+    $("#lg-flow").appendChild(e);
+  });
+})();
+</script>
+</body>
+</html>
